@@ -57,6 +57,11 @@ class AlertBot:
             if not isinstance(caregivers, dict):
                 raise ValueError("'caregivers' must be an object")
             self.admins = {str(a) for a in data.get("admins", []) if str(a) in caregivers}
+            if caregivers and not self.admins:
+                # a file from before roles existed: whoever paired first (first in the file) is the admin
+                first = next(iter(caregivers))
+                self.admins = {first}
+                log(f"{caregivers[first]} ({first}) paired first, so they are now the admin")
             return caregivers
         except FileNotFoundError:
             return {}

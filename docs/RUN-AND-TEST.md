@@ -172,7 +172,7 @@ Live data is the default. Simulated data appears only when the address has `?moc
 
 1. Build the app: `cd mobile && npm run build`.
 2. Leave `"app_dir"` in `alerts/config.json` at its default (`../mobile/dist`). There is no app password to set. Use a `pair_code` of at least 6 characters, because anyone who gets paired can ask for app codes.
-3. Start the bot as in step 2, then the fake device in a second window: `cd alerts && python fake_device.py --key <device_key>`.
+3. Start the bot as in step 2 (**restart it after any update: a bot that is already running keeps the old code**, and its address then answers `not found`), then the fake device in a second window: `cd alerts && python fake_device.py --key <device_key>`.
 4. In Telegram, pair as in step 2 and send `/appcode`. The bot replies with a code like `PG-4821`. Open `http://localhost:8787/` on the PC (or the phone's tunnel address) and read the privacy notice in the centred dialog and tap **I understand** (once per phone). A **Sign in** step follows in the same dialog: type the 4 digits once. These two steps and the Sign out button exist only in live mode; the `?mock=1` demo has no sign-in. The phone stays signed in. Expected:
    - a **Test data** tag shows (the fake device sends `source: "mock"`; real GPS data has no tag), the chip says **Live**, and the pin walks the street loop;
    - the status line shows "Last update Ns ago" and the battery, and the mock buttons are gone;
@@ -187,6 +187,10 @@ Live data is the default. Simulated data appears only when the address has `?moc
 Checked 2026-11-23: the bot's API, short codes (expiry, single use, cancelling after 5 wrong guesses, `/unpair`, restart), acknowledgement and app hosting pass 22 automated tests. Before the code sign-in was added, `curl` against a running bot with the fake device showed the page served, a 401 without credentials, and the fake device's street position. The code entry screen has not been looked at.
 
 Checked 2026-11-23 (design build, headless Microsoft Edge screenshots, light and dark): mock mode on a 390 px-wide phone layout (live, no signal, SOS, sheet open) and on a laptop layout; the live screen with no server (privacy notice, "Cannot reach the server"); and a full live run, where a script paired a phone with a real code, sent a position, low battery, obstacle and SOS to the real bot, and the live screens showed all of it. The app's **Acknowledge SOS** reached the bot (the SOS closed and "Ana is responding" appeared in the feed). **Not yet checked on a real phone:** touch behavior, the iPhone home-screen app, and the real-GPS case.
+
+### Which address do I open?
+
+Only **`http://localhost:8787/`**, the alert bot, which serves both the app and its data. The other address in these notes, `http://localhost:4173/`, is Vite's `npm run preview` file server. It serves the same built app but has no bot behind it, so it can only show the `?mock=1` demo (and "Cannot reach the guardian server" otherwise). It is not needed for real use; the Mock mode demo is also available at `http://localhost:8787/?mock=1`.
 
 ### Test the sign-in and admin flow (automatic)
 

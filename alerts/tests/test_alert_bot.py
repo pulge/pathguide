@@ -423,6 +423,13 @@ class AlertBotTest(unittest.TestCase):
         self.assertNotIn("1", self.bot.admins)
         self.assertEqual(self.api("GET", "/api/admin/overview", token=ana)[0], 401)  # Ana's phones were signed out too
 
+    def test_an_install_from_before_roles_gets_an_admin(self):
+        old = Path(self.tmp.name) / "old-caregivers.json"
+        old.write_text(json.dumps({"caregivers": {"7": "Old", "8": "New"}}), encoding="utf-8")  # no "admins" key
+        cfg = dict(self.bot.cfg, data_file=str(old), guardians_file=str(Path(self.tmp.name) / "g2.json"),
+                   settings_file=str(Path(self.tmp.name) / "s2.json"))
+        self.assertEqual(self.bot.__class__(cfg).admins, {"7"})  # the one who paired first
+
     def test_mock_events_can_be_turned_off(self):
         self.assertEqual(self.post({"type": "heartbeat", "source": "mock"}), 200)
         self.bot.cfg["accept_mock_events"] = False
