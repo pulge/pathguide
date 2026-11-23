@@ -37,6 +37,8 @@ The folder map is in [`AGENTS.md`](AGENTS.md); current progress is in [`docs/STA
 
 ## Quick start
 
+Start with the [Windows run and test guide](docs/RUN-AND-TEST.md). It walks through the offline test, a test SOS on a phone, firmware compilation and a bench check with Wi-Fi off.
+
 **Alert bot:** see [`alerts/README.md`](alerts/README.md). Create a bot with @BotFather, copy
 `config.example.json` to `config.json`, then run `python alert_bot.py`.
 

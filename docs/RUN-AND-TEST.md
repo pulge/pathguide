@@ -72,7 +72,7 @@ Use Python 3.9 or newer. If Windows recognizes `py` instead of `python`, use `py
 
 6. To finish, type `q` in the fake device and press **Ctrl+C** in the bot window. If a test phone should stop receiving future alerts, send `/unpair` while the bot is still running.
 
-If heartbeats show `403`, check that both processes use the same device key and restart them after editing the config. For a refused connection, check the listening address in the first terminal. If heartbeats succeed but the phone stays silent, check the pairing reply, PC internet, bot log and phone notifications. More commands, including live location, are in [[alerts/README]].
+If heartbeats show `401`, check that both processes use the same device key and repeat steps 3 and 4 after editing the config. For a refused connection, check the listening address in the first terminal. If heartbeats succeed but the phone stays silent, check the pairing reply, PC internet, bot log and phone notifications. More commands, including live location, are in [[alerts/README]].
 
 ## 3. Compile the firmware on the PC
 

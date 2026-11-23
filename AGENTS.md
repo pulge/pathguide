@@ -49,6 +49,7 @@ docs/                   spec, architecture, protocol, hardware, model, testing, 
 | Doc | Read when |
 |---|---|
 | `docs/STATUS.md` | always: current state, blockers, next steps |
+| `docs/RUN-AND-TEST.md` | when setup, run commands or expected test results change, verify and update the tester's steps in the same change |
 | `docs/SPEC.md` | deciding what's in or out of scope |
 | `docs/PROTOCOL.md` | touching anything that talks between firmware, server and bot |
 | `docs/HARDWARE.md` | touching pins, sensors or wiring |

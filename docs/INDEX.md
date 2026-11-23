@@ -14,6 +14,8 @@ related:
 
 Start with [[STATUS]]. Open the graph view to see how everything connects.
 
+To run the project, follow [[RUN-AND-TEST|Run and test PathGuide on Windows]].
+
 ## Where things stand
 - [[STATUS]]: current goal, blockers, next steps
 - [[CHANGELOG]]: what changed, by version
