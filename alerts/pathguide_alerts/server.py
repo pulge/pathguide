@@ -92,6 +92,8 @@ def make_handler(bot):
                 return found
             if cfg.get("auth_mode", "auto") in ("auto", "off") and self._is_local():
                 return bot.local_session()
+            if cfg.get("auth_mode") == "open":   # a hosted showcase: nobody signs in, everyone is let in as the owner
+                return dict(bot.local_session(), open=True)
             return None
 
         def _local_only(self):
@@ -148,6 +150,8 @@ def make_handler(bot):
                     state = bot.app_state()
                     local = bool(session.get("local"))
                     state["me"] = {"name": session["name"], "admin": self._is_admin(session), "owner": local or session["chat_id"] == bot.owner, "local": local}
+                    if session.get("open"):
+                        state["me"]["open"] = True
                     self._reply(200, state)
                 return
             if url.path == "/api/admin/overview":

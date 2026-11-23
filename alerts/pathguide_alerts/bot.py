@@ -806,6 +806,7 @@ class AlertBot:
             "auto": ("ok", "This computer skips sign-in. Phones and other computers sign in with a code from Telegram. "
                            "Anything that arrives through a tunnel or proxy counts as another computer."),
             "off": ("warn", "Sign-in is off. That is only safe because the bot answers nothing but this computer."),
+            "open": ("ok", "No sign-in: anyone who opens the link is let in as the owner."),
         }[cfg.get("auth_mode", "auto")]
         key_ok = bool(key) and not key.startswith("change-this")
         key_detail = ("Set. The PathGuide server must send it as X-Device-Key." if key_ok else "Not set, or still the example value from the repository: any device on the network can post events. Set device_key.")

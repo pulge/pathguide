@@ -42,7 +42,7 @@ DEFAULTS = {
     "data_file": "caregivers.json",
 }
 
-AUTH_MODES = ("auto", "always", "off")
+AUTH_MODES = ("auto", "always", "open", "off")
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 TRUE, FALSE = {"1", "true", "yes", "on"}, {"0", "false", "no", "off"}
 
@@ -108,7 +108,7 @@ def load_config(path, env_file=None, environ=None):
             cfg[key] = convert(default, value, name)
     cfg["auth_mode"] = str(cfg["auth_mode"]).strip().lower()
     if cfg["auth_mode"] not in AUTH_MODES:
-        raise ValueError(f"PATHGUIDE_AUTH_MODE (auth_mode) must be auto, always or off, not {cfg['auth_mode']!r}")
+        raise ValueError(f"PATHGUIDE_AUTH_MODE (auth_mode) must be auto, always, open or off, not {cfg['auth_mode']!r}")
     data_dir = (env.get("PATHGUIDE_DATA_DIR") or "").strip()
     if data_dir:  # one folder for all of the bot's own files, for a host with a lasting disk
         for key in ("data_file", "guardians_file", "settings_file", "routes_file"):

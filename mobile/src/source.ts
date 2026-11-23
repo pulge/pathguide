@@ -18,7 +18,7 @@ export interface Snapshot {
   ageAtReceiptMs: number | null;
   receivedAt: number;
   /** Who is signed in and whether they are an admin (live data only). */
-  me: { name: string; admin: boolean; owner: boolean; local?: boolean } | null;
+  me: { name: string; admin: boolean; owner: boolean; local?: boolean; open?: boolean } | null;
 }
 
 /** What the map is told about the wearer's usual routes (docs/PROTOCOL.md 6.8): grid-cell centres and frequent places, never a trail. */

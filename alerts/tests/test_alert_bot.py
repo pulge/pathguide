@@ -915,6 +915,21 @@ class AlertBotTest(unittest.TestCase):
         self.assertEqual(self.bot.routes.consent["by"], "Wen")
         self.assertTrue(wait_for(lambda: any("PathGuide will learn your usual routes" in t for t in self.tg.texts(60))))
 
+    def test_open_mode_lets_everybody_in_as_the_owner_but_the_band_still_needs_its_key(self):
+        bot, port, tg = self.extra_bot(auth_mode="open")
+        try:
+            public = {"Host": "pathguide-demo.onrender.com", "X-Forwarded-For": "203.0.113.9", "CF-Connecting-IP": "203.0.113.9"}
+            status, state = self.call(port, "/api/state", public)
+            self.assertEqual(status, 200)
+            self.assertEqual(state["me"], {"name": "This computer", "admin": True, "owner": True, "local": True, "open": True})
+            self.assertEqual(self.call(port, "/api/admin/overview", public)[0], 200)
+            self.assertEqual(self.call(port, "/api/routes", public)[0], 200)
+            self.assertEqual(self.call(port, "/api/admin/routes/settings", public, method="POST", body={"enabled": True})[0], 200)
+            self.assertEqual(self.call(port, "/event", public, method="POST", body={"type": "heartbeat"})[0], 401)  # no device key
+            self.assertTrue(any("anyone who opens the link" in c["detail"] for c in self.call(port, "/api/admin/overview", public)[1]["checks"] if c["id"] == "auth"))
+        finally:
+            bot.stop_event.set()
+
     def test_a_simulated_position_is_never_carried_into_real_use(self):
         self.post({"type": "heartbeat", "source": "mock", "lat": 14.597, "lon": 121.0338, "battery": 40})
         self.assertEqual(self.phone_fix()["source"], "mock")
@@ -1244,7 +1259,7 @@ class AlertBotTest(unittest.TestCase):
         d = Path(self.tmp.name)
         self.assertEqual(load_config(d / "none.json", env_file=d / "none.env", environ={})["auth_mode"], "auto")
         self.assertEqual(load_config(d / "none.json", env_file=d / "none.env", environ={"PATHGUIDE_AUTH_MODE": " Always "})["auth_mode"], "always")
-        with self.assertRaisesRegex(ValueError, "PATHGUIDE_AUTH_MODE .* must be auto, always or off"):
+        with self.assertRaisesRegex(ValueError, "PATHGUIDE_AUTH_MODE .* must be auto, always, open or off"):
             load_config(d / "none.json", env_file=d / "none.env", environ={"PATHGUIDE_AUTH_MODE": "none"})
 
     def test_mock_events_can_be_turned_off(self):

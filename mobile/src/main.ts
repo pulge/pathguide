@@ -258,6 +258,7 @@ function render(): void {
   }
   altLinkEl.hidden = altTarget === "";
   localTagEl.hidden = snapshot?.me?.local !== true;
+  setText(localTagEl, snapshot?.me?.open ? "No sign-in" : "This computer");
   signoutEl.hidden = !(source.kind === "http" && !authNeeded && snapshot !== null && snapshot.me?.local !== true);
   signoutEl.setAttribute("aria-label", snapshot?.me ? `Sign out ${snapshot.me.name}` : "Sign out");
   adminOpenEl.hidden = !(source.kind === "http" && !authNeeded && snapshot?.me?.admin === true);

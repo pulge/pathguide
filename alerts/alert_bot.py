@@ -50,6 +50,7 @@ def main():
         log(f"Guardian app is not built, so {base} shows nothing. Run this command: python tools/pathguide.py setup. {see('T7')}")
     log({"auto": "Guardian app sign-in: auto. This computer skips it; phones, other computers and tunnels sign in with /appcode",
          "always": "Guardian app sign-in: always. Everyone signs in with /appcode",
+         "open": "Guardian app sign-in: open. Nobody signs in; anyone who opens the link is let in as the owner",
          "off": "Guardian app sign-in: OFF. The bot answers only this computer"}[cfg["auth_mode"]])
     if bot.caregivers:
         log("Caregivers pair by sending /start and the pair code (PATHGUIDE_PAIR_CODE in .env) to the bot in Telegram")

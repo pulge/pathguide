@@ -1,0 +1,20 @@
+# Secrets and the bot's own files never go into an image
+.env
+*.env
+alerts/config.json
+alerts/caregivers.json
+alerts/guardians.json
+alerts/settings.json
+alerts/routes.json
+firmware/pathguide/secrets.h
+
+# Not needed to run
+.git
+**/node_modules
+mobile/dist
+alerts/tests
+**/__pycache__
+docs
+screenshots
+firmware
+server

@@ -40,6 +40,7 @@ SIGN_IN_TEXT = {
     "auto": "this computer skips sign-in; phones, other computers and tunnels sign in with /appcode",
     "always": "everyone signs in with /appcode, even on this computer",
     "off": "no sign-in, and the bot answers only this computer",
+    "open": "nobody signs in: anyone who opens the link is let in as the owner",
 }
 TUNNEL_URL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 

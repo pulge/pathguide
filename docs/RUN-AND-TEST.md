@@ -57,7 +57,7 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 | a phone or another computer, including through a tunnel or a cloud host | a code from `/appcode` | a code is needed | refused |
 
 - **What counts as "this computer":** the request comes from the loopback address **and** carries the host name `127.0.0.1` or `localhost` **and** none of the marks of a tunnel or proxy (`X-Forwarded-For`, `CF-Connecting-IP` and the like) **and** is not from another web page. A tunnel connects to the bot from the computer itself, so the address alone proves nothing: this was tested with a real Cloudflare tunnel, which gets the sign-in prompt (`python tools/e2e/tunnel_check.py`).
-- Use **`always`** on a cloud host. Use **`off`** only on a computer nobody else can reach: the bot then refuses everything that is not from this computer, and will not start if it listens on the network.
+- Use **`open`** on a hosted showcase where nobody should have to sign in: everyone who opens the link is let in as the owner. Use **`always`** on a cloud host that holds real data. Use **`off`** only on a computer nobody else can reach: the bot then refuses everything that is not from this computer, and will not start if it listens on the network.
 - A phone that signed in with a code is its own person (its Telegram name) even in `auto` mode. Only requests without a sign-in become "This computer".
 
 ### Checks at a glance

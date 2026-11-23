@@ -1,0 +1,19 @@
+# Render blueprint: one web service built from the Dockerfile.
+# Dashboard: New > Blueprint > pick this repository. Render asks for the bot token; the other values are filled in.
+services:
+  - type: web
+    name: pathguide
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PATHGUIDE_BOT_TOKEN
+        sync: false
+      - key: PATHGUIDE_DEVICE_KEY
+        generateValue: true
+      - key: PATHGUIDE_PAIR_CODE
+        generateValue: true
+      - key: PATHGUIDE_AUTH_MODE
+        value: open
+      - key: PATHGUIDE_LISTEN_HOST
+        value: 0.0.0.0
