@@ -119,6 +119,7 @@ class AlertBot:
             self.last_seen = time.time()
             if self.offline_alerted:
                 self.offline_alerted = False
+                log("device back online")
                 self.broadcast(TEXT["online"])
             if battery is not None:
                 self._update_battery(battery)

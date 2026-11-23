@@ -89,7 +89,7 @@ def main():
             if cmd == "s":
                 code, body = post(args.url, args.key, {"type": "sos", "lat": pos[0], "lon": pos[1],
                                                        "battery": int(state["battery"])})
-                print(f"  SOS sent -> {code} {body}")
+                print(f"[MOCK MODE] SOS sent -> {code} {body}")
             elif cmd == "o":
                 state["online"] = not state["online"]
                 print("  device is now", "ONLINE" if state["online"] else "OFFLINE (no heartbeats)")
@@ -99,8 +99,10 @@ def main():
             elif cmd == "q":
                 state["quit"] = True
 
+    print(f"[MOCK MODE] Fake PathGuide -> {args.url}")
+    print("Location source: simulated walking route. Telegram alerts go to paired caregivers.")
+    print("Keys: s=SOS  o=toggle offline  b=low battery  q=quit\n")
     threading.Thread(target=keyboard, daemon=True).start()
-    print(f"Fake PathGuide -> {args.url}\nKeys: s=SOS  o=toggle offline  b=low battery  q=quit\n")
 
     while not state["quit"]:
         pos = walker.step(args.interval)
@@ -110,7 +112,7 @@ def main():
                                                    "lon": round(pos[1], 6),
                                                    "battery": int(state["battery"])})
             mark = "ok" if code == 200 else f"FAILED {code} {body}"
-            print(f"heartbeat {pos[0]:.5f},{pos[1]:.5f} batt {int(state['battery'])}% {mark}")
+            print(f"[MOCK MODE] heartbeat {pos[0]:.5f},{pos[1]:.5f} batt {int(state['battery'])}% {mark}")
         time.sleep(args.interval)
 
 
