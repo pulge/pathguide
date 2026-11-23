@@ -20,6 +20,9 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- The mock walk in the guardian app and the fake device now follows real streets (a 405 m loop) instead of straight lines across blocks.
+- Caregiver bot accepts an obstacle-hazard event, marks test events with "[TEST]", and sends the same hazard at most once a minute. The fake device sends one with `h`.
+- Proposed backend for the guardian app recorded as ADR-0005 (not built).
 - Guardian app starter in `mobile/`: an installable web app with a map and a simulated wearer, labeled Mock mode, with a last-update time and a stale pin. It builds; browser and phone checks are pending.
 - Draft guardian app scope and planned phone acceptance checks, covering the interactive map, alerts and a separately scoped route-learning add-on.
 - Windows run and test guide with an offline first test, a Telegram phone demo and a firmware bench check. The phone demo shows how to use the same project folder in both PowerShell windows.

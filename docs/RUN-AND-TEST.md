@@ -151,7 +151,7 @@ npm run build          # type-checks and builds to mobile/dist
 npm run preview        # serves on http://localhost:4173, also on the PC's LAN address
 ```
 
-Expected: a **Mock mode** badge, a map you can pan and zoom, and a blue pin that moves along the dashed route every 2 seconds. "Last update Ns ago" counts up between fixes. Press **Stop updates**: after about 6 seconds the pin turns grey and the status line says "Showing last known position". **Resume updates** restores it. Opening the page from a phone on the same Wi-Fi works over `http://<PC IP>:4173`. Installing it to the home screen normally needs HTTPS, so that step is untested.
+Expected: a **Mock mode** badge, a map you can pan and zoom, and a blue pin that moves every 2 seconds along a dashed 405 m loop that follows Barcelona, P. Parada, J. Asinas and V. Cruz Streets. The loop is `tools/mock-route/route.json`, shared with `alerts/fake_device.py`. Regenerate it with `python tools/mock-route/fetch_route.py` (needs internet). "Last update Ns ago" counts up between fixes. Press **Stop updates**: after about 6 seconds the pin turns grey and the status line says "Showing last known position". **Resume updates** restores it. Opening the page from a phone on the same Wi-Fi works over `http://<PC IP>:4173`. Installing it to the home screen normally needs HTTPS, so that step is untested.
 
 Checked 2026-11-23: `npm run build` passed (TypeScript and Vite) and the preview server returned 200 for the page and service worker. The map and the stale-pin behavior were **not yet checked in a browser**.
 

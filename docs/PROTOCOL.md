@@ -113,7 +113,7 @@ Server mapping (PROPOSED): `GPS,...` becomes `location`; `SOS` becomes `sos`; a 
 
 ## 6. Guardian app: fix and event contract (PROPOSED, v1)
 
-Nothing here is implemented except the mock source in `mobile/src/mock.ts`. It is the shared shape for the Windows server, the alert bot, the future backend and the guardian app. See [[SPEC#Guardian mobile app proposal]]. It only **adds** fields to section 5, so the current bot and `alerts/fake_device.py` keep working: the bot ignores fields it doesn't know.
+Implemented so far: the alert bot accepts `hazard`, `source` and `accuracy_m` (section 6.1) and holds repeated hazards for 60 s (`hazard_repeat_sec`); `alerts/fake_device.py` and `mobile/src/mock.ts` send or draw the fix with `source: "mock"`. Everything in 6.3 to 6.5 (event feed, read side, backend) is not built. It is the shared shape for the Windows server, the alert bot, the future backend and the guardian app. See [[SPEC#Guardian mobile app proposal]]. It only **adds** fields to section 5, so the current bot and `alerts/fake_device.py` keep working: the bot ignores fields it doesn't know.
 
 ### 6.1 Input from the server (extends section 5)
 
