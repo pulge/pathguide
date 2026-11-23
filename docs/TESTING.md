@@ -20,7 +20,7 @@ related:
 | What | Command | Needs |
 |---|---|---|
 | Alert bot end-to-end (7 tests: pairing, device key, SOS acknowledgement, reminders, offline, battery, live tracking) | `cd alerts && python tests/test_alert_bot.py` | Python only, no internet |
-| Firmware compiles | `arduino-cli compile --fqbn esp32:esp32:esp32s3 firmware/pathguide` | ESP32 core 3.x |
+| Firmware compiles | `arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc" --build-path C:/ard-build firmware/pathguide` (see [[AGENTS]] for the Windows path note) | ESP32 core 3.x or 4.x |
 | Server | TBD | server code |
 | Server against the simulator (planned) | `python tools/simulator/fake_esp32.py` | laptop webcam |
 

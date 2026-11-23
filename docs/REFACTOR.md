@@ -29,7 +29,7 @@ Status: `open` · `in progress` · `done (compiled)` · `done (device-tested)` �
 
 | ID | Pri | Finding | Fix | Effort | Status |
 |---|---|---|---|---|---|
-| R-01 | P0 | Frames are 1280×720 (`MAX_FRAME_SIZE FRAMESIZE_HD`), more than SmolVLM needs. It slows Wi-Fi and inference. The comment calls this "low-latency", which it isn't. | default to `FRAMESIZE_VGA` (or QVGA after benchmarking); fix the comment | 0.5 h | open |
+| R-01 | P0 | Frames are 1280×720 (`MAX_FRAME_SIZE FRAMESIZE_HD`), more than SmolVLM needs. It slows Wi-Fi and inference. The comment calls this "low-latency", which it isn't. | default to `FRAMESIZE_VGA` (or QVGA after benchmarking); fix the comment | 0.5 h | done (compiled). Now VGA; benchmark QVGA later |
 | R-02 | P0 | Obstacle vibration needs a round trip through the server, so there's no warning when Wi-Fi or the server is slow or down. | on-device threshold check in `lidarTask` → `pulseVibrationMotor`, with a cooldown; send `LOCAL,OBSTACLE,<cm>` (PROTOCOL §4) | 2 h | done (compiled). Threshold 150 cm, 2 readings, 1.5 s cooldown; also needs R-03 for boot without Wi-Fi |
 | R-03 | P0 | Wi-Fi: setup blocks forever, and nothing reconnects if Wi-Fi drops mid-walk. | non-blocking connect with timeout; reconnect watchdog task; LiDAR fast path (R-02) runs regardless | 2 h | open |
 | R-04 | P1 | Server commands are read only once per 100 ms telemetry cycle, so they can wait up to 100 ms. | poll commands every ~5 ms in their own loop and keep sending telemetry at 100 ms; consider a faster LiDAR rate (TF-Luna supports much faster than 10 Hz) | 1 h | open |
