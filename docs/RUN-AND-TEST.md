@@ -171,14 +171,14 @@ Live data is the default. Simulated data appears only when the address has `?moc
 1. Build the app: `cd mobile && npm run build`.
 2. Leave `"app_dir"` in `alerts/config.json` at its default (`../mobile/dist`). There is no app password to set. Use a `pair_code` of at least 6 characters, because anyone who gets paired can ask for app codes.
 3. Start the bot as in step 2, then the fake device in a second window: `cd alerts && python fake_device.py --key <device_key>`.
-4. In Telegram, pair as in step 2 and send `/appcode`. The bot replies with a code like `PG-4821`. Open `http://localhost:8787/` on the PC (or the phone's tunnel address) and read the privacy notice and tap **I understand** (once per phone), then type the 4 digits once. The phone stays signed in. Expected:
+4. In Telegram, pair as in step 2 and send `/appcode`. The bot replies with a code like `PG-4821`. Open `http://localhost:8787/` on the PC (or the phone's tunnel address) and read the privacy notice in the centred dialog and tap **I understand** (once per phone). A **Sign in** step follows in the same dialog: type the 4 digits once. These two steps and the Sign out button exist only in live mode; the `?mock=1` demo has no sign-in. The phone stays signed in. Expected:
    - a **Test data** tag shows (the fake device sends `source: "mock"`; real GPS data has no tag), the chip says **Live**, and the pin walks the street loop;
    - the status line shows "Last update Ns ago" and the battery, and the mock buttons are gone;
    - in the fake device window, press `h`, `b` and `s` with Enter. Within about 4 seconds the feed shows the hazard, low battery and SOS entries. The same SOS also arrives on Telegram;
    - tap **Acknowledge SOS** in the red block: the feed shows "Acknowledged by" and your Telegram first name, the reminders stop, and Telegram caregivers get the "is responding" message;
    - pressing `o` for about 15 seconds (use `offline_after_sec` to change it; the default is 90 s) adds "Device offline", and the status line says "Device offline. Showing last known position";
    - stop the bot: the status line says "Cannot reach the server. Showing the last update";
-   - tap **Sign out**: the code box comes back, and the old session no longer works (the same code cannot be reused; ask `/appcode` again).
+   - tap **Sign out** (top right of the panel, next to the status chip): the Sign in dialog comes back, and the old session no longer works (the same code cannot be reused; ask `/appcode` again).
    - for real use, set `"accept_mock_events": false` in `alerts/config.json`: the fake device then gets a 400 and cannot feed the session.
 5. For a phone, put an HTTPS tunnel in front of port 8787, for example `cloudflared tunnel --url http://localhost:8787`, and open the address it prints. Anyone who has that address can load the app, but only a signed-in phone gets data. Stop the tunnel when you finish.
 

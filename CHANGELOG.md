@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- The privacy notice and sign-in now open as a centred dialog (confirm button, then the code box), **Sign out** sits in the panel header, and scrollbars are thin.
 - The guardian app has a new look (map-first, bottom sheet on phones, floating panel on laptops, light and dark, a status chip, a pin that pulses live and turns hollow amber or red, a red SOS block with one Acknowledge button, and the Atkinson Hyperlegible font). Design: `docs/GUARDIAN-DESIGN.md`.
 - Guardian app: a **Sign out** button, a one-time privacy notice (draft wording), and live data as the default. Simulated data now appears only with `?mock=1`, so the app never shows a fake wearer when the server is briefly unreachable. The bot can refuse test events with `accept_mock_events: false`.
 - The guardian app can now show live data: when it is opened from the alert bot it signs in with a short code from Telegram (`/appcode`, for example `PG-4821`) and shows the wearer's position, alert feed and SOS acknowledgement, and falls back to mock mode when no bot is present. The bot serves the app and a small read API (`guardians_file`, `app_dir` in the config).

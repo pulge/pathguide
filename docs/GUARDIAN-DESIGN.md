@@ -185,5 +185,6 @@ Sections 1 to 7 are the design. This section records how `mobile/` follows it an
 - **Screen reader announcements:** the live region is a hidden line that changes only when the chip or headline changes. Section 7 puts `aria-live` on the whole panel, which would read out "Last update 3 s ago" every second.
 - **Test data tag:** with live data from the fake device (`source: "mock"`), a "Test data" tag shows next to the chip, so simulated positions are never shown as real ones. The "Mock mode" tag is for the `?mock=1` demo.
 - **Mode links:** "Preview in Mock mode" appears when no server can be reached; "Exit Mock mode" leaves the demo. Both stay visible when the phone sheet is collapsed.
+- **Sign-in dialog:** the privacy notice (once per phone, with an "I understand" button) and then the **Sign in** code box appear as a centred dialog over the map, on phones and laptops. They appear only when a guardian server is there to sign in to. **Sign out** is a button in the panel header while signed in. Scrollbars in the panel and the dialog are thin and quiet.
 - **Checked:** headless Edge screenshots on 2026-11-23 (phone and laptop layouts, light and dark, mock and live, with a real bot). Not yet on a real phone.
 - **Not built:** push and installed-app notifications. The contrast values in section 3 have not been measured.
