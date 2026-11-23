@@ -2,7 +2,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./style.css";
 import { renderFeed, type FeedEvent } from "./feed";
-import { detectApi, HttpSource } from "./http-source";
+import { HttpSource } from "./http-source";
 import { MockSource } from "./mock-source";
 import { ROUTE } from "./mock";
 import type { Snapshot, Source } from "./source";
@@ -16,6 +16,20 @@ const simEl = $("sim");
 const connectEl = $<HTMLFormElement>("connect");
 const tokenEl = $<HTMLInputElement>("token");
 const connectMsgEl = $("connect-msg");
+const privacyEl = $("privacy");
+const privacyOkEl = $<HTMLButtonElement>("privacy-ok");
+const signoutEl = $<HTMLButtonElement>("signout");
+const altLinkEl = $<HTMLAnchorElement>("alt-link");
+
+// Bump the number when the notice wording changes, so everyone sees the new text once.
+const PRIVACY_KEY = "pathguide.privacyAck.v1";
+function privacyAcked(): boolean {
+  try {
+    return localStorage.getItem(PRIVACY_KEY) === "1";
+  } catch {
+    return false; // storage blocked: the notice is shown every visit, which is the safe side
+  }
+}
 
 const map = L.map("map");
 map.fitBounds(L.latLngBounds(ROUTE), { padding: [30, 30] });
@@ -37,6 +51,13 @@ let authNeeded = false;
 let events: FeedEvent[] = [];
 let note = "";
 let noteUntil = 0;
+
+/** Show the privacy notice first (live data only), then the code box when a sign-in is needed. */
+function syncSignIn(): void {
+  const needPrivacy = source.kind === "http" && !privacyAcked();
+  privacyEl.hidden = !needPrivacy;
+  connectEl.hidden = needPrivacy || !authNeeded;
+}
 
 function say(message: string): void {
   note = message;
@@ -97,12 +118,27 @@ function render(): void {
   if (note && Date.now() < noteUntil) text += ` ${note}`;
   statusEl.className = warn ? "stale" : "";
   if (statusEl.textContent !== text) statusEl.textContent = text;
+
+  // A way out of whichever mode this is: leave the demo, or try the demo when the server is not there.
+  if (source.kind === "mock") {
+    altLinkEl.textContent = "Exit demo";
+    altLinkEl.href = location.pathname;
+    altLinkEl.hidden = false;
+  } else if (!connected && !snapshot) {
+    altLinkEl.textContent = "Demo with simulated data";
+    altLinkEl.href = "?mock=1";
+    altLinkEl.hidden = false;
+  } else {
+    altLinkEl.hidden = true;
+  }
+  signoutEl.hidden = !(source.kind === "http" && !authNeeded && snapshot !== null);
 }
 
 async function main(): Promise<void> {
   const forceMock = new URLSearchParams(location.search).get("mock") === "1";
-  const http = !forceMock && (await detectApi());
-  const httpSource = http ? new HttpSource() : null;
+  // Live data is the default. Simulated data only when asked for with ?mock=1, so a guardian never
+  // sees a fake wearer just because the server was unreachable for a moment.
+  const httpSource = forceMock ? null : new HttpSource();
   source = httpSource ?? new MockSource();
 
   const isMock = source.kind === "mock";
@@ -128,6 +164,23 @@ async function main(): Promise<void> {
     if (!problem) tokenEl.value = "";
   });
 
+  privacyOkEl.addEventListener("click", () => {
+    try {
+      localStorage.setItem(PRIVACY_KEY, "1");
+    } catch {
+      /* not saved: the notice shows again next visit */
+    }
+    privacyEl.hidden = true;
+    syncSignIn();
+  });
+  signoutEl.addEventListener("click", () => {
+    snapshot = null;
+    events = [];
+    drawFeed();
+    void source.signOut?.();
+  });
+  syncSignIn();
+
   source.start({
     onSnapshot,
     onEvents: (list) => {
@@ -136,16 +189,14 @@ async function main(): Promise<void> {
     },
     onAuthNeeded: (message) => {
       authNeeded = true;
-      connectEl.hidden = false;
+      syncSignIn();
       if (message) connectMsgEl.textContent = message; // the 4 s poll must not wipe an error being read
     },
     onConnection: (ok, message) => {
       connected = ok;
       connectionMessage = message ?? "";
-      if (ok && authNeeded) {
-        authNeeded = false;
-        connectEl.hidden = true;
-      }
+      if (authNeeded && (ok || !snapshot)) authNeeded = false; // signed in, or nobody is there to sign in to
+      syncSignIn();
     },
   });
   setInterval(render, 1000);

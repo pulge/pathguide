@@ -13,6 +13,19 @@
       <h1>PathGuide</h1>
       <span id="mode" class="badge">Mock mode</span>
     </header>
+    <section id="privacy" class="connect privacy" hidden aria-label="Privacy notice">
+      <h2>About location data</h2>
+      <p>PathGuide shows you where the wearer is, their battery level, and alerts such as SOS, offline and obstacle warnings, so you can look after them.</p>
+      <ul>
+        <li>Only caregivers paired in the PathGuide Telegram bot can sign in.</li>
+        <li>The latest position and recent alerts are kept in memory on the team's computer. They are not saved as a trail, and they are cleared when the bot restarts.</li>
+        <li>Alerts, including a position, also reach caregivers through Telegram.</li>
+        <li>Use this only to help the wearer. Do not share screenshots or codes.</li>
+        <li>To stop, tap Sign out, or send /unpair in Telegram to remove all your phones.</li>
+      </ul>
+      <p>The wearer, or their parent or guardian, must have agreed to this. Ask the PathGuide team if you are not sure.</p>
+      <button id="privacy-ok" type="button">I understand</button>
+    </section>
     <form id="connect" class="connect" hidden>
       <label for="token">Code from Telegram</label>
       <input id="token" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="PG-1234" required />
@@ -32,6 +45,8 @@
     </section>
     <footer class="panel">
       <p id="status" aria-live="polite">Waiting for the first update...</p>
+      <a id="alt-link" hidden></a>
+      <button id="signout" type="button" hidden>Sign out</button>
       <button id="toggle" type="button">Stop updates</button>
     </footer>
     <script type="module" src="/src/main.ts"></script>

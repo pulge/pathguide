@@ -20,6 +20,12 @@ body {
 .connect input { flex: 1; min-width: 10rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; }
 .connect p { flex-basis: 100%; margin: 0; color: var(--warn-fg); }
 .connect p:empty { display: none; }
+.privacy { flex-direction: column; align-items: flex-start; max-height: 45vh; overflow-y: auto; }
+.privacy h2 { font-size: 1rem; margin: 0; }
+.privacy p, .privacy ul { margin: 0; }
+.privacy ul { padding-left: 1.2rem; }
+#alt-link { color: var(--accent); font-size: .9rem; white-space: nowrap; }
+#signout { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
 .connect small { flex-basis: 100%; color: var(--muted); }
 #map { flex: 1; min-height: 30vh; }
 .feed { max-height: 38vh; overflow-y: auto; border-top: 1px solid var(--line); }

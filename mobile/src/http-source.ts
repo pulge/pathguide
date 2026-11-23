@@ -65,7 +65,7 @@ export class HttpSource implements Source {
     }
   }
 
-  private signOut(message: string): void {
+  private dropSession(message?: string): void {
     this.token = "";
     try {
       localStorage.removeItem(TOKEN_KEY);
@@ -75,22 +75,35 @@ export class HttpSource implements Source {
     this.h?.onAuthNeeded(message);
   }
 
+  /** The Sign out button: tell the bot to forget this phone, and forget the token here either way. */
+  async signOut(): Promise<void> {
+    const token = this.token;
+    this.dropSession();
+    try {
+      await fetch(url("api/signout"), { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+    } catch {
+      /* the bot was unreachable: this phone no longer holds the token, which is what matters here */
+    }
+  }
+
   private get(path: string): Promise<Response> {
     return fetch(url(path), { headers: { Authorization: `Bearer ${this.token}` }, cache: "no-store" });
   }
 
   private async poll(): Promise<void> {
     if (!this.h || this.busy) return;
-    if (!this.token) {
-      this.h.onAuthNeeded();
-      return;
-    }
     this.busy = true;
     try {
+      if (!this.token) {
+        // Not signed in: ask for a code only if a guardian server is really here.
+        if (await detectApi()) this.h.onAuthNeeded();
+        else this.h.onConnection(false, "Cannot reach the guardian server.");
+        return;
+      }
       // The newest 50 events every time, so an SOS acknowledged elsewhere (Telegram, another phone) shows up too.
       const [stateRes, eventsRes] = await Promise.all([this.get("api/state"), this.get("api/events")]);
       if (stateRes.status === 401 || eventsRes.status === 401) {
-        this.signOut("You were signed out. Send /appcode in Telegram for a new code.");
+        this.dropSession("You were signed out. Send /appcode in Telegram for a new code.");
         return;
       }
       if (!stateRes.ok || !eventsRes.ok) throw new Error(`server answered ${stateRes.status} and ${eventsRes.status}`);

@@ -31,6 +31,8 @@ export interface Source {
   readonly staleAfterMs: number;
   start(h: Handlers): void;
   ack(eventId: string): Promise<void>;
+  /** Live data only: end this phone's sign-in. */
+  signOut?(): Promise<void>;
   /** Mock only: the buttons that fake events. */
   simulate?(what: "sos" | "hazard" | "battery"): void;
   /** Mock only: stop or resume the simulated updates. */
