@@ -264,12 +264,103 @@ function onSnapshot(s: Snapshot): void {
   render();
 }
 
-// ---- panel on a phone: the handle opens the alert list ----
-handleEl.addEventListener("click", () => {
-  const open = sheetEl.classList.toggle("open");
-  handleEl.setAttribute("aria-expanded", String(open));
-  handleEl.setAttribute("aria-label", open ? "Hide alerts" : "Show alerts");
+// ---- the panel: minimized (header only), summary, or full with alerts ----
+type SheetState = "peek" | "half" | "full";
+const wide = (): boolean => window.innerWidth >= LAPTOP_MIN_WIDTH;
+let sheetState: SheetState = wide() ? "full" : "half";
+const collapseEl = $<HTMLButtonElement>("collapse");
+
+function setSheet(next: SheetState): void {
+  sheetState = next;
+  sheetEl.dataset.state = next;
+  handleEl.setAttribute("aria-expanded", String(next === "full"));
+  handleEl.setAttribute("aria-label", next === "full" ? "Hide alerts" : next === "half" ? "Show alerts" : "Show status");
+  collapseEl.setAttribute("aria-expanded", String(next !== "peek"));
+  collapseEl.setAttribute("aria-label", next === "peek" ? "Expand panel" : "Minimize panel");
+}
+const ORDER: SheetState[] = ["peek", "half", "full"];
+const step = (by: number): void => setSheet(ORDER[Math.min(2, Math.max(0, ORDER.indexOf(sheetState) + by))]);
+
+// A tap on the handle goes between summary and alerts. Dragging it moves the sheet with the finger,
+// and letting go past 40 px goes one position up or down.
+let dragStart = 0;
+let dragging = false;
+let dragged = false;
+handleEl.addEventListener("pointerdown", (e) => {
+  dragStart = e.clientY;
+  dragging = true;
+  dragged = false;
+  try {
+    handleEl.setPointerCapture(e.pointerId);
+  } catch {
+    /* a synthetic pointer has nothing to capture; a real touch does */
+  }
 });
+handleEl.addEventListener("pointermove", (e) => {
+  if (!dragging) return;
+  const dy = e.clientY - dragStart;
+  if (Math.abs(dy) > 6) dragged = true;
+  if (!dragged) return;
+  sheetEl.style.transition = "none";
+  sheetEl.style.transform = `translateY(${dy > 0 ? dy : dy / 4}px)`; // down follows the finger, up resists
+});
+const endDrag = (e: PointerEvent): void => {
+  if (!dragging) return;
+  dragging = false;
+  sheetEl.style.transition = "";
+  sheetEl.style.transform = "";
+  if (!dragged) return;
+  const dy = e.clientY - dragStart;
+  if (dy < -40) step(1);
+  else if (dy > 40) step(-1);
+  // a touch drag fires no click, so do not let the flag swallow the next keyboard or mouse activation
+  window.setTimeout(() => (dragged = false), 80);
+};
+handleEl.addEventListener("pointerup", endDrag);
+handleEl.addEventListener("pointercancel", endDrag);
+handleEl.addEventListener("click", () => {
+  if (dragged) {
+    dragged = false; // the click that ends a drag is not a tap
+    return;
+  }
+  setSheet(sheetState === "peek" ? "half" : sheetState === "half" ? "full" : "half"); // one step at a time
+});
+collapseEl.addEventListener("click", () => setSheet(sheetState === "peek" ? "full" : "peek"));
+setSheet(sheetState);
+
+// ---- theme: follow the device, or force light or dark with one button ----
+type Theme = "system" | "light" | "dark";
+const THEME_KEY = "pathguide.theme";
+const THEME_NEXT: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
+const themeEl = $<HTMLButtonElement>("theme");
+function applyTheme(t: Theme): void {
+  if (t === "system") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", t);
+  themeEl.dataset.mode = t;
+  const label = `Theme: ${t}. Tap for ${THEME_NEXT[t]}.`;
+  themeEl.setAttribute("aria-label", label);
+  themeEl.title = label;
+}
+function savedTheme(): Theme {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return v === "light" || v === "dark" ? v : "system";
+  } catch {
+    return "system";
+  }
+}
+themeEl.addEventListener("click", () => {
+  const next = THEME_NEXT[(themeEl.dataset.mode as Theme) ?? "system"];
+  applyTheme(next);
+  try {
+    if (next === "system") localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, next);
+  } catch {
+    /* not saved: the choice lasts until the page closes */
+  }
+});
+applyTheme(savedTheme());
+
 // keep the map attribution above the sheet
 new ResizeObserver(() => document.documentElement.style.setProperty("--sheet-h", `${sheetEl.offsetHeight}px`)).observe(sheetEl);
 

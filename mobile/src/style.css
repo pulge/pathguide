@@ -3,14 +3,24 @@
   --bg: #eef0f4; --panel: rgba(255, 255, 255, 0.95); --ink: #131b2e; --mute: #586178; --line: #e1e5ec;
   --acc: #1f5eff; --on: #ffffff; --ok: #12805f; --warn: #a8670a; --bad: #d1281c; --badbg: #fdecea;
   --case: #ffffff; --mapf: none;
+  color-scheme: light dark;
 }
+/* Follow the device unless the guardian picked a theme with the button (data-theme on <html>). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0c111c; --panel: rgba(17, 23, 36, 0.95); --ink: #edf1f8; --mute: #98a3b8; --line: #26304a;
     --acc: #6f9dff; --on: #0b1326; --ok: #3dd0a0; --warn: #f2b552; --bad: #ff6b5f; --badbg: #3a1714;
     --case: #0c111c;
     --mapf: invert(0.92) hue-rotate(180deg) brightness(0.82) contrast(0.92) saturate(0.7);
   }
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+    --bg: #0c111c; --panel: rgba(17, 23, 36, 0.95); --ink: #edf1f8; --mute: #98a3b8; --line: #26304a;
+    --acc: #6f9dff; --on: #0b1326; --ok: #3dd0a0; --warn: #f2b552; --bad: #ff6b5f; --badbg: #3a1714;
+    --case: #0c111c;
+    --mapf: invert(0.92) hue-rotate(180deg) brightness(0.82) contrast(0.92) saturate(0.7);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -50,9 +60,12 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
   border-radius: 22px 22px 0 0; border-top: 1px solid var(--line); box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.12);
 }
 .handle { display: grid; place-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; }
-.handle span { width: 40px; height: 5px; border-radius: 3px; background: var(--line); }
+.handle span { width: 44px; height: 5px; border-radius: 3px; background: var(--mute); opacity: 0.55; }
+.handle:hover span, .handle:focus-visible span { opacity: 1; }
 .more { display: none; }
-.sheet.open .more { display: block; }
+.sheet[data-state="full"] .more { display: block; }
+.sheet { transition: transform 0.2s ease; touch-action: pan-y; }
+.handle { touch-action: none; cursor: grab; }
 
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .head h1 { margin: 0; margin-right: auto; font-size: 17px; font-weight: 700; }
@@ -159,3 +172,19 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .sheet::-webkit-scrollbar-track, .gate-card::-webkit-scrollbar-track { background: transparent; }
 .sheet::-webkit-scrollbar-thumb, .gate-card::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
 .sheet::-webkit-scrollbar-thumb:hover, .gate-card::-webkit-scrollbar-thumb:hover { background: var(--mute); }
+
+/* the minimize chevron is for laptops; phones use the handle */
+#collapse { display: none; padding: 0; width: 44px; place-items: center; }
+#collapse svg { transition: transform 0.2s ease; }
+.sheet[data-state="peek"] #collapse svg { transform: rotate(180deg); }
+@media (min-width: 820px) { #collapse { display: grid; } }
+
+/* peek: only the header (and an open SOS block, which is never hidden); half: no alert list on phones */
+.sheet[data-state="peek"] :is(.headline, .status, .facts, .more, .foot) { display: none; }
+@media (max-width: 819px) { .sheet[data-state="half"] .more { display: none; } }
+
+/* the theme button shows the current mode */
+#theme svg { display: none; }
+#theme[data-mode="system"] .i-system, #theme[data-mode="light"] .i-light, #theme[data-mode="dark"] .i-dark { display: block; }
+
+@media (prefers-reduced-motion: reduce) { .sheet, #collapse svg { transition: none; } }
