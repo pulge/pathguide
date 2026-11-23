@@ -31,10 +31,13 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - On-device obstacle warning (R-02): the band vibrates by itself when LiDAR reads closer than 150 cm,
   without waiting for the server or Wi-Fi. Needs 2 close readings in a row, at most one warning per 1.5 s.
   The server can change the distance with `CFG,OBSTACLE_CM,<cm>` and is told with `LOCAL,OBSTACLE,<cm>`.
-  Compiled, not yet tested on a device. Until R-03, it only works once the device has joined Wi-Fi at boot.
+  Compiled, not yet tested on a device.
+- Wi-Fi no longer blocks startup (R-03): the obstacle warning starts immediately, even if the hotspot is
+  off or out of range, and the device keeps retrying and reconnects by itself after a drop. Compiled, not
+  yet tested on a device.
 
 ### Planned for the 2026-11-25 sprint
-- Firmware: Wi-Fi reconnect.
+- Firmware: faster command handling (R-04).
 - Server: shorter, prioritized AI alert wording; "crowded" detection through the prompt.
 - BH1750 automatic flashlight (if the sensor is available).
 

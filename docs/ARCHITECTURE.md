@@ -49,7 +49,7 @@ The server finds the device by UDP broadcast, then opens three TCP connections *
 
 ## Alert paths (fastest first)
 
-1. **On-device (R-02, FR-1; compiled, not device-tested).** LiDAR is below the threshold, so the motor vibrates right away. There's no network involved, so it keeps working when Wi-Fi drops. Until [[REFACTOR]] R-03, the device still waits for Wi-Fi at boot before this starts.
+1. **On-device (R-02, FR-1; compiled, not device-tested).** LiDAR is below the threshold, so the motor vibrates right away. There's no network involved, so it keeps working when Wi-Fi drops or was never up: since [[REFACTOR]] R-03 the LiDAR task starts before Wi-Fi.
 2. **Server LiDAR rule.** LiDAR plus the latest AI label give a voice alert ("obstacle ahead, 1 meter").
 3. **Server AI alert.** The frame goes to SmolVLM, the answer becomes a prioritized voice alert, and vibration may be added.
 4. **Caregiver alert.** SOS, offline or low battery go through the alert bot to Telegram. This needs internet.

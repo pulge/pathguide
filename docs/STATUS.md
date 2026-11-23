@@ -27,7 +27,7 @@ Keep it under one screen.
 | Item | State | Notes |
 |---|---|---|
 | P1-1 Telegram caregiver alerts | done, **not yet tested on real Telegram** | 7 automated tests pass against a fake API. Next: BotFather test with a real phone. |
-| P1-2 Firmware speed fixes (R-01, R-02, R-03, R-04) | R-01, R-02 **compiled, not tested on device**; R-03, R-04 not started | branch `fix/firmware-r02-local-lidar-warning`. Team flashes and tests by Tue night. R-02 needs R-03 to work when Wi-Fi is down at boot. |
+| P1-2 Firmware speed fixes (R-01, R-02, R-03, R-04) | R-01, R-02, R-03 **compiled, not tested on device**; R-04 not started | branch `fix/firmware-r03-wifi-reconnect` has all three, ready for the team to flash. R-04, R-06 and the simulator are parked to save effort. |
 | P1-3 AI wording + crowded detection | blocked | needs the server code |
 | P1-4 BH1750 auto flashlight | blocked | is the sensor available and wired? |
 
@@ -45,7 +45,7 @@ Keep it under one screen.
 ## Next steps
 
 1. Real Telegram test of the alert bot (5 min).
-2. Firmware: R-03 Wi-Fi reconnect → R-04 command polling (R-01, R-02 done, compiled). Compile, send the build, team flashes Tue.
+2. Firmware: send the R-01 to R-03 build to the team to flash (see checklist for what to check). Then R-06 `secrets.h`, then R-04 command polling.
 3. When the server arrives: commit it untouched and tag it, record the build/run commands in [[AGENTS]], fill in the "Current" table in [[AI_MODEL]], review it into [[REFACTOR]] (S-xx), then do P1-3.
 4. Firmware baseline is tagged (`baseline-20261123`); the server baseline is still to do.
 

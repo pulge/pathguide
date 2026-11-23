@@ -35,6 +35,13 @@ the `orca` CLI, not raw `git worktree`.
 6. Never print, copy or commit the Wi-Fi password or any token.
 7. Finish with a short report: commit hash, what changed, compile result (flash/RAM), risks, and what the orchestrator must update in the shared docs.
 
+## When not to parallelize (token budget)
+
+Every worker starts cold and re-reads the repo, so parallel agents cost **more** tokens in total, not fewer. Use them
+only when tasks are independent *and* large enough to pay for that. For the sprint, only R-03 was needed for the first
+proof of concept, and it was done inline in the main session. Parked until there's budget and a reason: R-04, R-06,
+R-05, R-07, the simulator.
+
 ## Which model and effort for which worker
 
 Chosen from Anthropic's current docs (sources below). Effort is calibrated **per model**, so the same level name is not

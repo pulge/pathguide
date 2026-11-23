@@ -17,6 +17,10 @@ const char* WIFI_PASS = "!Pathguide001";
 #define AUDIO_PORT     10000
 #define LIDAR_PORT     10001
 
+// R-03: Wi-Fi supervision (see wifiTask).
+#define WIFI_ATTEMPT_TIMEOUT_MS 15000  // restart a connection attempt that hasn't succeeded by now
+#define WIFI_CHECK_MS           500
+
 // TF-Luna I2C wiring. GPIO16/17 from common ESP32 diagrams cannot be used on
 // this camera board because they carry camera pixel data. Wire TF-Luna SDA to
 // GPIO1, SCL to GPIO2, Mode to GND, plus 5V and GND. TF-Luna power is
@@ -73,11 +77,16 @@ bool flashlightOn = false;
 bool vibrationMotorOn = false;
 unsigned long vibrationMotorOffAt = 0;
 volatile uint16_t obstacleThresholdCm = OBSTACLE_DEFAULT_CM;
+bool lidarReady = false;
+volatile bool netServicesStarted = false;   // set by wifiTask once Wi-Fi is first up
+volatile bool udpRestartRequested = false;  // set after a reconnect; handled in loop()
 String telemetryCommand = "";
 
 bool initAudio();
 void audioTask(void* parameter);
 void cameraStreamTask(void* parameter);
+void wifiTask(void* parameter);
+void startNetworkServices();
 void handleDiscovery();
 void handleStreaming();
 bool readAudioExact(WiFiClient& client, uint8_t* buffer, size_t length);
@@ -117,20 +126,85 @@ void setup() {
   pinMode(VIBRATION_MOTOR_PIN, OUTPUT);
   setVibrationMotor(false);
 
+  // R-03: nothing below waits for Wi-Fi. The LiDAR task (which holds the on-device
+  // obstacle warning, R-02) starts first and runs whether or not Wi-Fi ever connects.
+  lidarReady = initLidar();
+  xTaskCreatePinnedToCore(lidarTask, "badge-telemetry", 4096,
+                          nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(cameraStreamTask, "badge-camera", 8192,
+                          nullptr, 4, nullptr, 1);
+
+  // Non-blocking connect. wifiTask retries, reconnects after a drop, and starts the
+  // network services (UDP, camera, audio, telemetry sockets) the first time Wi-Fi is up.
+  WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
-  Serial0.print("Connecting to WiFi");
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(400);
-    Serial0.print(".");
-  }
-  Serial0.println();
-  Serial0.print("IP:  ");
-  Serial0.println(WiFi.localIP());
-  Serial0.print("MAC: ");
-  Serial0.println(WiFi.macAddress());
+  xTaskCreatePinnedToCore(wifiTask, "badge-wifi", 6144,
+                          nullptr, 1, nullptr, 0);
+  Serial0.printf("LiDAR %s; Wi-Fi connecting in the background\n",
+                 lidarReady ? "ready" : "disabled");
+  Serial0.println("DIAG: setup complete, entering loop");
+}
 
+void loop() {
+  // After a Wi-Fi drop the discovery socket is re-opened here, on the thread that uses it.
+  if (udpRestartRequested) {
+    udp.stop();
+    udp.begin(DISCOVERY_PORT);
+    udpRestartRequested = false;
+  }
+  if (netServicesStarted) handleDiscovery();
+  updateVibrationMotor();
+  delay(5);
+}
+
+void cameraStreamTask(void* parameter) {
+  while (true) {
+    if (netServicesStarted) {
+      handleStreaming();
+      vTaskDelay(pdMS_TO_TICKS(1));
+    } else {
+      vTaskDelay(pdMS_TO_TICKS(100));  // Wi-Fi not up yet
+    }
+  }
+}
+
+// R-03: owns the Wi-Fi connection. Never blocks setup(), retries a stuck connection
+// attempt, and notices a mid-walk drop. The first time Wi-Fi is up it starts the network
+// services; after a later reconnect it re-opens the UDP discovery socket.
+void wifiTask(void* parameter) {
+  bool wasConnected = false;
+  unsigned long attemptStart = millis();
+  while (true) {
+    if (WiFi.status() == WL_CONNECTED) {
+      if (!wasConnected) {
+        wasConnected = true;
+        Serial0.printf("Wi-Fi: connected, IP %s, MAC %s\n",
+                       WiFi.localIP().toString().c_str(), WiFi.macAddress().c_str());
+        if (!netServicesStarted) startNetworkServices();
+        else udpRestartRequested = true;
+      }
+    } else {
+      if (wasConnected) {
+        wasConnected = false;
+        attemptStart = millis();
+        Serial0.println("Wi-Fi: connection lost, reconnecting");
+      }
+      if (millis() - attemptStart > WIFI_ATTEMPT_TIMEOUT_MS) {
+        Serial0.println("Wi-Fi: still not connected, retrying");
+        WiFi.disconnect();
+        WiFi.begin(WIFI_SSID, WIFI_PASS);
+        attemptStart = millis();
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(WIFI_CHECK_MS));
+  }
+}
+
+// Starts everything that needs a network. Called once, the first time Wi-Fi is up.
+void startNetworkServices() {
   udp.begin(DISCOVERY_PORT);
   tcpServer.begin();
   bool audioReady = initAudio();
@@ -140,31 +214,13 @@ void setup() {
     xTaskCreatePinnedToCore(audioTask, "badge-audio", 6144,
                             nullptr, 2, nullptr, 0);
   }
-  bool lidarReady = initLidar();
-  lidarServer = new WiFiServer(LIDAR_PORT);
-  lidarServer->begin();
-  xTaskCreatePinnedToCore(lidarTask, "badge-telemetry", 4096,
-                          nullptr, 1, nullptr, 0);
-  xTaskCreatePinnedToCore(cameraStreamTask, "badge-camera", 8192,
-                          nullptr, 4, nullptr, 1);
-  Serial0.printf("UDP discovery %d, camera TCP %d, audio TCP %d (%s), telemetry TCP %d, LiDAR %s\n",
+  WiFiServer* telemetryServer = new WiFiServer(LIDAR_PORT);
+  telemetryServer->begin();
+  lidarServer = telemetryServer;  // lidarTask starts accepting once this is set
+  netServicesStarted = true;
+  Serial0.printf("UDP discovery %d, camera TCP %d, audio TCP %d (%s), telemetry TCP %d\n",
                  DISCOVERY_PORT, STREAM_PORT, AUDIO_PORT,
-                 audioReady ? "ready" : "disabled", LIDAR_PORT,
-                 lidarReady ? "ready" : "disabled");
-  Serial0.println("DIAG: setup complete, entering loop");
-}
-
-void loop() {
-  handleDiscovery();
-  updateVibrationMotor();
-  delay(5);
-}
-
-void cameraStreamTask(void* parameter) {
-  while (true) {
-    handleStreaming();
-    vTaskDelay(pdMS_TO_TICKS(1));
-  }
+                 audioReady ? "ready" : "disabled", LIDAR_PORT);
 }
 
 void handleDiscovery() {
