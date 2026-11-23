@@ -161,6 +161,12 @@ export class HttpSource implements Source {
   adminWearerRevoke = (): Promise<any> => this.adminCall("api/admin/wearer/revoke", "POST", {});
   adminRoutes = (action: "settings" | "sample" | "delete", body: unknown = {}): Promise<any> => this.adminCall(`api/admin/routes/${action}`, "POST", body);
   labelPlace = (id: string, label: string): Promise<any> => this.adminCall(`api/routes/places/${encodeURIComponent(id)}/label`, "POST", { label });
+  /** The test buttons: the bot raises a simulated event, so Telegram and the alert feed react for real. */
+  simulate(what: "sos" | "hazard" | "battery"): Promise<void> {
+    return this.adminCall("api/admin/test-event", "POST", { what }).then(() => {
+      void this.poll();
+    });
+  }
   adminSetAdmin = (caregiverId: string, on: boolean): Promise<any> =>
     this.adminCall(`api/admin/caregivers/${encodeURIComponent(caregiverId)}/admin`, "POST", { admin: on });
   adminTestMessage = (): Promise<any> => this.adminCall("api/admin/test-message", "POST", {});

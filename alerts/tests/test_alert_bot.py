@@ -930,6 +930,26 @@ class AlertBotTest(unittest.TestCase):
         finally:
             bot.stop_event.set()
 
+    def test_the_apps_test_buttons_raise_simulated_events_for_admins_only(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
+        self.post({"type": "heartbeat", "lat": 14.597526, "lon": 121.034474, "source": "mock"})
+        self.assertEqual(self.api("POST", "/api/admin/test-event", token=ben, body={"what": "sos"})[0], 403)
+        self.assertEqual(self.api("POST", "/api/admin/test-event", token=None, body={"what": "sos"})[0], 401)
+        for bad in ({}, {"what": "fire"}, {"what": 5}):
+            self.assertEqual(self.api("POST", "/api/admin/test-event", token=ana, body=bad)[0], 400, bad)
+        self.assertEqual(self.api("POST", "/api/admin/test-event", token=ana, body={"what": "sos"})[0], 200)
+        self.assertTrue(wait_for(lambda: any("asking for help" in t for t in self.tg.texts(1))))
+        self.assertEqual(self.api("POST", "/api/admin/test-event", token=ana, body={"what": "hazard"})[0], 200)
+        self.assertEqual(self.api("POST", "/api/admin/test-event", token=ana, body={"what": "battery"})[0], 200)
+        types = [e["type"] for e in self.api("GET", "/api/events", token=ben)[1]["events"]]
+        self.assertTrue({"sos", "hazard", "low_battery"} <= set(types), types)
+        sos = [e for e in self.api("GET", "/api/events", token=ben)[1]["events"] if e["type"] == "sos"][0]
+        self.assertEqual(sos["lat"], 14.597526)  # at the wearer's position
+        self.assertEqual(self.api("POST", "/api/admin/settings", token=ana, body={"accept_mock_events": False})[0], 200)
+        self.assertEqual(self.api("POST", "/api/admin/test-event", token=ana, body={"what": "hazard"})[0], 400)  # test data is off
+
     def test_a_simulated_position_is_never_carried_into_real_use(self):
         self.post({"type": "heartbeat", "source": "mock", "lat": 14.597, "lon": 121.0338, "battery": 40})
         self.assertEqual(self.phone_fix()["source"], "mock")

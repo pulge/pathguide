@@ -28,6 +28,7 @@ const sosTextEl = $("sos-text");
 const sosAckEl = $<HTMLButtonElement>("sos-ack");
 const feedEl = $("feed");
 const simEl = $("sim");
+const simLabelEl = $("sim-label");
 const toggleEl = $<HTMLButtonElement>("toggle");
 const followEl = $<HTMLButtonElement>("follow");
 const connectEl = $<HTMLFormElement>("connect");
@@ -213,7 +214,13 @@ function render(): void {
   const v = compute();
   const testData = source.kind === "http" && snapshot?.source === "mock";
   mockTagEl.hidden = source.kind === "http" && !testData;
-  setText(mockTagEl, source.kind === "mock" ? "Mock mode" : "Test data");
+  setText(mockTagEl, source.kind === "mock" ? "Mock mode" : "Simulated wearer");
+  mockTagEl.title = source.kind === "mock" ? "Nothing here is real: the app is running its own simulated walk" : "These positions and alerts come from a simulated wearer, not a real one";
+  // the test buttons: always in Mock mode; with the live app, for an admin while the data is simulated
+  const canSimulate = source.kind === "mock" || (testData && snapshot?.me?.admin === true);
+  simEl.hidden = !canSimulate;
+  toggleEl.hidden = source.kind !== "mock";
+  setText(simLabelEl, source.kind === "mock" ? "Simulated walk" : "Test the alerts");
   chipEl.className = `chip ${v.kind}`;
   setText(chipTextEl, CHIP[v.kind]);
   setText(headlineEl, v.headline);
@@ -435,7 +442,6 @@ async function main(): Promise<void> {
     const admin = setupAdmin(httpSource);
     adminOpenEl.addEventListener("click", () => admin.open());
   }
-  simEl.hidden = !isMock;
   if (isMock) {
     L.polyline(ROUTE, { className: "route-case", interactive: false }).addTo(map);
     L.polyline(ROUTE, { className: "route", interactive: false }).addTo(map);
@@ -444,10 +450,12 @@ async function main(): Promise<void> {
       source.setRunning?.(resume);
       toggleEl.textContent = resume ? "Drop signal" : "Restore signal";
     });
-    document.querySelectorAll<HTMLButtonElement>("[data-sim]").forEach((btn) =>
-      btn.addEventListener("click", () => source.simulate?.(btn.dataset.sim as "sos" | "hazard" | "battery")),
-    );
   }
+  document.querySelectorAll<HTMLButtonElement>("[data-sim]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      void Promise.resolve(source.simulate?.(btn.dataset.sim as "sos" | "hazard" | "battery")).catch((e: Error) => say(e.message));
+    }),
+  );
 
   altLinkEl.addEventListener("click", () => {
     if (altTarget) location.href = altTarget;

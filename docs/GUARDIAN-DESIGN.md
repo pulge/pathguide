@@ -183,7 +183,7 @@ Sections 1 to 7 are the design. This section records how `mobile/` follows it an
 - **Mock controls:** **Drop signal** and **Restore signal** stop and resume the simulated updates, and the simulate buttons are Trigger SOS, Obstacle and Low battery. They appear only with `?mock=1`.
 - **Pinch zoom:** works, through Leaflet's touch zoom. Section 7 said it was not wired in the prototype.
 - **Screen reader announcements:** the live region is a hidden line that changes only when the chip or headline changes. Section 7 puts `aria-live` on the whole panel, which would read out "Last update 3 s ago" every second.
-- **Test data tag:** with live data from the fake device (`source: "mock"`), a "Test data" tag shows next to the chip, so simulated positions are never shown as real ones. The "Mock mode" tag is for the `?mock=1` demo.
+- **Test data tag:** with live data from the fake device (`source: "mock"`), a "Simulated wearer" tag shows next to the chip (and, in the live app, **Trigger SOS**, **Obstacle** and **Low battery** buttons appear under Alerts for an admin, which ask the bot to raise the event, so Telegram reacts too), so simulated positions are never shown as real ones. The "Mock mode" tag is for the `?mock=1` demo.
 - **Mode links:** "Preview in Mock mode" appears when no server can be reached; "Exit Mock mode" leaves the demo. Both stay visible when the phone sheet is collapsed.
 - **Sign-in dialog:** the privacy notice (once per phone, with an "I understand" button) and then the **Sign in** code box appear as a centred dialog over the map, on phones and laptops. They appear only when a guardian server is there to sign in to. **Sign out** is a button in the panel header while signed in. Scrollbars in the panel and the dialog are thin and quiet.
 - **Theme button:** one button under the follow button cycles System, Light and Dark (icon: monitor, sun, moon). The choice is kept on the phone. System follows the device and is the default. The map darkens through the same `--mapf` token in dark mode.
@@ -231,7 +231,7 @@ Every screen of the mock mode works against the real bot, because both speak the
 | Acknowledge SOS in the app | The same acknowledgement as the Telegram button; the feed says who responded | Tested, including both phones' sign-in |
 | Battery percent and the Low battery alert (Low battery button) | **Nothing reports it.** The delivered firmware and app send no battery value, so the app says "not reported" | Not available until the firmware sends a battery line and their app forwards it |
 | Drop signal / Restore signal buttons, and the simulate buttons | Mock only, by design. The real equivalents are to stop the band's telemetry, or to run `python tools/pathguide.py send sos` and `fake` | n/a |
-| "Test data" tag | Shown only for `source: "mock"`. Turning test data off removes a simulated position and battery | Tested (REFACTOR A-08 fixed) |
+| "Simulated wearer" tag and the test buttons | Shown only for `source: "mock"`. Turning test data off removes a simulated position and battery | Tested (REFACTOR A-08 fixed) |
 | Pan, zoom, follow, theme, the sheet, the alert feed, sign-in and Admin | The browser and the bot only | Tested in a browser (84 checks) |
 
 Two thresholds differ on purpose: the pin turns stale after 6 s in the mock, 30 s for the band and **120 s for the wearer's phone**, which Telegram updates less often while the wearer stands still (tune on a real phone).

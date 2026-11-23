@@ -69,8 +69,9 @@ async function enterCode(code) {
   check("the phone keeps a session token", !!token && token.length > 30);
   check("the app shows the wearer as Live", !!(await until(() => $("chip-text").textContent === "Live")), $("chip-text").textContent);
   check("headline says Online", $("headline").textContent === "Online", $("headline").textContent);
-  check("simulated data is labelled Test data", shown($("mock-tag")) && $("mock-tag").textContent === "Test data", $("mock-tag").textContent);
+  check("simulated data is labelled Test data", shown($("mock-tag")) && $("mock-tag").textContent === "Simulated wearer", $("mock-tag").textContent);
   check("Sign out is in the header", shown($("signout")));
+  check("an admin gets the test buttons (in the Alerts panel) while the data is simulated", !!(await until(() => !$("sim").hidden)) && !!$("sim").querySelector("[data-sim=sos]") && $("toggle").hidden && /Test the alerts/.test($("sim-label").textContent), $("sim-label").textContent);
   check("the Admin button shows for the admin", !!(await until(() => shown($("admin-open")))));
   check("the sign-in dialog code input was cleared", $("token").value === "");
 
@@ -179,6 +180,7 @@ async function enterCode(code) {
   await enterCode(q.get("guest"));
   check("a regular guardian signs in", !!(await until(() => $("gate").hidden && $("chip-text").textContent === "Live")));
   check("the Admin button stays hidden for them", !shown($("admin-open")));
+  check("and the test buttons stay hidden for them", $("sim").hidden);
   const guestToken = localStorage.getItem(TOKEN_KEY);
   const asGuest = await fetch("api/admin/overview", { headers: { Authorization: "Bearer " + guestToken } });
   check("the server refuses admin data to a regular guardian", asGuest.status === 403, String(asGuest.status));

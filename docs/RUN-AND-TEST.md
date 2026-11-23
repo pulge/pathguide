@@ -64,10 +64,10 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 
 | Check | Command | Expected last lines | Needs |
 |---|---|---|---|
-| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 75 tests` and `OK` | Python |
+| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 77 tests` and `OK` | Python |
 | The helper script | `python tools/test_pathguide.py` | `Ran 29 tests` and `OK` | Python |
 | The guardian app's own logic | `cd mobile; npm test` | `pass 8`, `fail 0` | Node 24 |
-| Guardian app in a browser: login, admin tabs, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `90 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
+| Guardian app in a browser: login, admin tabs, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `92 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
 | The Windows app's connector against the real bot | `python tools/e2e/notifier_check.py` | `20 passed, 0 failed` | the .NET SDK |
 | A real tunnel does not get the "this computer" rule | `python tools/e2e/tunnel_check.py` | `PASS: the tunnel is treated as another computer` | internet, `cloudflared` (optional) |
 | Firmware compiles | the `arduino-cli compile` command in section 3 | exit code `0` | Arduino CLI |
@@ -129,7 +129,7 @@ python .\alerts\tests\test_alert_bot.py
 
 Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). The tests use the standard library, a local fake Telegram and temporary data: no bot token, phone or board needed, and no internet.
 
-**Pass:** the last lines say `Ran 75 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
+**Pass:** the last lines say `Ran 77 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
 
 ## 2. Get a test SOS on a phone
 
@@ -245,7 +245,7 @@ Start the bot as in "Start here" and open `http://127.0.0.1:8787/`.
 
 - **On the computer that runs the bot** (default `auto` mode): no login page. The app opens on the map, with a **This computer** tag, no Sign out button, and an **Admin** button.
 - **On a phone or another computer:** a centered dialog shows the privacy notice (tap **I understand**, once per phone), then **Sign in**. Send `/appcode` to the bot in Telegram, then type the 4 digits. A code works once, for 10 minutes, and 5 wrong guesses cancel every waiting code. The phone then stays signed in; **Sign out** is in the panel header. A tunnel link changes every time you start, so open the new one.
-- With `--fake-device` running, a **Test data** tag shows (the simulated wearer sends `source: "mock"`; real data has no tag), the chip says **Live**, and the pin walks the street loop.
+- With `--fake-device` running, a **Simulated wearer** tag shows (and the test buttons under Alerts: Trigger SOS, Obstacle, Low battery, for an admin) (the simulated wearer sends `source: "mock"`; real data has no tag), the chip says **Live**, and the pin walks the street loop.
 
 Expected when you make things happen (`python tools/pathguide.py send hazard`, `battery`, `sos`, or the `fake` keys):
 

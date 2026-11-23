@@ -292,6 +292,14 @@ def make_handler(bot):
                     return self._reply(400, {"ok": False, "error": 'send {"admin": true or false}'})
                 status, message = bot.set_admin(session["chat_id"], promote.group(1), body["admin"])
                 return self._reply(status, {"ok": status == 200, "message": message} if status == 200 else {"ok": False, "error": message})
+            if path == "/api/admin/test-event":
+                try:
+                    body = json.loads(raw) if 0 < length <= 4096 else None
+                except ValueError:
+                    body = None
+                with bot.lock:
+                    status, reply = bot.admin_test_event(body.get("what") if isinstance(body, dict) else None)
+                return self._reply(status, reply)
             if path == "/api/admin/test-message":
                 return self._reply(200, dict(bot.send_test_message(), ok=True))
             if path == "/api/admin/settings":

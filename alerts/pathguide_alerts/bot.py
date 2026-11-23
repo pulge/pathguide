@@ -852,6 +852,18 @@ class AlertBot:
                 "routes": self.routes.status(),
             }
 
+    def admin_test_event(self, what):
+        """The test buttons of the guardian app: raise a simulated event as if the simulated wearer did. Returns (status, reply)."""
+        if what not in ("sos", "hazard", "battery"):
+            return 400, {"ok": False, "error": 'send {"what": "sos", "hazard" or "battery"}'}
+        if not self.cfg.get("accept_mock_events"):
+            return 400, {"ok": False, "error": "test data is turned off (Admin > Device > Accept test data)"}
+        where = {"lat": self.fix[0], "lon": self.fix[1]} if self.fix else {}
+        event = {"sos": {"type": "sos"}, "hazard": {"type": "hazard", "hazard": "obstacle_close", "distance_cm": 90},
+                 "battery": {"type": "heartbeat", "battery": 15}}[what]
+        self.handle_event({**event, **where, "source": "mock"})
+        return 200, {"ok": True}
+
     def send_test_message(self):
         """A plain message to every paired caregiver, to prove that caregiver alerts reach Telegram."""
         with self.lock:

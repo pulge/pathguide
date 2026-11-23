@@ -46,7 +46,7 @@ export interface Source {
   /** Live data only: end this phone's sign-in. */
   signOut?(): Promise<void>;
   /** Mock only: the buttons that fake events. */
-  simulate?(what: "sos" | "hazard" | "battery"): void;
+  simulate?(what: "sos" | "hazard" | "battery"): void | Promise<void>;
   /** Mock only: stop or resume the simulated updates. */
   setRunning?(on: boolean): void;
 }

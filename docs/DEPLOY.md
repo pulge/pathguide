@@ -24,7 +24,7 @@ The app as it runs today, in one container: the alert bot, the guardian app and 
    docker run -d --name pathguide -p 8787:8787 --env-file .env -e PATHGUIDE_AUTH_MODE=open -e PATHGUIDE_LISTEN_HOST=0.0.0.0 pathguide
    ```
 
-3. Open `http://localhost:8787/`. The map shows the simulated wearer walking, with a **Test data** tag and **No sign-in**.
+3. Open `http://localhost:8787/`. The map shows the simulated wearer walking, with a **Simulated wearer** tag and **No sign-in**. Under Alerts, the test buttons (**Trigger SOS**, **Obstacle**, **Low battery**) raise simulated alerts that reach Telegram and the alert feed for real.
 4. For a public https link, in a second window:
 
    ```
