@@ -36,6 +36,11 @@ Each entry says **what changed for the user or the tester**, not how the code ch
   off or out of range, and the device keeps retrying and reconnects by itself after a drop. Compiled, not
   yet tested on a device.
 
+### Security (firmware)
+- The Wi-Fi name and password are no longer in `pathguide.ino` (R-06). Copy `secrets.example.h` to the
+  gitignored `secrets.h` and fill it in; the build says so if it is missing. **Whoever flashes must create
+  `secrets.h` first.** The old password remains in git history, so change the hotspot password.
+
 ### Planned for the 2026-11-25 sprint
 - Firmware: faster command handling (R-04).
 - Server: shorter, prioritized AI alert wording; "crowded" detection through the prompt.

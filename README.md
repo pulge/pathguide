@@ -41,8 +41,9 @@ The folder map is in [`AGENTS.md`](AGENTS.md); current progress is in [`docs/STA
 `config.example.json` to `config.json`, then run `python alert_bot.py`.
 
 **Firmware:** open `firmware/pathguide/` in Arduino IDE 2.x. Board: *ESP32S3 Dev Module*, PSRAM *OPI*.
-The Wi-Fi name and password are currently hardcoded at the top of `pathguide.ino`. They'll move to a
-gitignored `secrets.h` (see `docs/REFACTOR.md` R-06). Upload.
+**First, copy `firmware/pathguide/secrets.example.h` to `secrets.h` in the same folder and enter your hotspot
+name and password.** The build stops with a "Missing secrets.h" message until you do. `secrets.h` is gitignored,
+so the password never goes into the repo. Then upload.
 
 **Server:** TBD.
 

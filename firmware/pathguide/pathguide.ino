@@ -3,14 +3,22 @@
 #include <Wire.h>
 #include "Camera.h"
 
+// Wi-Fi name and password live in secrets.h (gitignored).
+// Copy secrets.example.h to secrets.h and fill it in.
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#error "Missing firmware/pathguide/secrets.h: copy secrets.example.h to secrets.h and enter your Wi-Fi name and password."
+#endif
+
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
 #include <ESP_I2S.h>
 #else
 #include <driver/i2s.h>
 #endif
 
-const char* WIFI_SSID = "Pathguide";
-const char* WIFI_PASS = "!Pathguide001";
+const char* WIFI_SSID = SECRET_WIFI_SSID;
+const char* WIFI_PASS = SECRET_WIFI_PASS;
 
 #define DISCOVERY_PORT 8888
 #define STREAM_PORT    9999
