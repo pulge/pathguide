@@ -65,7 +65,7 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 | Check | Command | Expected last lines | Needs |
 |---|---|---|---|
 | Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 53 tests` and `OK` | Python |
-| The helper script | `python tools/test_pathguide.py` | `Ran 20 tests` and `OK` | Python |
+| The helper script | `python tools/test_pathguide.py` | `Ran 21 tests` and `OK` | Python |
 | The guardian app's own logic | `cd mobile; npm test` | `pass 5`, `fail 0` | Node 24 |
 | Guardian app in a browser: login, admin, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `69 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
 | The Windows app's connector against the real bot | `python tools/e2e/notifier_check.py` | `20 passed, 0 failed` | the .NET SDK |

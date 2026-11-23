@@ -274,5 +274,21 @@ class PathguideToolTest(unittest.TestCase):
             self.assertIn("setup", out)
 
 
+class DocsForPowerShellTest(unittest.TestCase):
+    """The client runs Windows PowerShell 5.1 and the developer runs Git Bash. A command that only works in bash must not reach the docs."""
+
+    def test_shared_docs_have_no_bash_only_commands(self):
+        import re
+        repo = Path(__file__).resolve().parents[1]
+        files = [repo / "README.md", repo / "AGENTS.md", repo / "alerts" / "README.md", repo / ".env.example"]
+        files += [p for p in (repo / "docs").rglob("*.md") if not p.name.endswith(".private.md")]
+        bad = []
+        for path in files:
+            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if "&&" in line or re.match(r"\s*export \w+=", line) or "$(" in line or re.match(r"\s*\w+=\S+ (python|node|npm)\b", line):
+                    bad.append(f"{path.relative_to(repo)}:{n}: {line.strip()[:90]}")
+        self.assertEqual(bad, [], "these lines use bash-only syntax and fail in PowerShell 5.1 (use ';' or separate lines)")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

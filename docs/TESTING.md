@@ -19,9 +19,9 @@ related:
 
 | What | Command | Needs |
 |---|---|---|
-| Alert bot and guardian API (53 tests: pairing, device key, SOS and acknowledgement, offline, battery, hazards, sign-in codes and sessions, owner and admins, test data, the three sign-in modes, settings loader, error pointers) | `cd alerts && python tests/test_alert_bot.py` | Python only, no internet |
-| The helper script (20 tests: setup, `.env`, Windows app and firmware files, Telegram check, start-up summary) | `python tools/test_pathguide.py` | Python only, no internet |
-| Guardian app logic (5 tests) | `cd mobile && npm test` | Node 24 |
+| Alert bot and guardian API (53 tests: pairing, device key, SOS and acknowledgement, offline, battery, hazards, sign-in codes and sessions, owner and admins, test data, the three sign-in modes, settings loader, error pointers) | `python alerts/tests/test_alert_bot.py` | Python only, no internet |
+| The helper script (21 tests: setup, `.env`, Windows app and firmware files, Telegram check, start-up summary, and that the docs use no bash-only commands) | `python tools/test_pathguide.py` | Python only, no internet |
+| Guardian app logic (5 tests) | `cd mobile; npm test` | Node 24 |
 | Guardian app in a browser, with sign-in and with local mode (69 checks) | `python tools/e2e/guardian_flow.py` | built app, Edge or Chrome |
 | Windows app connector against the real bot (20 checks) | `python tools/e2e/notifier_check.py` | .NET SDK |
 | A real tunnel is not treated as this computer | `python tools/e2e/tunnel_check.py` | internet, `cloudflared` (optional) |

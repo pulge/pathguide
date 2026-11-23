@@ -66,14 +66,14 @@ docs/                   spec, architecture, protocol, hardware, model, testing, 
 
 ```bash
 # Alert bot
-cd alerts && python alert_bot.py                 # needs .env (python tools/pathguide.py setup creates it)
-cd alerts && python tests/test_alert_bot.py      # end-to-end tests, no internet needed
+python alerts/alert_bot.py                        # needs .env (python tools/pathguide.py setup creates it)
+python alerts/tests/test_alert_bot.py             # end-to-end tests, no internet needed
 python tools/pathguide.py setup|check|start|fake|send   # set up, check and run the bot and guardian app (see docs/RUN-AND-TEST.md)
 python tools/test_pathguide.py                   # tests for that helper
 python tools/e2e/notifier_check.py              # the Windows app's alert-bot connector against the real bot (needs the .NET SDK)
 python tools/e2e/tunnel_check.py                  # optional: a real tunnel must not skip sign-in (needs internet and cloudflared)
 python tools/e2e/guardian_flow.py                # browser test of the guardian app sign-in and admin flow (needs mobile/dist built, and Edge or Chrome)
-cd alerts && python fake_device.py --key <key>   # fake device: s=SOS o=offline b=low battery h=hazard
+python alerts/fake_device.py --key <key>          # fake device: s=SOS o=offline b=low battery h=hazard
 
 # Firmware (Arduino CLI; board: ESP32S3 Dev Module, PSRAM: OPI, USB CDC on boot)
 arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc" --build-path C:/ard-build firmware/pathguide
@@ -111,6 +111,7 @@ dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x6
 - Firmware: keep the existing style (Arduino C++, `Serial0` for logs, FreeRTOS tasks pinned to cores).
   Support ESP32 Arduino core 3.x first; keep the 2.x branches only where they already exist.
 - Sign-in: anything that lets a request skip sign-in must keep passing the look-alike request tests in `alerts/tests/test_alert_bot.py` and `python tools/e2e/tunnel_check.py`. A tunnel connects from the computer itself, so the client address alone never proves a request is local.
+- Commands in docs and in messages the tools print must work in **Windows PowerShell 5.1**, which is the client's shell (the developer uses Git Bash, so a bash-only line passes here and fails there). Do not chain with the double ampersand (use `;` or separate lines), do not set variables with `export` or in front of a command, no heredocs or command substitution, and no `rm`, `cp` or `touch` (use `Remove-Item` and so on). Forward slashes in paths are fine. Run `python tools/test_pathguide.py`: it checks the docs for these.
 - Alert bot: Python standard library only (it must run on a school PC with no pip installs). All
   caregiver-facing text lives in the `TEXT` dict.
 - User-facing voice alerts: short, most urgent first, one alert at a time. Filipino or English per `docs/SPEC.md`.
