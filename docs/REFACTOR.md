@@ -59,4 +59,5 @@ The desktop window calls the model, voice and transport services. Review their t
 | A-01 | P2 | Network calls to Telegram happen while holding the state lock, so a slow Telegram delays the HTTP response to the server. | queue outgoing messages on a worker thread (the server already sends fire-and-forget, so this is low impact) | 1 h | open |
 | A-02 | P3 | Caregiver text is English only. | Filipino `TEXT` table, chosen in config | 0.5 h | open |
 | A-03 | P3 | Runs on the same PC as the server, so the offline alert can't fire if the PC dies. | optional cloud deployment (phase 2) | 2–3 h | open |
+| A-05 | P2 | Guardian app sessions never expire, and one phone can't be signed out on its own. The Telegram `/start` block is per chat, so one person with many accounts can keep guessing the pair code. | session expiry and a list or sign-out command; a global limit on wrong pair codes; require a longer `pair_code` | 2 h | open |
 | A-04 | P3 | Python 3.13 reports unclosed socket warnings during alert-bot test teardown. | Close the test HTTP server sockets after shutdown and verify a warning-free run. | TBD | open |

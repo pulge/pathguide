@@ -107,7 +107,7 @@ the on-device obstacle warning counts readings at that rate, see [[REFACTOR]] R-
 - `lat` and `lon`: send both or neither. `battery`: optional, 0–100.
 - `heartbeat`: send every 5–10 s **only while the ESP32 telemetry connection is up**. No events for 90 s means "offline".
 - Responses: `200 {"ok": true, "caregivers": n}`, `400` bad body, `401` bad key.
-- `GET /health` returns `{ "ok": true }`. With the guardian token (section 6.5) it returns the bot state, including the last position.
+- `GET /health` returns `{ "ok": true }`. With a signed-in guardian (section 6.5) it returns the bot state, including the last position.
 
 Server mapping (PROPOSED): `GPS,...` becomes `location`; `SOS` becomes `sos`; a timer every 10 s while connected sends `heartbeat` with the last fix and battery.
 
@@ -172,17 +172,24 @@ Same `POST /event`, same `X-Device-Key`. New optional fields:
 
 ### 6.5 Read side (CURRENT in the alert bot, see [[0006-bot-as-guardian-api-gateway|ADR-0006]])
 
-All calls need `Authorization: Bearer <guardian_token>` (config `guardian_token`). With no token configured the API answers 403. A wrong or missing token gets 401.
+A guardian signs in once with a short code, then every call carries `Authorization: Bearer <session token>`. A wrong or missing token gets 401.
+
+| Step | Call | Notes |
+|---|---|---|
+| 1. Get a code | A paired caregiver sends `/appcode` to the Telegram bot | The bot replies `PG-4821` (4 digits). The code works once, for 10 minutes. A new `/appcode` replaces the caregiver's old code. |
+| 2. Sign in | `POST /api/pair` with `{ "code": "PG-4821" }` | Digits only matter (`pg 4821` and `4821` work too). Returns `{ "ok": true, "token": "...", "name": "Ana" }`. 401 for a wrong, used, expired or cancelled code (same answer for all). |
+
+Guards: 5 wrong guesses while a code is waiting cancel every waiting code, so a caregiver must ask for a new one. Sessions are stored as hashes in `alerts/guardians.json` (gitignored), so phones stay signed in across a bot restart. `/unpair` in Telegram signs out that caregiver's phones. The name on an SOS acknowledgement comes from the sign-in (the caregiver's Telegram first name), not from the request. Sessions do not expire (see [[REFACTOR]] A-05).
 
 | What the app needs | Call | Answer |
 |---|---|---|
 | Latest fix, battery, online/offline | `GET /api/state` | `{ "v": 1, "server_ts": ms, "fix": Fix or null, "online": bool, "battery": int or null, "source": "gps"/"mock"/null, "sos_active": bool }` |
 | Feed | `GET /api/events?since=<id>` | `{ "v": 1, "events": [Event, ...] }`, **oldest first**, at most 50. With no `since`, the latest 50. |
-| Acknowledge SOS | `POST /api/events/<id>/ack`, optional body `{ "by": "Name" }` | `{ "ok": true, "event": Event }`. A second call changes nothing. 404 if `<id>` is not an SOS. |
+| Acknowledge SOS | `POST /api/events/<id>/ack` (no body needed) | `{ "ok": true, "event": Event }`. A second call changes nothing. 404 if `<id>` is not an SOS. |
 
 - Use `server_ts` and `fix.ts` (both from the bot's clock) to work out how old a fix is. Never compare `fix.ts` with the phone's own clock.
 - Event ids look like `0001764072030000-000012`: receive time in ms, then a counter. They sort as text and keep increasing after a bot restart.
 - The log keeps the newest 200 events in memory, and is empty after a restart (no database, NFR-4).
 - The bot also serves the built guardian app (`app_dir`, default `../mobile/dist`) at `/`, so the app and the API share one address.
-- `GET /health` without a token returns only `{ "ok": true }`. With the token it returns the full state, including the last position.
+- `GET /health` without a session returns only `{ "ok": true }`. With one it returns the full state, including the last position.
 - Live updates, per-guardian accounts and push delivery are not built. The app polls every 4 s. See [[0005-guardian-app-backend|ADR-0005]].

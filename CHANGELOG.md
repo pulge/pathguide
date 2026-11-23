@@ -20,7 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
-- The guardian app can now show live data: when it is opened from the alert bot it signs in with a token and shows the wearer's position, alert feed and SOS acknowledgement, and falls back to mock mode when no bot is present. The bot serves the app and a small read API (`guardian_token`, `app_dir` in the config).
+- The guardian app can now show live data: when it is opened from the alert bot it signs in with a short code from Telegram (`/appcode`, for example `PG-4821`) and shows the wearer's position, alert feed and SOS acknowledgement, and falls back to mock mode when no bot is present. The bot serves the app and a small read API (`guardians_file`, `app_dir` in the config).
 
 - Guardian app mock alert feed: SOS with an "I'm responding" button, obstacle, low battery, offline and back-online entries, and tap-to-center on the map. Still simulated; no push or backend yet.
 - The mock walk in the guardian app and the fake device now follows real streets (a 405 m loop) instead of straight lines across blocks.
@@ -35,7 +35,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - Project docs: spec, architecture, protocol, hardware, AI model, testing, refactor plan, ADRs.
 
 ### Changed
-- The bot's `/health` address no longer shows the wearer's location unless the guardian token is sent.
+- The bot's `/health` address no longer shows the wearer's location unless a guardian is signed in.
 - The alert-bot terminal now prints `device back online` once when contact resumes after an offline alert.
 - Firmware: camera frames are now 640×480 instead of 1280×720 (R-01). Faster Wi-Fi transfer and faster AI
   analysis; compiled, not yet tested on a device.

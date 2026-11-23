@@ -22,20 +22,20 @@ The guardian app needs real data to leave mock mode, but the client has not yet 
 
 ## Decision
 
-Add the app's read API to the alert bot, as in [[PROTOCOL]] §6.5: `GET /api/state`, `GET /api/events` and `POST /api/events/<id>/ack`, protected by one shared `guardian_token`. Keep the last 200 events in memory. Let the bot serve the built app (`mobile/dist`) so the app and API share one origin, with no cross-origin setup. For access from a phone, put one HTTPS tunnel in front of the bot's port. The app polls every 4 s.
+Add the app's read API to the alert bot, as in [[PROTOCOL]] §6.5: `GET /api/state`, `GET /api/events` and `POST /api/events/<id>/ack`, plus `POST /api/pair`. A guardian signs in once with a short code from the Telegram `/appcode` command (4 digits, 10 minutes, single use, cancelled after 5 wrong guesses) and gets a long session token, stored by the bot as a hash. Keep the last 200 events in memory. Let the bot serve the built app (`mobile/dist`) so the app and API share one origin, with no cross-origin setup. For access from a phone, put one HTTPS tunnel in front of the bot's port. The app polls every 4 s.
 
 ## Alternatives considered
 
 | Option | Pros | Cons |
 |---|---|---|
-| Bot as gateway (chosen) | works today with no new vendor or account; reuses the SOS and offline logic and its tests; matches the no-database rule; one tunnel for app and API | the PC must be on; one shared token, no per-guardian accounts; no web push (needs a package the bot avoids); events are lost on restart |
+| Bot as gateway (chosen) | works today with no new vendor or account; reuses the SOS and offline logic and its tests; matches the no-database rule; one tunnel for app and API | the PC must be on; sessions never expire and there is no way to list or revoke one phone (only `/unpair`, which signs out all of a caregiver's phones); no web push (needs a package the bot avoids); events are lost on restart |
 | Build the cloud backend now (ADR-0005) | survives the PC being off; real push | spends effort before the client confirms scope and price; needs accounts and hosting |
 | Direct phone to ESP32 | no PC in the path | not reachable behind the hotspot; the firmware has no app protocol |
 
 ## Consequences
 
 - The app talks only to the contract in PROTOCOL §6, so swapping the gateway for the cloud backend later changes the source of the data, not the app screens.
-- A public tunnel makes the bot reachable from the internet. Without a token `/health` shows nothing private and the API refuses. Use a long random `guardian_token`, and never reuse `device_key` or the pair code.
+- A public tunnel makes the bot reachable from the internet. Without a signed-in session `/health` shows nothing private and the API refuses. Anyone who can get paired in Telegram can ask for app codes, so use a `pair_code` of at least 6 characters; the bot now blocks a chat for 15 minutes after 5 wrong pair codes, but it cannot stop one person using many Telegram accounts.
 - Keep the bot's listen host on `127.0.0.1`; the tunnel connects locally.
 - Telegram stays the alert push until web push is built.
 - Revisit when the client confirms phones, scope and price.
