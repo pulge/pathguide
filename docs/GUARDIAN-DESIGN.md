@@ -1,0 +1,189 @@
+---
+title: "Guardian view design"
+type: design
+status: adopted
+version: 0.1
+owner: project developer
+tags: [pathguide, design, guardian-app, ui]
+created: 2026-11-23
+updated: 2026-11-23
+related:
+  - "[[SPEC]]"
+  - "[[PROTOCOL]]"
+  - "[[RUN-AND-TEST]]"
+  - "[[0006-bot-as-guardian-api-gateway]]"
+---
+
+# PathGuide guardian view: design
+
+Adopted on 2026-11-23 as the design for the guardian app in `mobile/`. The original prototype (`pathguide.html`, single file, Mock mode only) is not in this repo. Section 11 records how the real build follows it and where it differs.
+Scope reference: [[SPEC]] section 3 "Guardian mobile app proposal".
+
+## 1. Brief
+
+- **Subject:** the guardian screen of PathGuide, a wearable aid for blind and visually impaired users
+- **Audience:** a caregiver checking on the wearer, on a phone or a laptop, sometimes stressed
+- **Primary job:** answer "where are they and are they ok" in one glance, then let the guardian acknowledge an SOS
+- **Tone:** calm, plain, no decoration. The map is the product.
+
+## 2. Principles
+
+- **Map first.** The map is full-bleed on every screen size. UI floats over it and stays small.
+- **One memorable thing.** The wearer pin. It pulses when live, goes hollow when stale, turns red on SOS. Everything else is quiet.
+- **State is never color alone.** Every state changes text, pin shape and panel content too.
+- **Say what is true.** No "Live" badge while signed out. Mock mode is always labeled.
+- **No template chrome.** No all-caps labels, no gradients, no icon cards, no entrance animations.
+
+## 3. Tokens
+
+### Color (follows the device light/dark setting)
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--bg` | #EEF0F4 | #0C111C | page behind the map |
+| `--panel` | rgba(255,255,255,.95) | rgba(17,23,36,.95) | sheet, controls (with blur) |
+| `--ink` | #131B2E | #EDF1F8 | text |
+| `--mute` | #586178 | #98A3B8 | secondary text, idle state |
+| `--line` | #E1E5EC | #26304A | hairlines, borders |
+| `--acc` | #1F5EFF | #6F9DFF | wearer, route, primary button |
+| `--on` | #FFFFFF | #0B1326 | text on accent |
+| `--ok` | #12805F | #3DD0A0 | live, acknowledged |
+| `--warn` | #A8670A | #F2B552 | no signal |
+| `--bad` | #D1281C | #FF6B5F | SOS |
+| `--badbg` | #FDECEA | #3A1714 | SOS block fill |
+| `--case` | #FFFFFF | #0C111C | route outline for contrast |
+| `--mapf` | none | `invert(.92) hue-rotate(180deg) brightness(.82) contrast(.92) saturate(.7)` | map filter |
+
+Notes:
+- Dark map is the light map run through `--mapf`. With Leaflet, apply it to `.leaflet-tile-pane` only, never to markers.
+- Verify AA contrast on the final values before shipping. Not measured yet.
+
+### Type
+
+- **Family:** Atkinson Hyperlegible, 400 and 700 only. Chosen for low-vision legibility, which fits the project. Fallback: system-ui.
+- **One family, two weights.** Hierarchy comes from size and weight, not a second face.
+
+| Role | Size | Weight | Notes |
+|---|---|---|---|
+| Status headline | 30 | 700 | line-height 1.1, letter-spacing -0.02em |
+| Fact value | 22 | 700 | battery, last update |
+| SOS title | 20 | 700 | `--bad` |
+| Brand | 17 | 700 | |
+| Body | 16 | 400 | |
+| Section title, chip | 14 to 15 | 700 | sentence case |
+| Meta, timestamps | 14 | 400 | tabular numbers |
+
+### Shape and spacing
+
+- Radii differ by role: sheet 22 (top corners), desktop panel 20, buttons 12, small buttons 10, SOS block 14, chips fully round
+- Panel padding 18. Desktop panel width 372, inset 16 from the edges.
+- Touch targets 44px or larger (map controls 44, primary button 48, input 48)
+
+## 4. Layout
+
+Breakpoint: 820px.
+
+```
+Phone (collapsed)                 Laptop
++-------------------------+       +--------------------------------------+
+|                    [+]  |       | +----------+                    [+]  |
+|                    [-]  |       | | PathGuide|                    [-]  |
+|        (pin)       [o]  |       | | status   |      (pin)         [o]  |
+|                         |       | | facts    |                         |
++-------------------------+       | | alerts   |                         |
+| ---                     |       | | mock     |                         |
+| PathGuide  Mock  Live   |       | +----------+                         |
+| Walking                 |       +--------------------------------------+
+| Last update | Battery   |
++-------------------------+
+```
+
+- **Map:** fixed, full viewport, drag to pan, wheel and +/- to zoom, target button to follow the wearer
+- **Phone:** bottom sheet. Collapsed shows header, status, facts. Tap the handle to reveal alerts and the Mock controls. Max height 80%.
+- **Laptop:** floating left panel, always expanded, scrolls if the feed is long
+- **Controls:** top right, stacked, clear of the panel on both layouts. Safe-area insets respected.
+- **Follow point:** the pin sits at the center of the free map area on laptop (right of the panel) and 34% from the top on phone, so the sheet never covers it.
+
+## 5. States
+
+| State | Chip | Headline | Pin | Panel |
+|---|---|---|---|---|
+| Not connected | Not connected (grey) | "Connect to your wearer" | hidden | token form |
+| Live | Live (green) + Mock mode tag | Walking | solid blue, slow pulse | status, facts, alerts |
+| No signal | No signal (amber) | No signal | hollow, dashed amber ring, no pulse | "Last seen on ..." and the age keeps counting |
+| SOS | SOS (red) | Needs help | solid red, fast pulse | red block on top with location and Acknowledge, visible even when the sheet is collapsed |
+
+Transitions that write to the alert feed: walk started, no signal, back online, SOS pressed, SOS acknowledged.
+
+## 6. Interaction
+
+- **Pan:** drag. Turns follow mode off and highlights the target button.
+- **Zoom:** wheel (1.15 per step), buttons (1.35 per step). Minimum zoom keeps the map covering the viewport, maximum is 2.6 times that.
+- **Follow:** on by default once connected. The target button turns it back on.
+- **Acknowledge:** one tap, no confirm dialog. It is the one action that must never be slow.
+- **Motion:**
+  - pulse ring: 2.2 s when live, 1 s on SOS, none when stale
+  - pin and map glide 0.9 s linear between updates, disabled while dragging
+  - nothing animates on load
+  - `prefers-reduced-motion` turns pulse and glide off
+
+## 6b. Copy
+
+- Sentence case, plain verbs, same name for an action everywhere
+- Buttons: "Connect", "Acknowledge SOS", "Preview in Mock mode"
+- Errors say what to do: "Enter your guardian token to connect."
+- Alerts, newest first: "Walk started", "No signal from Ana", "Back online", "SOS pressed by Ana", "SOS acknowledged by you"
+- "Ana" is placeholder data. Replace with the wearer name from the paired device.
+
+## 7. Accessibility
+
+- Visible focus: 3px accent outline on buttons and inputs
+- Panel is an `aria-live="polite"` region, so state changes are announced
+- State is carried by text and pin shape, not color alone
+- Handle button toggles `aria-expanded`
+- Pinch zoom is not wired. +/- buttons are the touch fallback for now.
+
+## 8. What is mock (in the original prototype)
+
+- The map is a cropped screenshot of the San Juan area, not live tiles
+- Position moves along a hardcoded sample route, one update per second
+- Stale threshold is 6 s here. Real value TBD (depends on the device update interval). The 90 s offline alert in FR-8 is a separate rule for Telegram.
+- Battery is fixed at 78%
+- "Connect" accepts any non-empty token
+- Footer buttons "Drop signal" and "Trigger SOS" exist only for demos. Remove in production.
+
+## 9. Handoff to the real build
+
+- Swap the `#tiles` layer for Leaflet with OpenStreetMap tiles. Keep the pin as an overlay marker with the same states.
+- Replace `start()` with the real connect (WebSocket or polling) and feed it: latitude, longitude, timestamp, battery, and events (SOS, offline, recovered, low battery)
+- Add an acknowledge endpoint. Telegram acknowledge and app acknowledge should clear the same SOS.
+- Keep NFR-4: do not persist locations or tracks on the client.
+- For the PWA: add a manifest, a service worker and push. None of that is in the prototype.
+
+## 10. Open items
+
+- Token vs pairing code for guardian access
+- Real stale threshold and how often the device reports
+- Which hazards produce a guardian alert, and how continuing hazards are de-duplicated (spec Q11)
+- One wearer per guardian, or several (spec Q10)
+- Whether the first mobile milestone needs a packaged Android APK or the installable web app is enough
+
+## 11. Implementation notes (real build, 2026-11-23)
+
+Sections 1 to 7 are the design. This section records how `mobile/` follows it and where it differs. Decisions already made in the build win over section 8 to 10 where they overlap.
+
+- **Data:** Leaflet with OpenStreetMap tiles. Live data comes from the alert bot ([[0006-bot-as-guardian-api-gateway|ADR-0006]]); simulated data only with `?mock=1`.
+- **Sign-in:** a short code from Telegram `/appcode` (4 digits), not a free-text token. This settles the first open item in section 10. A one-time privacy notice comes before the code box.
+- **Acknowledge:** the app and Telegram already clear the same SOS (section 9).
+- **Headline in the Live state:** "Online", not "Walking". A position fix cannot tell whether the wearer is walking, and section 2 says to say what is true.
+- **Stale threshold:** 30 s for live data (the mock uses 6 s so a demo shows it). The 90 s offline alert is a separate bot rule, as section 8 says.
+- **Battery:** the real value from the device, or "unknown".
+- **Wearer name:** the app does not know it yet, so the text says "the wearer".
+- **Font:** Atkinson Hyperlegible 400 and 700 from the `@fontsource/atkinson-hyperlegible` package (OFL-1.1), served from the app itself rather than from a font website.
+- **Mock controls:** "Drop signal" is the existing **Stop updates** button. The simulate buttons (SOS, Obstacle, Low battery) stay. They appear only with `?mock=1`.
+- **Pinch zoom:** works, through Leaflet's touch zoom. Section 7 said it was not wired in the prototype.
+- **Screen reader announcements:** the live region is a hidden line that changes only when the chip or headline changes. Section 7 puts `aria-live` on the whole panel, which would read out "Last update 3 s ago" every second.
+- **Test data tag:** with live data from the fake device (`source: "mock"`), a "Test data" tag shows next to the chip, so simulated positions are never shown as real ones. The "Mock mode" tag is for the `?mock=1` demo.
+- **Mode links:** "Preview in Mock mode" appears when no server can be reached; "Exit Mock mode" leaves the demo. Both stay visible when the phone sheet is collapsed.
+- **Checked:** headless Edge screenshots on 2026-11-23 (phone and laptop layouts, light and dark, mock and live, with a real bot). Not yet on a real phone.
+- **Not built:** push and installed-app notifications. The contrast values in section 3 have not been measured.

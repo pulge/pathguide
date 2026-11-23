@@ -151,18 +151,18 @@ npm run build          # type-checks and builds to mobile/dist
 npm run preview        # serves on http://localhost:4173; add ?mock=1 for the simulated wearer
 ```
 
-Open `http://localhost:4173/?mock=1`. Expected: a **Mock mode** badge, a map you can pan and zoom, and a blue pin that moves every 2 seconds along a dashed 405 m loop that follows Barcelona, P. Parada, J. Asinas and V. Cruz Streets. The loop is `tools/mock-route/route.json`, shared with `alerts/fake_device.py`. Regenerate it with `python tools/mock-route/fetch_route.py` (needs internet). "Last update Ns ago" counts up between fixes. Press **Stop updates**: after about 6 seconds the pin turns grey and the status line says "Showing last known position". **Resume updates** restores it. Opening the page from a phone on the same Wi-Fi works over `http://<PC IP>:4173`. Installing it to the home screen normally needs HTTPS, so that step is untested.
+Open `http://localhost:4173/?mock=1`. Expected: a **Mock mode** tag, a map you can pan and zoom (drag, scroll, the + and - buttons, pinch on a phone), and a blue pin that moves every 2 seconds along a dashed 405 m loop that follows Barcelona, P. Parada, J. Asinas and V. Cruz Streets. The loop is `tools/mock-route/route.json`, shared with `alerts/fake_device.py`. Regenerate it with `python tools/mock-route/fetch_route.py` (needs internet). "Last update Ns ago" counts up between fixes. Press **Stop updates**: after about 6 seconds the pin turns grey and the status line says "Showing last known position". **Resume updates** restores it. Opening the page from a phone on the same Wi-Fi works over `http://<PC IP>:4173`. Installing it to the home screen normally needs HTTPS, so that step is untested.
 
-Below the map is an **alert feed** with a **Simulate** row (SOS, Obstacle, Low battery). Expected:
-- **SOS** adds a red entry with an **I'm responding** button. Tap it: the entry shows "Acknowledged by Guardian" and a "Guardian is responding" line is added. It works once per SOS.
+The panel (a bottom sheet on a phone: tap the handle to open the alerts; a floating panel on a laptop) shows the status, last update and battery, an **alert feed**, and mock buttons (Drop signal, Trigger SOS, Obstacle, Low battery). Expected:
+- **Trigger SOS** turns the chip and pin red and puts a red block at the top of the panel, visible even when the phone sheet is collapsed. Tap **Acknowledge SOS**: the block goes away, the feed shows "Acknowledged by Guardian" and a "Guardian is responding" line. It works once per SOS.
 - **Obstacle** adds "about 90 cm ahead". Tapping it again within 60 s adds nothing.
 - **Low battery** adds "Battery is low (15%)" on the next fix (within 2 s), once.
-- **Stop updates** for 12 seconds adds "Device offline". **Resume updates** adds "back online". (The real offline time is 90 s; the mock is shortened for demos.)
+- **Drop signal** for 6 seconds turns the chip amber ("No signal") and the pin hollow with a dashed ring; after 12 seconds it adds "Device offline". **Restore signal** adds "back online". (The real offline time is 90 s; the mock is shortened for demos.)
 - Tapping an alert that has a position centers the map on it.
 
 Run the feed tests with `npm test` in `mobile/` (Node 24, no extra packages).
 
-Checked 2026-11-23: the first screen was confirmed on an iPhone (map, pin, stale label). For the feed, `npm run build` and `npm test` (5 tests: repeat suppression, one acknowledgement per SOS, newest-first order) pass. The feed screen itself has **not yet been looked at in a browser or on a phone**.
+Checked 2026-11-23: the first screen was confirmed on an iPhone (map, pin, stale label). For the feed, `npm run build` and `npm test` (5 tests: repeat suppression, one acknowledgement per SOS, newest-first order) pass. The first screen was later rebuilt to [[GUARDIAN-DESIGN]]; see the check below.
 
 ### Run the app with mock mode off (live data from the alert bot)
 
@@ -172,17 +172,19 @@ Live data is the default. Simulated data appears only when the address has `?moc
 2. Leave `"app_dir"` in `alerts/config.json` at its default (`../mobile/dist`). There is no app password to set. Use a `pair_code` of at least 6 characters, because anyone who gets paired can ask for app codes.
 3. Start the bot as in step 2, then the fake device in a second window: `cd alerts && python fake_device.py --key <device_key>`.
 4. In Telegram, pair as in step 2 and send `/appcode`. The bot replies with a code like `PG-4821`. Open `http://localhost:8787/` on the PC (or the phone's tunnel address) and read the privacy notice and tap **I understand** (once per phone), then type the 4 digits once. The phone stays signed in. Expected:
-   - the badge says **Test data** (the fake device sends `source: "mock"`; real GPS data says **Live**), and the pin walks the street loop;
-   - the status line shows "Last update Ns ago" and the battery, and the Simulate row and **Stop updates** button are gone;
+   - a **Test data** tag shows (the fake device sends `source: "mock"`; real GPS data has no tag), the chip says **Live**, and the pin walks the street loop;
+   - the status line shows "Last update Ns ago" and the battery, and the mock buttons are gone;
    - in the fake device window, press `h`, `b` and `s` with Enter. Within about 4 seconds the feed shows the hazard, low battery and SOS entries. The same SOS also arrives on Telegram;
-   - tap **I'm responding** on the SOS: the entry shows "Acknowledged by Guardian", the reminders stop, and Telegram caregivers get the "is responding" message;
+   - tap **Acknowledge SOS** in the red block: the feed shows "Acknowledged by" and your Telegram first name, the reminders stop, and Telegram caregivers get the "is responding" message;
    - pressing `o` for about 15 seconds (use `offline_after_sec` to change it; the default is 90 s) adds "Device offline", and the status line says "Device offline. Showing last known position";
    - stop the bot: the status line says "Cannot reach the server. Showing the last update";
    - tap **Sign out**: the code box comes back, and the old session no longer works (the same code cannot be reused; ask `/appcode` again).
    - for real use, set `"accept_mock_events": false` in `alerts/config.json`: the fake device then gets a 400 and cannot feed the session.
 5. For a phone, put an HTTPS tunnel in front of port 8787, for example `cloudflared tunnel --url http://localhost:8787`, and open the address it prints. Anyone who has that address can load the app, but only a signed-in phone gets data. Stop the tunnel when you finish.
 
-Checked 2026-11-23: the bot's API, short codes (expiry, single use, cancelling after 5 wrong guesses, `/unpair`, restart), acknowledgement and app hosting pass 22 automated tests. Before the code sign-in was added, `curl` against a running bot with the fake device showed the page served, a 401 without credentials, and the fake device's street position. The code entry screen and the live-mode screens have **not yet been looked at in a browser or on a phone**.
+Checked 2026-11-23: the bot's API, short codes (expiry, single use, cancelling after 5 wrong guesses, `/unpair`, restart), acknowledgement and app hosting pass 22 automated tests. Before the code sign-in was added, `curl` against a running bot with the fake device showed the page served, a 401 without credentials, and the fake device's street position. The code entry screen has not been looked at.
+
+Checked 2026-11-23 (design build, headless Microsoft Edge screenshots, light and dark): mock mode on a 390 px-wide phone layout (live, no signal, SOS, sheet open) and on a laptop layout; the live screen with no server (privacy notice, "Cannot reach the server"); and a full live run, where a script paired a phone with a real code, sent a position, low battery, obstacle and SOS to the real bot, and the live screens showed all of it. The app's **Acknowledge SOS** reached the bot (the SOS closed and "Ana is responding" appeared in the feed). **Not yet checked on a real phone:** touch behavior, the iPhone home-screen app, and the real-GPS case.
 
 ## Keep this guide current
 
