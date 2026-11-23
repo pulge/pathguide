@@ -444,6 +444,7 @@ def make_handler(bot):
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(body)
 
@@ -453,16 +454,23 @@ def make_handler(bot):
             self._reply(404, {"ok": False, "error": "not found"})
 
         def do_POST(self):
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            # Read the body BEFORE any reply, even one that rejects the request. Closing a
+            # socket that still has unread request bytes makes Windows send a TCP reset, and
+            # the client then sees "connection aborted" instead of the 401/400/404 status.
+            raw = self.rfile.read(min(length, 65536)) if length > 0 else b""
             if self.path != "/event":
                 return self._reply(404, {"ok": False, "error": "not found"})
             if cfg["device_key"] and not hmac.compare_digest(
                     self.headers.get("X-Device-Key", "").encode(), cfg["device_key"].encode()):
                 return self._reply(401, {"ok": False, "error": "bad device key"})
-            length = int(self.headers.get("Content-Length") or 0)
             if length <= 0 or length > 4096:
                 return self._reply(400, {"ok": False, "error": "body must be 1-4096 bytes"})
             try:
-                evt = json.loads(self.rfile.read(length))
+                evt = json.loads(raw)
                 result = bot.handle_event(evt)
             except (ValueError, TypeError, AttributeError) as e:
                 return self._reply(400, {"ok": False, "error": str(e)})

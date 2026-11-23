@@ -46,6 +46,11 @@ Each entry says **what changed for the user or the tester**, not how the code ch
   gitignored `secrets.h` and fill it in; the build says so if it is missing. **Whoever flashes must create
   `secrets.h` first.** The old password remains in git history, so change the hotspot password.
 
+### Fixed
+- Alert bot: a request with a wrong device key (or a bad body) now gets a clean `401`/`400` reply on Windows.
+  Before, the server replied without reading the request, so the connection could be reset and the sender saw
+  "connection aborted". This made `test_device_key_and_validation` fail on some runs.
+
 ### Planned for the 2026-11-25 sprint
 - Server: shorter, prioritized AI alert wording; "crowded" detection through the prompt.
 - BH1750 automatic flashlight (if the sensor is available).
