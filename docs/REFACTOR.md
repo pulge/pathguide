@@ -14,7 +14,7 @@ related:
 
 # Refactor plan and tech debt
 
-Findings from reviewing the baseline firmware (2026-11-23). The server will be reviewed once it's received.
+Findings from reviewing the baseline firmware and partial desktop delivery (2026-11-23).
 The baseline is clean and defensive: **incremental fixes, not a rewrite.**
 
 Rules:
@@ -46,12 +46,11 @@ Status: `open` · `in progress` · `done (compiled)` · `done (device-tested)` �
 
 ## Server
 
-To review once received. Likely areas: frame queue (drop old frames), model call (timeouts, interface in
-[[AI_MODEL]]), text-to-speech (pre-recorded clips), alert priority, reconnect handling, configuration, logging.
+The desktop window calls the model, voice and transport services. Review their timeout, alert priority and reconnect behavior once their implementations arrive.
 
 | ID | Pri | Finding | Fix | Effort | Status |
 |---|---|---|---|---|---|
-| S-01 | | | | | |
+| S-01 | P0 | The desktop project relies on sibling BADGEv3 sources and content missing from the upload. The current build stops before a runnable binary. | Restore the handoff listed in [[RUN-AND-TEST]] and verify the desktop build and one camera-to-voice test. | TBD | open |
 
 ## Alert bot
 

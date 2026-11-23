@@ -49,7 +49,7 @@ The team's own priority is **faster response time**, done through software.
 |---|---|---|
 | P1-1 | Telegram caregiver alerts: SOS, offline, low battery, `/where`, `/track` | nothing (done, needs a real Telegram test) |
 | P1-2 | Firmware speed fixes: smaller frames, on-device LiDAR vibration, Wi-Fi reconnect, faster command handling | team flashes and tests by Tuesday night |
-| P1-3 | Shorter, prioritized AI alert wording; "crowded" detection through the prompt | **server code received** |
+| P1-3 | Shorter, prioritized AI alert wording; "crowded" detection through the prompt | complete server build and model runtime |
 | P1-4 | BH1750 automatic flashlight | team has the sensor wired |
 
 ### Phase 2: after the sprint
@@ -63,6 +63,16 @@ The team's own priority is **faster response time**, done through software.
 | P2-5 | Caregiver web app instead of, or in addition to, Telegram (optional, separately priced) |
 | P2-6 | Noise detection (needs an INMP441 microphone; optional) |
 | P2-7 | Handover: recorded walkthrough + this documentation, so the team can explain the system |
+
+### Client revision under discussion (2026-11-23)
+
+The client wants a companion or guardian to see the wearer's location on a map, recognize familiar routes and receive major hazard alerts. The team still needs to agree on the following additions before scheduling them.
+
+| Client request | Existing coverage | Decision needed |
+|---|---|---|
+| Show the wearer on a map | FR-9 covers live location. The Telegram demo uses simulated coordinates. Real location depends on P2-1. | Will Telegram meet the deliverable, or does the panel require the optional P2-5 web app? |
+| Familiarize the app with routes | The demo follows a preset loop. The bot keeps the latest fix in memory. | Should a guardian save a named route, or should the app learn repeated trips and notify on deviations? Agree on consent, access, retention and deletion before changing NFR-4. |
+| Notify the guardian of a major hazard | FR-7 covers manual SOS. The desktop code uses vision and LiDAR for wearer feedback. | Define which detected hazards trigger a caregiver message, when to suppress repeats and what to send if GPS is stale. Keep local obstacle vibration independent of delivery. |
 
 ## 4. Out of scope
 
@@ -111,7 +121,7 @@ The team's own priority is **faster response time**, done through software.
 | # | Question | Status |
 |---|---|---|
 | Q1 | What is the 2026-11-25 event: a demo, a re-defense, or a competition? | UNKNOWN |
-| Q2 | Server source code. Does it work end to end today? | UNKNOWN |
+| Q2 | Does the team's server run end to end? | WinUI desktop source received. Linked BADGEv3 services, assets and inference files are missing. See [[RUN-AND-TEST]]. |
 | Q3 | Exact board and module (e.g. AI-Thinker ESP32-S3-CAM, N16R8)? | UNKNOWN |
 | Q4 | Which SmolVLM variant, and which runtime (Python, llama.cpp, Ollama, ONNX)? What GPU does the PC have? | UNKNOWN |
 | Q5 | Which parts are already owned: BH1750, GPS module (model?), SOS button, microphone? | UNKNOWN |

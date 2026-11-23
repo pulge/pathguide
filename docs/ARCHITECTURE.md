@@ -22,8 +22,8 @@ related:
 | Component | Runs on | Language | Role |
 |---|---|---|---|
 | Firmware | ESP32-S3-CAM (wearable) | Arduino C++ / FreeRTOS | captures frames, reads LiDAR, plays audio, drives motor and flashlight |
-| Server | Windows PC | C# .NET (version **UNKNOWN**) | discovers the device, receives frames and LiDAR, runs the vision model, decides alerts, generates speech |
-| Vision model | same PC | SmolVLM (variant and runtime **UNKNOWN**) | describes hazards in a frame |
+| Server | Windows x64 PC | C# .NET 8, WinUI 3 | Desktop window orchestrates ESP32 streams, vision and speech. The project links to services in the missing BADGEv3 folder. |
+| Vision model | same PC | SmolVLM2 500M or legacy SmolVLM 500M | UI selects a local model and backend. Delivered files omit the runtime and weights. |
 | Alert bot | same PC | Python 3.9+, standard library | forwards SOS, offline and location events to caregivers on Telegram |
 | Simulator (planned) | developer laptop | Python | pretends to be the ESP32, so the server can be developed without hardware |
 

@@ -17,6 +17,8 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 
 ## [Unreleased]
 
+- The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
+
 ### Added
 - Windows run and test guide with an offline first test, a Telegram phone demo and a firmware bench check. The phone demo shows how to use the same project folder in both PowerShell windows.
 - Caregiver alert bot (Telegram): SOS with an "I'm responding" button and reminders, offline and

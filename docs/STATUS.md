@@ -30,12 +30,12 @@ Start with [[RUN-AND-TEST]] for the Windows commands and expected results. On 20
 |---|---|---|
 | P1-1 Telegram caregiver alerts | done, **not yet tested on real Telegram** | The Windows connection-reset fix and bot refactor are on local `main`. All 7 offline tests passed together. Next: pair a test phone and confirm SOS delivery. |
 | P1-2 Firmware speed fixes (R-01, R-02, R-03, R-04) | R-01, R-02, R-03, R-04, R-06 **compiled, not tested on device** | branch `fix/firmware-r04-command-polling` has all five. **Flashing needs `secrets.h`** (copy `secrets.example.h`). R-05, R-07 and the simulator are parked. |
-| P1-3 AI wording + crowded detection | blocked | needs the server code |
+| P1-3 AI wording + crowded detection | Partial desktop source received, build blocked | .NET build reports eight missing BADGEv3 service sources. Assets, runtime and models are also absent. See [[RUN-AND-TEST]]. |
 | P1-4 BH1750 auto flashlight | blocked | is the sensor available and wired? |
 
 ## Blocked on the team (see [[SPEC#8. Assumptions and open questions|SPEC §8]])
 
-- [ ] Q2 Server source code (biggest blocker)
+- [ ] Q2 Complete server package from the working PC, including the BADGEv3 sibling folder and Pathguide assets
 - [ ] Q1 What the Wednesday event is
 - [ ] Q3 Exact board and module
 - [ ] Q4 SmolVLM variant, runtime, PC GPU
@@ -48,11 +48,11 @@ Start with [[RUN-AND-TEST]] for the Windows commands and expected results. On 20
 
 1. Real Telegram test of the alert bot (5 min). Follow [[RUN-AND-TEST]] from the same project folder in both PowerShell windows.
 2. Firmware: send the R-01 to R-04 + R-06 build to the team to flash, with the `secrets.h` step. Ask them to change the hotspot password. Then R-05 frame-rate cap and R-07 outdoor LiDAR threshold.
-3. When the server arrives: commit it untouched and tag it, record the build/run commands in [[AGENTS]], fill in the "Current" table in [[AI_MODEL]], review it into [[REFACTOR]] (S-xx), then do P1-3.
-4. Firmware baseline is tagged (`baseline-20261123`); the server baseline is still to do.
+3. Restore the missing server dependencies and reproduce the team's camera-to-voice run. The ten original upload files are tagged `server-intake-20261123`. A verified working server baseline is pending.
+4. Clarify the guardian app format, familiar-route behavior and major-hazard criteria with the client before scheduling the scope revision in [[SPEC]].
 
 ## Risks
 
-- No server code yet, so P1-3 may slip to phase 2.
+- Missing server dependencies block runtime testing and could delay P1-3.
 - No hardware on the developer side, so firmware changes are "compiled, not device-tested" until the team flashes them.
 - A demo on Wednesday means freezing features Tuesday night and keeping a rollback build.

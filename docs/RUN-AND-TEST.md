@@ -13,7 +13,7 @@ related:
 
 # Run and test PathGuide on Windows
 
-**Start with step 1.** It exercises the caregiver alerts on one PC. Step 2 adds a real phone. Steps 3 and 4 cover firmware compilation and the physical band. The camera-to-voice demonstration also needs the team's C# server, whose source is still pending.
+**Start with step 1.** It exercises the caregiver alerts on one PC. Step 2 adds a real phone. Steps 3 and 4 cover firmware compilation and the physical band. Step 5 covers the partial desktop server delivery and the files needed for the camera-to-voice demonstration.
 
 ## 1. Run the first test on your PC
 
@@ -118,11 +118,25 @@ If heartbeats show `401`, check that both processes use the same device key and 
 3. Turn on the configured hotspot. Look for the band in the hotspot's connected devices, or for `Wi-Fi: connected, IP` on UART0 at 115200 baud. Switch the hotspot off for 30 seconds, repeat the obstacle check, then restore it. Expect local vibration during the outage and Wi-Fi reconnection without resetting the board.
 4. Record the firmware revision, board, distance, hotspot state and observed result in [[STATUS]]. For repeated trials, timing and the pre-demo checklist, use [[TESTING]].
 
-## 5. Run the full camera-to-voice test when the server arrives
+## 5. Build the Windows desktop server
 
-The C# server source and ESP32 protocol simulator are pending. The fake device in step 2 sends caregiver events only. To verify a full system run, the team needs the server build, its model/runtime settings and the assembled band.
+The x64 WinUI project targets .NET 8 on Windows. The original ten files are preserved in Git tag `server-intake-20261123`. The active project retains one copy of the byte-identical main-window code-behind. Ask the team for the following items from their working PC, preserving the directory layout.
 
-When the server arrives, add its verified build and launch commands here and in [[AGENTS]]. With the PC and band on the same hotspot, confirm discovery, receipt of a camera frame and a valid LiDAR reading, then an audible alert from the band. Repeat after a hotspot interruption to check that streaming and audio resume. Use [[PROTOCOL]] for the expected messages and [[TESTING]] for measurements.
+| Destination in this repo | Required handoff |
+|---|---|
+| `server/Pathguide/Assets/` | Original assets, including `Pathguide.ico` and `BrandLogo.png` |
+| `server/BADGEv3/` | `SmolVlmClient.cs`, `SmolVlmServer.cs`, `VoiceAnnouncer.cs`, `NavigationGuardrails.cs` |
+| `server/BADGEv3/Streaming/` | `StreamClient.cs`, `Esp32AudioClient.cs`, `Esp32LidarClient.cs`, `StoplightWifiClient.cs` |
+| `server/BADGEv3/Runtime/` and `server/BADGEv3/Models/` | Matching runtime and model files for inference, or the team's exact versions and setup instructions |
+
+Build check on 2026-11-23 with .NET SDK 10.0.400 reached compilation and reported CS2001 for all eight linked C# files, plus WinUI markup compiler error WMC9999. Recheck the markup error once the source and assets are restored. From the repository root on Windows, build the project. After a successful build, launch the desktop window.
+
+```powershell
+dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64
+dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x64
+```
+
+On a complete installation, start the local AI and check one saved image first. With the PC and band on the same hotspot, check a camera frame, a valid LiDAR reading and an audible alert from the band. Repeat after a hotspot interruption. The fake device in step 2 only supplies caregiver events. Use [[PROTOCOL]] and [[TESTING]] for the wearable checks.
 
 ## Keep this guide current
 

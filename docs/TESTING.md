@@ -21,7 +21,7 @@ related:
 |---|---|---|
 | Alert bot end-to-end (7 tests: pairing, device key, SOS acknowledgement, reminders, offline, battery, live tracking) | `cd alerts && python tests/test_alert_bot.py` | Python only, no internet |
 | Firmware compiles | `arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc" --build-path C:/ard-build firmware/pathguide` (see [[AGENTS]] for the Windows path note) | ESP32 core 3.x or 4.x |
-| Server | TBD | server code |
+| Windows desktop server | `dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64` | Blocked on missing BADGEv3 files. See [[RUN-AND-TEST]] for the build result and handoff list. |
 | Server against the simulator (planned) | `python tools/simulator/fake_esp32.py` | laptop webcam |
 
 ## 2. Measuring response time

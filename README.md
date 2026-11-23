@@ -47,7 +47,7 @@ Start with the [Windows run and test guide](docs/RUN-AND-TEST.md). It walks thro
 name and password.** The build stops with a "Missing secrets.h" message until you do. `secrets.h` is gitignored,
 so the password never goes into the repo. Then upload.
 
-**Server:** TBD.
+**Windows desktop server.** The client supplied a partial WinUI project in [server/Pathguide](server/Pathguide/). See [the desktop build and handoff checklist](docs/RUN-AND-TEST.md#5-build-the-windows-desktop-server) for the missing files and build command.
 
 ## Documentation
 

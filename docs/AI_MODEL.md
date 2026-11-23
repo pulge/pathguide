@@ -15,19 +15,19 @@ related:
 
 How PathGuide uses a vision-language model, and how to **swap models without rewriting the server**.
 
-## Current (from the research plan)
+## Current (research plan and desktop source)
 
 | Item | Value |
 |---|---|
 | Model | SmolVLM (Hugging Face), pre-trained, no fine-tuning, no dataset |
-| Variant | **UNKNOWN**. The family includes small (~256M, ~500M) and larger (~2B) versions, plus SmolVLM2 |
-| Runtime | **UNKNOWN** (Python transformers? llama.cpp? Ollama? ONNX in .NET?) |
+| Variant | The desktop UI defaults to SmolVLM2 500M and offers SmolVLM 500M (legacy). Actual weights pending. |
+| Runtime | The UI starts a local service through `SmolVlmServer` and connects to its API base URL. It offers Intel GPU, automatic Vulkan and CPU. Runtime implementation and tested backend pending. |
 | Hardware | Windows PC; GPU **UNKNOWN** |
 | Input | camera JPEG + a fixed text prompt |
-| Output | free text (**UNKNOWN**), combined with the LiDAR distance by the server |
-| Retry | if the answer can't be understood, the server asks for another frame |
+| Output | The desktop window normalizes the response text and requests a spoken summary from `NavigationGuardrails`. Its implementation is missing. |
+| Retry | On an unreliable response, the window retries the same JPEG with a concise instruction. |
 
-Record the real values here once the server code is received.
+Record actual weights, runtime build and hardware after receiving the remaining files and running inference.
 
 ## Design goal: the model is a plug-in
 

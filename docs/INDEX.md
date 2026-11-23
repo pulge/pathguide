@@ -39,7 +39,7 @@ To run the project, follow [[RUN-AND-TEST|Run and test PathGuide on Windows]].
 ## Components
 - Alert bot: [[alerts/README]]
 - Firmware: `firmware/pathguide/` (live); the as-received version is the git tag `baseline-20261123`
-- Server and simulator: not received / planned yet
+- Windows desktop server in `server/Pathguide/`. See [[RUN-AND-TEST]] for missing dependencies. The ESP32 protocol simulator is still planned.
 
 ## For agents
 - [[AGENTS]]: rules, commands, conventions

@@ -38,7 +38,8 @@ It's a junior high school research project. The software is developed remotely b
 firmware/pathguide/     ESP32-S3 Arduino sketch (pathguide.ino, Camera.h)
                         (as-received firmware = git tag baseline-20261123; restore with
                          `git checkout baseline-20261123 -- firmware/pathguide`)
-server/                 C# .NET server: discovery, streams, SmolVLM, TTS, alert logic   (NOT YET RECEIVED)
+server/Pathguide/       Windows x64 WinUI desktop project (.NET 8), partial client delivery
+server/BADGEv3/         expected sibling for linked services, Runtime/ and Models/ (missing)
 alerts/                 Telegram caregiver alert bot (Python, standard library only)
 tools/simulator/        fake ESP32 that speaks the real protocol (planned)
 docs/                   spec, architecture, protocol, hardware, model, testing, decisions
@@ -75,7 +76,10 @@ arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc" --build
 # on space-free paths. Tested with ESP32 core 4.0.0, arduino-cli 1.6.0.
 # Agents can't flash hardware: mark firmware changes "compiled, not tested on device" in docs/STATUS.md.
 
-# Server: TBD once the code is received. Record the build/run commands here.
+# Windows desktop server, from repo root. Missing handoff files are listed in docs/RUN-AND-TEST.md §5.
+dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64
+# After a successful build on Windows:
+dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x64
 ```
 
 ## Hard rules
