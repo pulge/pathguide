@@ -117,6 +117,14 @@ class AppPairing:
             session = self.sessions.get(_hash(token))
             return dict(session) if session else None
 
+    def revoke_token(self, token):
+        """Sign out one phone. Returns True if that token was signed in."""
+        with self.lock:
+            if self.sessions.pop(_hash(token), None) is None:
+                return False
+            self._save()
+            return True
+
     def revoke_chat(self, chat_id):
         """Sign out every phone paired through this caregiver (they left the bot)."""
         with self.lock:

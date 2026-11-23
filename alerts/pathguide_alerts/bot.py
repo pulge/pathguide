@@ -127,6 +127,8 @@ class AlertBot:
         source = evt.get("source", "gps")
         if source not in ("gps", "mock"):
             raise ValueError("source must be gps or mock")
+        if source == "mock" and not self.cfg["accept_mock_events"]:
+            raise ValueError("mock events are turned off (accept_mock_events is false)")
         accuracy = evt.get("accuracy_m")
         if accuracy is not None and not (isinstance(accuracy, (int, float)) and accuracy >= 0):
             raise ValueError("accuracy_m must be a number >= 0 or null")

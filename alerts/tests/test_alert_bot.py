@@ -329,6 +329,23 @@ class AlertBotTest(unittest.TestCase):
         self.assertNotIn(self.token, path.read_text(encoding="utf-8"))
         self.assertIsNone(AppPairing(path).check("not-a-token"))
 
+    def test_sign_out_ends_only_that_phone(self):
+        other = self.sign_in("901", "Hal")
+        self.assertEqual(self.api("POST", "/api/signout", token=other, body={})[0], 200)
+        self.assertEqual(self.api("GET", "/api/state", token=other)[0], 401)
+        self.assertEqual(self.api("GET", "/api/state")[0], 200)  # Gia's phone is still signed in
+        self.assertEqual(self.api("POST", "/api/signout", token=other, body={})[0], 401)  # already signed out
+        self.assertIsNone(AppPairing(self.bot.pairing.path).check(other))  # and it stays signed out after a restart
+
+    def test_mock_events_can_be_turned_off(self):
+        self.assertEqual(self.post({"type": "heartbeat", "source": "mock"}), 200)
+        self.bot.cfg["accept_mock_events"] = False
+        self.assertEqual(self.post({"type": "heartbeat", "source": "mock"}), 400)
+        self.assertEqual(self.post({"type": "sos", "source": "mock"}), 400)
+        self.assertFalse(self.bot.status_json()["sos_active"])  # a refused event changes nothing
+        self.assertEqual(self.post({"type": "heartbeat", "source": "gps"}), 200)
+        self.assertEqual(self.post({"type": "heartbeat"}), 200)  # no source means a real device
+
     def test_too_many_wrong_telegram_pair_codes_block_the_chat(self):
         for _ in range(5):
             self.tg.text(5, "/start 0000")

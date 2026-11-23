@@ -10,6 +10,7 @@
   "live_period_sec": 3600,
   "low_battery_pct": 20,
   "hazard_repeat_sec": 60,
+  "accept_mock_events": true,
   "guardians_file": "guardians.json",
   "app_dir": "../mobile/dist"
 }

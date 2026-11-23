@@ -112,6 +112,11 @@ def make_handler(bot):
             path = urlsplit(self.path).path
             if path == "/api/pair":
                 return self._post_pair(raw, length)
+            if path == "/api/signout":
+                if self._guardian() is not None:  # signs out only the phone that asked
+                    bot.pairing.revoke_token(self.headers.get("Authorization", "")[7:])
+                    self._reply(200, {"ok": True})
+                return
             ack = ACK_PATH.match(path)
             if ack:
                 return self._post_ack(ack.group(1))
