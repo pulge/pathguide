@@ -1,0 +1,2 @@
+# patches must keep LF line endings or they stop applying
+*.patch text eol=lf
