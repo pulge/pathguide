@@ -4,6 +4,7 @@ import "@fontsource/atkinson-hyperlegible/latin-400.css";
 import "@fontsource/atkinson-hyperlegible/latin-700.css";
 import "./style.css";
 import { setupAdmin } from "./admin";
+import { CODE_HINT, NETWORK_HINT } from "./hints.ts";
 import { renderFeed, type FeedEvent } from "./feed";
 import { HttpSource } from "./http-source";
 import { MockSource } from "./mock-source";
@@ -118,6 +119,7 @@ interface View {
   sos: FeedEvent | null;
 }
 
+const PHONE_STALE_MS = 120_000; // Telegram sends fewer updates while the phone is still; tune on a real phone
 const CHIP: Record<Kind, string> = { notconnected: "Not connected", live: "Live", nosignal: "No signal", sos: "SOS" };
 
 function agoText(ms: number): string {
@@ -142,25 +144,34 @@ function compute(): View {
 
   const battery = snapshot.battery === null ? "unknown" : `${snapshot.battery}%`;
   const fix = snapshot.fix;
+  const askPhone = snapshot.phone?.paired
+    ? "The wearer's phone is paired but is not sharing its location yet."
+    : "No wearer location yet. The owner can pair the wearer's phone in Admin.";
   if (!fix) {
     return {
       kind: sos ? "sos" : "nosignal",
       headline: sos ? "Needs help" : snapshot.online ? "Waiting for a position" : "No signal",
-      status: snapshot.online ? "Connected. The device has no GPS position yet." : "The device is not connected.",
+      status: snapshot.online ? `Band connected. ${askPhone}` : `The band is not connected. ${askPhone}`,
       age: "-", battery, pin: null, sos,
     };
   }
 
+  // The location can come from the wearer's phone (Telegram Live Location). It says nothing about the band, so the two are told apart.
+  const phone = fix.source === "phone";
+  const bandDown = !snapshot.online;
   const ageMs = (snapshot.ageAtReceiptMs ?? 0) + (Date.now() - snapshot.receivedAt);
-  const stale = ageMs > source.staleAfterMs || !snapshot.online || !connected;
+  const staleMs = phone ? PHONE_STALE_MS : source.staleAfterMs;
+  const stale = ageMs > staleMs || !connected || (!phone && bandDown);
   const seenAt = new Date(Date.now() - ageMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const why = !connected ? connectionMessage || "Cannot reach the server." : !snapshot.online ? "The device stopped reporting." : "No recent update.";
+  const why = !connected ? connectionMessage || "Cannot reach the server." : !phone && bandDown ? "The device stopped reporting." : "No recent update.";
+  const bandNote = phone && bandDown && connected ? " The band is not reporting." : "";
   const base = { age: agoText(ageMs), battery, sos };
   if (sos) {
-    return { kind: "sos", headline: "Needs help", status: stale ? `Last seen at ${seenAt}. ${why}` : "Position updating.", pin: "sos", ...base };
+    return { kind: "sos", headline: "Needs help", status: stale ? `Last seen at ${seenAt}. ${why}` : `${phone ? "Phone location" : "Position"} updating.${bandNote}`, pin: "sos", ...base };
   }
-  if (stale) return { kind: "nosignal", headline: "No signal", status: `Last seen at ${seenAt}. ${why}`, pin: "stale", ...base };
-  return { kind: "live", headline: "Online", status: "Position updating.", pin: "live", ...base };
+  if (stale) return { kind: "nosignal", headline: "No signal", status: `Last seen at ${seenAt}. ${why}${bandNote}`, pin: "stale", ...base };
+  if (phone && bandDown) return { kind: "nosignal", headline: "Band not connected", status: `Phone location updating.${bandNote}`, pin: "live", ...base };
+  return { kind: "live", headline: "Online", status: `${phone ? "Phone location" : "Position"} updating.`, pin: "live", ...base };
 }
 
 function setText(el: HTMLElement, text: string): void {
@@ -177,6 +188,7 @@ function render(): void {
   setText(chipTextEl, CHIP[v.kind]);
   setText(headlineEl, v.headline);
   setText(statusEl, note && Date.now() < noteUntil ? `${v.status} ${note}` : v.status);
+  statusEl.title = !connected ? NETWORK_HINT : ""; // hover for the possible reasons
   setText(factAgeEl, v.age);
   setText(factBattEl, v.battery);
   const announce = `${CHIP[v.kind]}. ${v.headline}`;
@@ -418,6 +430,7 @@ async function main(): Promise<void> {
     connectMsgEl.textContent = "Checking...";
     const problem = (await httpSource?.pair(tokenEl.value)) ?? "";
     connectMsgEl.textContent = problem;
+    connectMsgEl.title = /reach/i.test(problem) ? NETWORK_HINT : /code/i.test(problem) ? CODE_HINT : "";
     if (!problem) tokenEl.value = "";
   });
   privacyOkEl.addEventListener("click", () => {
@@ -448,7 +461,10 @@ async function main(): Promise<void> {
       hideSplash();
       authNeeded = true;
       syncSignIn();
-      if (message) connectMsgEl.textContent = message; // the 4 s poll must not wipe an error being read
+      if (message) {
+        connectMsgEl.textContent = message; // the 4 s poll must not wipe an error being read
+        connectMsgEl.title = /reach/i.test(message) ? NETWORK_HINT : "";
+      }
       render();
     },
     onConnection: (ok, message) => {

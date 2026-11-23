@@ -9,6 +9,8 @@ export interface Snapshot {
   online: boolean;
   battery: number | null;
   source: "gps" | "mock" | null;
+  /** The wearer's phone, which supplies the location: paired, sharing, and how long since the last update. Live data only. */
+  phone?: { paired: boolean; sharing: boolean; last_location_ago: number | null } | null;
   /**
    * How old the fix was when this snapshot was received, measured on the sender's clock so a
    * phone with a wrong clock still shows the right age. Age now = this + (Date.now() - receivedAt).

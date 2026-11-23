@@ -204,8 +204,20 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .gate { background: var(--bg); backdrop-filter: none; }
 .gate-card { background: var(--panel); }
 .gate.admin { background: rgba(8, 12, 22, 0.55); backdrop-filter: blur(4px); z-index: 950; }
-.admin-card { width: min(100%, 640px); }
-.admin-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-card {
+  width: min(100%, 640px); height: min(740px, calc(100dvh - 32px));
+  display: flex; flex-direction: column; overflow: hidden; padding: 0;
+}
+.admin-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px 12px; }
+.admin-tabs { display: flex; flex: none; gap: 4px; margin: 0 20px; padding: 4px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); }
+.admin-tabs button { flex: 1; min-width: 0; min-height: 44px; padding: 8px 4px; border: 0; border-radius: 10px; background: transparent; color: var(--mute); font-weight: 700; cursor: pointer; }
+.admin-tabs button[aria-selected="true"] { background: var(--acc); color: var(--on); }
+.admin-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.admin-content [role="tabpanel"]:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+#admin-result { flex: none; margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); }
+#admin-result:empty { display: none; }
+#admin-result .why { margin: 0; padding: 0 4px; border: 0; background: none; color: var(--acc); font-weight: 700; text-decoration: underline; cursor: help; min-height: 0; }
+#admin-result .why-detail { display: block; margin-top: 6px; }
 .admin-card h3 { margin: 20px 0 6px; font-size: 15px; font-weight: 700; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 0; border-top: 1px solid var(--line); }

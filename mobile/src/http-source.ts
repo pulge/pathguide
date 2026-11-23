@@ -1,4 +1,5 @@
 import type { FeedEvent } from "./feed";
+import { CODE_HINT, HintedError, NETWORK_HINT, statusHint } from "./hints.ts";
 import type { Handlers, Snapshot, Source } from "./source";
 
 const POLL_MS = 4000;
@@ -15,6 +16,8 @@ function readToken(): string {
     return ""; // storage can be blocked (private window); the person just signs in again next time
   }
 }
+
+export { CODE_HINT, NETWORK_HINT };
 
 /** Polls the alert bot: GET api/state and api/events, POST api/events/<id>/ack. */
 export class HttpSource implements Source {
@@ -110,6 +113,7 @@ export class HttpSource implements Source {
         online: Boolean(state.online),
         battery: state.battery ?? null,
         source: state.source ?? null,
+        phone: state.phone_location ?? null,
         ageAtReceiptMs: fix ? Math.max(0, state.server_ts - fix.ts) : null,
         receivedAt: Date.now(),
         me: state.me ?? null,
@@ -126,19 +130,25 @@ export class HttpSource implements Source {
 
   // ---- admin page: the server refuses these unless the signed-in guardian is an admin ----
   private async adminCall(path: string, method = "GET", body?: unknown): Promise<any> {
-    const r = await fetch(url(path), {
-      method,
-      headers: { ...this.auth(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      cache: "no-store",
-    });
+    let r: Response;
+    try {
+      r = await fetch(url(path), {
+        method,
+        headers: { ...this.auth(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        cache: "no-store",
+      });
+    } catch {
+      // the browser only says "Failed to fetch": say what happened, and why it may have
+      throw new HintedError("Cannot reach the bot.", NETWORK_HINT);
+    }
     if (r.status === 401) {
       this.dropSession("You were signed out. Send /appcode in Telegram for a new code.");
       throw new Error("signed out");
     }
     if (!r.ok) {
       const why = await r.json().then((j: { error?: string }) => j.error, () => undefined);
-      throw new Error(why ? why.charAt(0).toUpperCase() + why.slice(1) + "." : `The server answered ${r.status}.`);
+      throw new HintedError(why ? why.charAt(0).toUpperCase() + why.slice(1) + "." : `The server answered ${r.status}.`, statusHint(r.status));
     }
     return r.json();
   }
@@ -147,6 +157,8 @@ export class HttpSource implements Source {
   adminSetTestData = (on: boolean): Promise<any> => this.adminCall("api/admin/settings", "POST", { accept_mock_events: on });
   adminSetOffline = (seconds: number): Promise<any> => this.adminCall("api/admin/settings", "POST", { offline_after_sec: seconds });
   adminNewPairCode = (): Promise<{ code: string }> => this.adminCall("api/admin/pair-code", "POST", {});
+  adminWearerCode = (): Promise<{ code: string; expires_in: number }> => this.adminCall("api/admin/wearer-code", "POST", {});
+  adminWearerRevoke = (): Promise<any> => this.adminCall("api/admin/wearer/revoke", "POST", {});
   adminSetAdmin = (caregiverId: string, on: boolean): Promise<any> =>
     this.adminCall(`api/admin/caregivers/${encodeURIComponent(caregiverId)}/admin`, "POST", { admin: on });
   adminTestMessage = (): Promise<any> => this.adminCall("api/admin/test-message", "POST", {});

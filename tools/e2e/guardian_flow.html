@@ -23,7 +23,7 @@ frame.width = 390; frame.height = 844;
 document.body.append(frame);
 let w, d;
 const $ = (id) => d.getElementById(id);
-const shown = (el) => !!el && !el.hidden && w.getComputedStyle(el).display !== "none";
+const shown = (el) => !!el && el.getClientRects().length > 0 && w.getComputedStyle(el).visibility !== "hidden";
 const TOKEN_KEY = "pathguide.guardianToken";
 async function load() {
   const loaded = new Promise((r) => (frame.onload = r));
@@ -84,10 +84,25 @@ async function enterCode(code) {
   $("admin-open").click();
   check("the Admin dialog opens", shown($("admin")));
   await until(() => $("admin-checks").children.length > 0);
+  check("Admin opens with only Setup visible", shown($("admin-panel-setup")) && !shown($("admin-panel-caregivers")) && !shown($("admin-panel-device")));
+  const tabKey = (id, key) => $(id).dispatchEvent(new w.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  tabKey("admin-tab-setup", "ArrowLeft");
+  check("Left arrow wraps to Device and moves keyboard focus", shown($("admin-panel-device")) && d.activeElement === $("admin-tab-device") && $("admin-tab-device").getAttribute("aria-selected") === "true" && $("admin-tab-setup").tabIndex === -1);
+  tabKey("admin-tab-device", "ArrowRight");
+  check("Right arrow wraps back to Setup", shown($("admin-panel-setup")) && d.activeElement === $("admin-tab-setup"));
+  tabKey("admin-tab-setup", "End");
+  check("End selects the last tab", shown($("admin-panel-device")) && d.activeElement === $("admin-tab-device"));
+  tabKey("admin-tab-device", "Home");
+  check("Home selects the first tab", shown($("admin-panel-setup")) && d.activeElement === $("admin-tab-setup"));
+  const headerY = $("admin-close").getBoundingClientRect().top;
+  $("admin-content").scrollTop = 300;
+  check("scrolling content keeps Close and the tabs in place", $("admin-close").getBoundingClientRect().top === headerY && $("admin-tab-setup").getBoundingClientRect().top > headerY);
   const labels = [...$("admin-checks").querySelectorAll("strong")].map((e) => e.textContent);
   check("the setup checklist lists the checks", ["Telegram bot", "Caregivers", "Pair code", "Device key", "Events from the real device", "Test data"].every((l) => labels.includes(l)), labels.join(", "));
   const states = [...$("admin-checks").querySelectorAll(".pill")].map((e) => e.textContent);
   check("each check says OK, Check or To do in words", states.length > 0 && states.every((s) => ["OK", "Check", "To do"].includes(s)), states.join(","));
+  $("admin-tab-caregivers").click();
+  check("Caregivers reveals people and phones, resets scroll, and hides Setup", shown($("admin-phones")) && shown($("admin-caregivers")) && !shown($("admin-checks")) && $("admin-content").scrollTop === 0);
   check("the phones list marks this phone", /This phone/.test($("admin-phones").textContent), $("admin-phones").textContent.slice(0, 80));
   const row = (name) => [...$("admin-caregivers").querySelectorAll("li")].find((li) => li.textContent.includes(name));
   await until(() => row("Ben"));
@@ -97,11 +112,15 @@ async function enterCode(code) {
   check("after Make admin the row says Admin and offers Remove admin (the owner is looking)", !!(await until(() => row("Ben") && /\(Admin\)/.test(row("Ben").textContent) && row("Ben").querySelector("button") && row("Ben").querySelector("button").textContent === "Remove admin")));
   row("Ben").querySelector("button").click();
   check("Remove admin puts them back to Caregiver", !!(await until(() => row("Ben") && /\(Caregiver\)/.test(row("Ben").textContent) && row("Ben").querySelector("button").textContent === "Make admin")));
-  check("the test data switch starts On", $("admin-test").getAttribute("aria-checked") === "true");
+  $("admin-tab-device").click();
+  check("the test data switch starts On", shown($("admin-test")) && $("admin-test").getAttribute("aria-checked") === "true");
   $("admin-test").click();
   check("switching test data off flips the switch and its word", !!(await until(() => $("admin-test").getAttribute("aria-checked") === "false" && $("admin-test-word").textContent === "Off")));
   $("admin-test").click();
   check("and back on", !!(await until(() => $("admin-test").getAttribute("aria-checked") === "true")));
+  // switching test data off removes the simulated position (it must not be mistaken for a real one), so the simulated device sends a new one
+  await fetch("event", { method: "POST", headers: { "Content-Type": "application/json", "X-Device-Key": q.get("key") },
+                         body: JSON.stringify({ type: "heartbeat", lat: Number(q.get("lat")), lon: Number(q.get("lon")), battery: 71, source: "mock" }) });
   check("the offline timeout shows its current value", /^\d+$/.test($("admin-offline").value) && Number($("admin-offline").value) >= 30, $("admin-offline").value);
   $("admin-offline").value = "5";
   $("admin-offline-save").click();
@@ -109,13 +128,31 @@ async function enterCode(code) {
   $("admin-offline").value = "120";
   $("admin-offline-save").click();
   check("a valid timeout is saved and confirmed", !!(await until(() => /offline after 120 seconds/.test($("admin-result").textContent))), $("admin-result").textContent);
+  const realFetch = w.fetch;
+  w.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+  $("admin-offline-save").click();
+  check("a network failure says what happened, not 'Failed to fetch'", !!(await until(() => /Cannot reach the bot/.test($("admin-result").textContent))) && !/Failed to fetch/.test($("admin-result").textContent), $("admin-result").textContent);
+  check("and carries the possible reasons as a tooltip", /not running/.test($("admin-result").title) && /tunnel/.test($("admin-result").title), $("admin-result").title.slice(0, 60));
+  const why = $("admin-result").querySelector(".why");
+  if (why) why.click();
+  check("the Why? button shows the reasons too, for a phone with no hover", !!why && shown($("admin-result").querySelector(".why-detail")) && /pathguide\.py check/.test($("admin-result").textContent));
+  w.fetch = realFetch;
+  $("admin-tab-caregivers").click();
   check("the owner sees the pair code section, hidden until used", shown($("admin-pair")) && $("admin-pair-code").hidden);
   $("admin-pair-new").click();
   check("a new pair code is shown once, 6 digits", !!(await until(() => /^\d{6}$/.test($("admin-pair-code").textContent))), $("admin-pair-code").textContent);
+  check("the owner sees the wearer's phone section, with no phone paired yet", shown($("admin-wearer")) && /No phone is paired/.test($("admin-wearer-state").textContent) && !shown($("admin-wearer-remove")));
+  $("admin-wearer-new").click();
+  check("a wearer code is shown and the page says what to send", !!(await until(() => /^\d{6}$/.test($("admin-wearer-code").textContent) && /\/wearer \d{6}/.test($("admin-result").textContent))), $("admin-result").textContent);
+  $("admin-tab-device").click();
   $("admin-msg").click();
   check("the Telegram test message reports who got it", !!(await until(() => /Sent to 2 of 2/.test($("admin-result").textContent))), $("admin-result").textContent);
   d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" }));
   check("Escape closes the dialog", $("admin").hidden);
+  check("closing Admin returns focus to its opener", d.activeElement === $("admin-open"));
+  $("admin-open").click();
+  check("reopening starts at Setup and clears the one-time pair code", shown($("admin-panel-setup")) && !shown($("admin-panel-device")) && $("admin-pair-code").hidden && $("admin-pair-code").textContent === "");
+  $("admin-close").click();
 
   // ---- 7. sign out ----
   $("signout").click();

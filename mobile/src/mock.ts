@@ -7,7 +7,7 @@ export interface Fix {
   lon: number;
   accuracy_m: number | null;
   battery: number | null; // 0-100
-  source: "gps" | "mock";
+  source: "gps" | "mock" | "phone";
 }
 
 // Street-following loop shared with alerts/fake_device.py (regenerate: tools/mock-route/fetch_route.py).

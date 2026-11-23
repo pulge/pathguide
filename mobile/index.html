@@ -80,15 +80,46 @@
           <button id="admin-close" class="ghost" type="button">Close</button>
         </div>
 
-        <h3>Setup</h3>
+        <div class="admin-tabs" role="tablist" aria-label="Admin sections">
+          <button id="admin-tab-setup" type="button" role="tab" aria-selected="true" aria-controls="admin-panel-setup">Setup</button>
+          <button id="admin-tab-caregivers" type="button" role="tab" aria-selected="false" aria-controls="admin-panel-caregivers" tabindex="-1">Caregivers</button>
+          <button id="admin-tab-device" type="button" role="tab" aria-selected="false" aria-controls="admin-panel-device" tabindex="-1">Device</button>
+        </div>
+
+        <div id="admin-content" class="admin-content">
+        <section id="admin-panel-setup" role="tabpanel" aria-labelledby="admin-tab-setup" tabindex="0">
+        <h3>Setup checklist</h3>
         <ul id="admin-checks" class="rows"></ul>
+
+        <h3>Set in the .env file</h3>
+        <p class="hint">The sign-in mode, the address the bot listens on, the Telegram token and the device key are not changed here. Change them in <code>.env</code> and restart the bot; the checklist shows how they are now.</p>
+        </section>
+
+        <section id="admin-panel-caregivers" role="tabpanel" aria-labelledby="admin-tab-caregivers" tabindex="0" hidden>
+        <h3>Caregivers</h3>
+        <ul id="admin-caregivers" class="rows"></ul>
 
         <h3>Phones signed in</h3>
         <ul id="admin-phones" class="rows"></ul>
 
-        <h3>Caregivers</h3>
-        <ul id="admin-caregivers" class="rows"></ul>
+        <div id="admin-pair" hidden>
+          <h3>Pair code</h3>
+          <button id="admin-pair-new" class="ghost" type="button">Make a new pair code</button>
+          <p id="admin-pair-code" class="shown-code" role="status" hidden></p>
+          <p class="hint">New caregivers send the bot <code>/start</code> and this code. Caregivers who are already paired stay paired. Only the owner sees this.</p>
+        </div>
 
+        <div id="admin-wearer" hidden>
+          <h3>Wearer's phone</h3>
+          <p id="admin-wearer-state" class="hint"></p>
+          <button id="admin-wearer-new" class="ghost" type="button">Make a wearer code</button>
+          <p id="admin-wearer-code" class="shown-code" role="status" hidden></p>
+          <button id="admin-wearer-remove" class="ghost" type="button" hidden>Remove the wearer's phone</button>
+          <p class="hint">The band has no GPS, so the wearer's location comes from their own phone through Telegram Live Location. On the wearer's phone, send the bot <code>/wearer</code> and this code, then share Live Location in that chat. The code works once, for 10 minutes. Only the owner sees this.</p>
+        </div>
+        </section>
+
+        <section id="admin-panel-device" role="tabpanel" aria-labelledby="admin-tab-device" tabindex="0" hidden>
         <h3>Data from the device</h3>
         <p id="admin-device" class="hint"></p>
         <div class="switch-row">
@@ -106,18 +137,10 @@
         </div>
         <p class="hint">With no signal from the band for this long, caregivers get an offline alert. From 30 to 3600; the default is 90.</p>
 
-        <div id="admin-pair" hidden>
-          <h3>Pair code</h3>
-          <button id="admin-pair-new" class="ghost" type="button">Make a new pair code</button>
-          <p id="admin-pair-code" class="shown-code" role="status" hidden></p>
-          <p class="hint">New caregivers send the bot <code>/start</code> and this code. Caregivers who are already paired stay paired. Only the owner sees this.</p>
-        </div>
-
-        <h3>Set in the .env file</h3>
-        <p class="hint">The sign-in mode, the address the bot listens on, the Telegram token and the device key are not changed here. Change them in <code>.env</code> and restart the bot; the Setup list above shows how they are now.</p>
-
         <h3>Check alerts</h3>
         <button id="admin-msg" class="ghost" type="button">Send a test message to Telegram</button>
+        </section>
+        </div>
         <p id="admin-result" class="hint" role="status"></p>
       </div>
     </div>

@@ -22,7 +22,7 @@ frame.width = 390; frame.height = 844;
 document.body.append(frame);
 let w, d;
 const $ = (id) => d.getElementById(id);
-const shown = (el) => !!el && !el.hidden && w.getComputedStyle(el).display !== "none";
+const shown = (el) => !!el && el.getClientRects().length > 0 && w.getComputedStyle(el).visibility !== "hidden";
 
 (async () => {
   localStorage.clear();
@@ -47,8 +47,11 @@ const shown = (el) => !!el && !el.hidden && w.getComputedStyle(el).display !== "
   const rows = [...$("admin-checks").querySelectorAll("li")];
   const auth = rows.find((li) => li.querySelector("strong") && li.querySelector("strong").textContent === "Sign-in");
   check("the Admin checklist has a Sign-in row that explains the mode", !!auth && /skips sign-in/.test(auth.textContent), auth && auth.textContent.slice(0, 70));
-  check("no phones are signed in, and the page says so", /No phones are signed in/.test($("admin-phones").textContent));
+  $("admin-tab-caregivers").click();
+  check("no phones are signed in, and the page says so", shown($("admin-phones")) && /No phones are signed in/.test($("admin-phones").textContent));
   check("this computer, acting as owner, sees the pair code section", shown($("admin-pair")));
+  check("and the wearer's phone section", shown($("admin-wearer")));
+  $("admin-tab-device").click();
   $("admin-msg").click();
   check("the Telegram test says nobody is paired yet (no caregivers on this bot)", !!(await until(() => /Nobody is paired/.test($("admin-result").textContent))), $("admin-result").textContent);
   d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" }));

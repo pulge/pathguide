@@ -77,7 +77,8 @@ def main():
 
         admin_code, guest_code = bot.pairing.issue("1", "Ana"), bot.pairing.issue("2", "Ben")
         bad = "0000" if "0000" not in (admin_code, guest_code) else "1111"
-        url = f"http://127.0.0.1:{PORT}/guardian_flow.html?admin={admin_code}&guest={guest_code}&bad={bad}"
+        url = (f"http://127.0.0.1:{PORT}/guardian_flow.html?admin={admin_code}&guest={guest_code}&bad={bad}"
+               f"&key=devkey&lat={route[3][0]}&lon={route[3][1]}")
         result = subprocess.run([browser, "--headless=new", "--disable-gpu", "--dump-dom", "--window-size=500,900",
                                  "--virtual-time-budget=150000", url], capture_output=True, text=True, timeout=300)
         dom = result.stdout
