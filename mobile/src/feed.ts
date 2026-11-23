@@ -99,18 +99,18 @@ function clock(ts: number): string {
 
 export function renderFeed(
   list: HTMLElement,
-  feed: Feed,
+  events: FeedEvent[], // newest first
   handlers: { onAck: (id: string) => void; onSelect: (ev: FeedEvent) => void },
 ): void {
   list.replaceChildren();
-  if (feed.events.length === 0) {
+  if (events.length === 0) {
     const empty = document.createElement("li");
     empty.className = "empty";
     empty.textContent = "No alerts yet.";
     list.append(empty);
     return;
   }
-  for (const ev of feed.events) {
+  for (const ev of events) {
     const li = document.createElement("li");
     li.className = `ev ${ev.severity}`;
 

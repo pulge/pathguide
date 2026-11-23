@@ -1,0 +1,38 @@
+// Where the app gets its data. Two implementations: mock-source.ts (simulated wearer)
+// and http-source.ts (the alert bot's guardian API, docs/PROTOCOL.md section 6).
+import type { FeedEvent } from "./feed";
+import type { Fix } from "./mock";
+
+export interface Snapshot {
+  fix: Fix | null;
+  /** False once the backend says the device stopped reporting (the bot's 90 s rule). */
+  online: boolean;
+  battery: number | null;
+  source: "gps" | "mock" | null;
+  /**
+   * How old the fix was when this snapshot was received, measured on the sender's clock so a
+   * phone with a wrong clock still shows the right age. Age now = this + (Date.now() - receivedAt).
+   */
+  ageAtReceiptMs: number | null;
+  receivedAt: number;
+}
+
+export interface Handlers {
+  onSnapshot(s: Snapshot): void;
+  /** The whole current feed, newest first. */
+  onEvents(events: FeedEvent[]): void;
+  onAuthNeeded(message?: string): void;
+  onConnection(ok: boolean, message?: string): void;
+}
+
+export interface Source {
+  readonly kind: "mock" | "http";
+  /** A fix older than this is drawn as stale. */
+  readonly staleAfterMs: number;
+  start(h: Handlers): void;
+  ack(eventId: string): Promise<void>;
+  /** Mock only: the buttons that fake events. */
+  simulate?(what: "sos" | "hazard" | "battery"): void;
+  /** Mock only: stop or resume the simulated updates. */
+  setRunning?(on: boolean): void;
+}

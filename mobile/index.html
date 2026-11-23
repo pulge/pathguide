@@ -13,9 +13,15 @@
       <h1>PathGuide</h1>
       <span id="mode" class="badge">Mock mode</span>
     </header>
+    <form id="connect" class="connect" hidden>
+      <label for="token">Guardian token</label>
+      <input id="token" type="password" autocomplete="off" required />
+      <button type="submit">Connect</button>
+      <p id="connect-msg" role="alert"></p>
+    </form>
     <div id="map" role="application" aria-label="Wearer location map"></div>
     <section class="feed" aria-label="Alerts">
-      <div class="sim" role="group" aria-label="Mock controls">
+      <div id="sim" class="sim" role="group" aria-label="Mock controls">
         <span>Simulate:</span>
         <button type="button" data-sim="sos">SOS</button>
         <button type="button" data-sim="hazard">Obstacle</button>

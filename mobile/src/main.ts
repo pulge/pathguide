@@ -1,14 +1,21 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./style.css";
-import { Feed, renderFeed } from "./feed";
-import { MockWalker, ROUTE, type Fix } from "./mock";
+import { renderFeed, type FeedEvent } from "./feed";
+import { detectApi, HttpSource } from "./http-source";
+import { MockSource } from "./mock-source";
+import { ROUTE } from "./mock";
+import type { Snapshot, Source } from "./source";
 
-const TICK_S = 2; // seconds between mock fixes
-const STALE_AFTER_MS = 3 * TICK_S * 1000; // a pin older than this is shown as stale
-const MOCK_OFFLINE_AFTER_MS = 12_000; // real value is 90 s (PROTOCOL 6.4); short here so a demo shows it
-const LOW_BATTERY_PCT = 20;
-const GUARDIAN_NAME = "Guardian"; // replaced by the signed-in guardian once there is a backend
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const statusEl = $("status");
+const toggleEl = $<HTMLButtonElement>("toggle");
+const feedEl = $("feed");
+const modeEl = $("mode");
+const simEl = $("sim");
+const connectEl = $<HTMLFormElement>("connect");
+const tokenEl = $<HTMLInputElement>("token");
+const connectMsgEl = $("connect-msg");
 
 const map = L.map("map");
 map.fitBounds(L.latLngBounds(ROUTE), { padding: [30, 30] });
@@ -16,97 +23,135 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: "&copy; OpenStreetMap contributors",
 }).addTo(map);
-L.polyline(ROUTE, { color: "#0b5fff", weight: 3, opacity: 0.5, dashArray: "6 8" }).addTo(map);
 
 const pinIcon = (stale: boolean) =>
   L.divIcon({ className: "", html: `<div class="pin${stale ? " stale" : ""}"></div>`, iconSize: [18, 18] });
-const marker = L.marker(ROUTE[0], { icon: pinIcon(false), keyboard: false }).addTo(map);
+let marker: L.Marker | null = null;
+let markerStale = false;
 
-const statusEl = document.getElementById("status") as HTMLElement;
-const toggleEl = document.getElementById("toggle") as HTMLButtonElement;
-const feedEl = document.getElementById("feed") as HTMLElement;
+let source: Source;
+let snapshot: Snapshot | null = null;
+let connected = true;
+let connectionMessage = "";
+let authNeeded = false;
+let events: FeedEvent[] = [];
+let note = "";
+let noteUntil = 0;
 
-const walker = new MockWalker();
-let last: Fix | null = null;
-let running = true;
-let wasStale = false;
-let offlineAlerted = false;
-let lowBatteryAlerted = false;
+function say(message: string): void {
+  note = message;
+  noteUntil = Date.now() + 5000;
+}
 
-const draw = (): void =>
-  renderFeed(feedEl, feed, {
-    onAck: (id) => feed.ack(id, GUARDIAN_NAME, last),
+function drawFeed(): void {
+  renderFeed(feedEl, events, {
+    onAck: (id) => {
+      source.ack(id).catch(() => say("Could not send the acknowledgement. Try again."));
+    },
     onSelect: (ev) => {
       if (ev.lat !== null && ev.lon !== null) map.setView([ev.lat, ev.lon], Math.max(map.getZoom(), 18));
     },
   });
-const feed = new Feed(draw);
-draw();
+}
 
-function onFix(fix: Fix): void {
-  last = fix;
-  marker.setLatLng([fix.lat, fix.lon]);
-  if (!map.getBounds().pad(-0.2).contains([fix.lat, fix.lon])) map.panTo([fix.lat, fix.lon]);
-
-  if (offlineAlerted) {
-    offlineAlerted = false;
-    feed.add("online", fix);
-  }
-  if (fix.battery !== null) {
-    if (fix.battery <= LOW_BATTERY_PCT && !lowBatteryAlerted) {
-      lowBatteryAlerted = true;
-      feed.add("low_battery", fix, { pct: fix.battery });
-    } else if (fix.battery >= LOW_BATTERY_PCT + 5) {
-      lowBatteryAlerted = false;
-    }
-  }
+function onSnapshot(s: Snapshot): void {
+  const first = snapshot?.fix == null;
+  snapshot = s;
+  if (!s.fix) return;
+  const at: L.LatLngExpression = [s.fix.lat, s.fix.lon];
+  if (!marker) marker = L.marker(at, { icon: pinIcon(false), keyboard: false }).addTo(map);
+  marker.setLatLng(at);
+  if (first && source.kind === "http") map.setView(at, 17); // a real wearer may be far from the sample area
+  else if (!map.getBounds().pad(-0.2).contains(at)) map.panTo(at);
 }
 
 function render(): void {
-  if (!last) return;
-  const age = Date.now() - last.ts;
-  const stale = age > STALE_AFTER_MS;
-  if (stale !== wasStale) {
-    marker.setIcon(pinIcon(stale));
-    wasStale = stale;
+  const mode =
+    source.kind === "mock" ? "Mock mode" : snapshot?.source === "mock" ? "Test data" : "Live";
+  if (modeEl.textContent !== mode) modeEl.textContent = mode;
+
+  let text: string;
+  let warn = false;
+  if (authNeeded) {
+    text = "Sign in to see the wearer.";
+  } else if (!snapshot) {
+    text = connectionMessage || "Waiting for the first update...";
+    warn = !connected;
+  } else if (!snapshot.fix) {
+    text = snapshot.online ? "Connected. Waiting for a GPS position." : "Waiting for the device to connect.";
+  } else {
+    const ageMs = (snapshot.ageAtReceiptMs ?? 0) + (Date.now() - snapshot.receivedAt);
+    const stale = ageMs > source.staleAfterMs || !snapshot.online || !connected;
+    const secs = Math.round(ageMs / 1000);
+    const batt = snapshot.battery === null ? "unknown" : `${snapshot.battery}%`;
+    if (marker && stale !== markerStale) {
+      marker.setIcon(pinIcon(stale));
+      markerStale = stale;
+    }
+    warn = stale;
+    if (!connected) text = `${connectionMessage} Showing the last update (${secs}s old). Battery ${batt}.`;
+    else if (!snapshot.online) text = `Device offline. Showing last known position (${secs}s old). Battery ${batt}.`;
+    else if (stale) text = `No update for ${secs}s. Showing last known position. Battery ${batt}.`;
+    else text = `Last update ${secs}s ago | Battery ${batt}`;
   }
-  if (age > MOCK_OFFLINE_AFTER_MS && !offlineAlerted) {
-    offlineAlerted = true;
-    feed.add("offline", last, { silent_s: Math.round(age / 1000) });
-  }
-  const secs = Math.round(age / 1000);
-  const batt = last.battery === null ? "unknown" : `${last.battery}%`;
-  statusEl.className = stale ? "stale" : "";
-  statusEl.textContent = stale
-    ? `No update for ${secs}s. Showing last known position. Battery ${batt}.`
-    : `Last update ${secs}s ago | Battery ${batt}`;
+  if (note && Date.now() < noteUntil) text += ` ${note}`;
+  statusEl.className = warn ? "stale" : "";
+  if (statusEl.textContent !== text) statusEl.textContent = text;
 }
 
-onFix(walker.step(0));
-setInterval(() => running && onFix(walker.step(TICK_S)), TICK_S * 1000);
-setInterval(render, 1000);
-render();
+async function main(): Promise<void> {
+  const forceMock = new URLSearchParams(location.search).get("mock") === "1";
+  const http = !forceMock && (await detectApi());
+  const httpSource = http ? new HttpSource() : null;
+  source = httpSource ?? new MockSource();
 
-toggleEl.addEventListener("click", () => {
-  running = !running;
-  toggleEl.textContent = running ? "Stop updates" : "Resume updates";
-});
+  const isMock = source.kind === "mock";
+  simEl.hidden = !isMock;
+  toggleEl.hidden = !isMock;
+  if (isMock) {
+    L.polyline(ROUTE, { color: "#0b5fff", weight: 3, opacity: 0.5, dashArray: "6 8" }).addTo(map);
+    toggleEl.addEventListener("click", () => {
+      const resume = toggleEl.textContent === "Resume updates";
+      source.setRunning?.(resume);
+      toggleEl.textContent = resume ? "Stop updates" : "Resume updates";
+    });
+    document.querySelectorAll<HTMLButtonElement>("[data-sim]").forEach((btn) =>
+      btn.addEventListener("click", () => source.simulate?.(btn.dataset.sim as "sos" | "hazard" | "battery")),
+    );
+  }
 
-document.querySelectorAll<HTMLButtonElement>("[data-sim]").forEach((btn) =>
-  btn.addEventListener("click", () => {
-    switch (btn.dataset.sim) {
-      case "sos":
-        feed.add("sos", last);
-        break;
-      case "hazard":
-        feed.add("hazard", last, { hazard: "obstacle_close", distance_cm: 90 });
-        break;
-      case "battery":
-        walker.setBattery(15); // the next fix reports it and raises the low-battery event
-        break;
-    }
-  }),
-);
+  connectEl.addEventListener("submit", (e) => {
+    e.preventDefault();
+    connectMsgEl.textContent = "";
+    httpSource?.setToken(tokenEl.value);
+    tokenEl.value = "";
+  });
+
+  source.start({
+    onSnapshot,
+    onEvents: (list) => {
+      events = list;
+      drawFeed();
+    },
+    onAuthNeeded: (message) => {
+      authNeeded = true;
+      connectEl.hidden = false;
+      connectMsgEl.textContent = message ?? "";
+    },
+    onConnection: (ok, message) => {
+      connected = ok;
+      connectionMessage = message ?? "";
+      if (ok && authNeeded) {
+        authNeeded = false;
+        connectEl.hidden = true;
+      }
+    },
+  });
+  setInterval(render, 1000);
+  render();
+}
+
+void main();
 
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
