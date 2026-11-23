@@ -1,0 +1,129 @@
+---
+title: "Run and test PathGuide on Windows"
+type: guide
+tags: [pathguide, testing, setup]
+created: 2026-11-23
+updated: 2026-11-23
+related:
+  - "[[STATUS]]"
+  - "[[TESTING]]"
+  - "[[HARDWARE]]"
+  - "[[alerts/README]]"
+---
+
+# Run and test PathGuide on Windows
+
+**Start with step 1.** It exercises the caregiver alerts on one PC. Step 2 adds a real phone. Steps 3 and 4 cover firmware compilation and the physical band. The camera-to-voice demonstration also needs the team's C# server, whose source is still pending.
+
+## 1. Run the first test on your PC
+
+Open PowerShell. On Mark's PC, paste the following commands. On another PC, replace the folder on the first line with your copy of PathGuide. Start each new terminal in this same folder.
+
+```powershell
+Set-Location -LiteralPath 'C:\Users\MARK IBM\Documents\Projects\pathguide'
+git status --short --branch
+python --version
+python .\alerts\tests\test_alert_bot.py
+```
+
+Use Python 3.9 or newer. If Windows recognizes `py` instead of `python`, use `py -3` in the Python commands. The tests use the standard library, a local fake Telegram API and temporary pairing data. You can run them offline without a bot token, a phone or a board.
+
+**Pass:** the last lines say `Ran 7 tests` and `OK`. These cover pairing, device-event validation, location/status, SOS acknowledgement and reminders, offline/recovery and battery alerts, and live tracking. Python 3.13 can print an unclosed-socket `ResourceWarning` during cleanup. A final `FAILED` or traceback at exit needs investigation.
+
+## 2. Get a test SOS on a phone
+
+1. Use a test bot and a phone with Telegram. In Telegram, send `/newbot` to **@BotFather**, follow the prompts and copy the token. The PC needs internet for this step.
+2. In the first PowerShell window, create the local configuration if needed, then open it.
+
+   ```powershell
+   if (!(Test-Path .\alerts\config.json)) {
+       Copy-Item .\alerts\config.example.json .\alerts\config.json
+   }
+   notepad .\alerts\config.json
+   ```
+
+   Set `bot_token` to the BotFather token, choose a private `pair_code` for the phone and set `device_key` to a long random string for the fake device. Keep the example's `127.0.0.1` and port `8787` for this same-PC demo. Save the file. Git ignores the local configuration.
+
+3. In that window, run the bot and leave it running.
+
+   ```powershell
+   python .\alerts\alert_bot.py
+   ```
+
+   Look for `Listening for device events on http://127.0.0.1:8787/event`. On the phone, open your new bot and send `/start YOUR_PAIR_CODE`, replacing the last word with your code. Wait for the pairing confirmation.
+
+4. Open a second PowerShell in the project folder and start the fake device. This reads the saved key without putting its value in your command history.
+
+   ```powershell
+   $deviceKey = (Get-Content -Raw .\alerts\config.json | ConvertFrom-Json).device_key
+   python .\alerts\fake_device.py --key $deviceKey
+   ```
+
+5. Wait for a heartbeat ending in `ok`. Run these checks in order. Press **Enter** after each fake-device key.
+
+   | Where | Action | What you should see |
+   |---|---|---|
+   | Phone | Send `/status`, then `/where` | Online status and a location from the simulated route |
+   | Fake device | Type `s` | Phone receives an SOS with a map pin and an **I'm responding** button |
+   | Phone | Tap **I'm responding** | A message names the responder |
+   | Fake device | Type `b` | Low-battery alert after the next heartbeat |
+   | Fake device | Type `o` and leave the bot running | Offline alert after roughly 90–100 seconds with the default settings |
+   | Fake device | Type `o` again | Back-online message after the next heartbeat |
+
+6. To finish, type `q` in the fake device and press **Ctrl+C** in the bot window. If a test phone should stop receiving future alerts, send `/unpair` while the bot is still running.
+
+If heartbeats show `403`, check that both processes use the same device key and restart them after editing the config. For a refused connection, check the listening address in the first terminal. If heartbeats succeed but the phone stays silent, check the pairing reply, PC internet, bot log and phone notifications. More commands, including live location, are in [[alerts/README]].
+
+## 3. Compile the firmware on the PC
+
+1. Check the toolchain. The project has built with Arduino CLI 1.6.0 and `esp32:esp32` core 4.0.0.
+
+   ```powershell
+   arduino-cli version
+   arduino-cli config get directories.data
+   arduino-cli core list
+   ```
+
+   On the configured project PC, expect `C:\arduino-data` and an `esp32:esp32` row. On a new Windows PC, install Arduino CLI and open a new PowerShell. For a fresh setup, the commands below install the tested core in a space-free path. Skip them on an already configured PC. [Arduino CLI installation](https://docs.arduino.cc/arduino-cli/installation/) · [Espressif board package](https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html)
+
+   ```powershell
+   arduino-cli config init
+   arduino-cli config set directories.data C:/arduino-data
+   arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+   arduino-cli core update-index
+   arduino-cli core install esp32:esp32@4.0.0
+   ```
+
+2. On a checkout with `firmware/pathguide/secrets.example.h`, create the private header once. The example values suffice for a compile-only test. Before running on hardware, edit `SECRET_WIFI_SSID` and `SECRET_WIFI_PASS` in **secrets.h** to match the team's hotspot. Earlier firmware revisions predate this header. Check your branch if the example is missing.
+
+   ```powershell
+   if (!(Test-Path .\firmware\pathguide\secrets.h)) {
+       Copy-Item .\firmware\pathguide\secrets.example.h .\firmware\pathguide\secrets.h
+   }
+   ```
+
+3. Compile the active sketch. The build and Arduino data directories both need space-free paths on this PC.
+
+   ```powershell
+   arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc" --build-path C:/ard-build-run-guide firmware/pathguide
+   $LASTEXITCODE
+   ```
+
+   **Pass:** the CLI prints sketch size and memory usage, then PowerShell prints `0`. Record the firmware as **compiled, not tested on device** until the team completes the bench check.
+
+## 4. Test the physical band on a bench
+
+1. The hardware tester should confirm the board and motor wiring against [[HARDWARE]]. Connect the assembled band by USB. Run `arduino-cli board list` and identify its COM port. In Arduino IDE 2.x open `firmware/pathguide/pathguide.ino`, select **ESP32S3 Dev Module**, **OPI PSRAM**, **USB CDC On Boot enabled**, and the board's port. Choose **Upload**.
+2. With the hotspot **off**, power-cycle the band on the bench. Move a flat target from beyond 1.5 m to about 1 m in front of the LiDAR and hold it steady. Expect a motor pulse after two consecutive valid close readings. At default settings repeated pulses should be at least 1.5 seconds apart. Move the target away and check that pulses stop. If the motor stays silent at 1 m, record a failed check and resolve it before any walking trial.
+3. Turn on the configured hotspot. Look for the band in the hotspot's connected devices, or for `Wi-Fi: connected, IP` on UART0 at 115200 baud. Switch the hotspot off for 30 seconds, repeat the obstacle check, then restore it. Expect local vibration during the outage and Wi-Fi reconnection without resetting the board.
+4. Record the firmware revision, board, distance, hotspot state and observed result in [[STATUS]]. For repeated trials, timing and the pre-demo checklist, use [[TESTING]].
+
+## 5. Run the full camera-to-voice test when the server arrives
+
+The C# server source and ESP32 protocol simulator are pending. The fake device in step 2 sends caregiver events only. To verify a full system run, the team needs the server build, its model/runtime settings and the assembled band.
+
+When the server arrives, add its verified build and launch commands here and in [[AGENTS]]. With the PC and band on the same hotspot, confirm discovery, receipt of a camera frame and a valid LiDAR reading, then an audible alert from the band. Repeat after a hotspot interruption to check that streaming and audio resume. Use [[PROTOCOL]] for the expected messages and [[TESTING]] for measurements.
+
+## Keep this guide current
+
+When a change affects setup, a command, or an expected result, update that step in the same change. Rerun it from the project root and record the date, branch/commit (including any local firmware edits), tool versions, result and remaining phone or device checks in [[STATUS]]. Keep measured results in [[TESTING]].

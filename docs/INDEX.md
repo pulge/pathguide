@@ -36,7 +36,7 @@ Start with [[STATUS]]. Open the graph view to see how everything connects.
 
 ## Components
 - Alert bot: [[alerts/README]]
-- Firmware: `firmware/pathguide/` (live), [[firmware/baseline-20261123/README|baseline-20261123]] (frozen, as received)
+- Firmware: `firmware/pathguide/` (live); the as-received version is the git tag `baseline-20261123`
 - Server and simulator: not received / planned yet
 
 ## For agents

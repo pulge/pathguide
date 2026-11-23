@@ -36,7 +36,8 @@ It's a junior high school research project. The software is developed remotely b
 
 ```
 firmware/pathguide/     ESP32-S3 Arduino sketch (pathguide.ino, Camera.h)
-firmware/baseline-20261123/  frozen as-received copy of the firmware; never edit (rollback / "before" numbers)
+                        (as-received firmware = git tag baseline-20261123; restore with
+                         `git checkout baseline-20261123 -- firmware/pathguide`)
 server/                 C# .NET server: discovery, streams, SmolVLM, TTS, alert logic   (NOT YET RECEIVED)
 alerts/                 Telegram caregiver alert bot (Python, standard library only)
 tools/simulator/        fake ESP32 that speaks the real protocol (planned)
