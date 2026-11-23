@@ -190,3 +190,22 @@ Sections 1 to 7 are the design. This section records how `mobile/` follows it an
 - **Panel positions (replaces the two-position sheet in section 4):** minimized (header and chips only), summary (status and facts), and full (adds alerts and the mock buttons). On a phone the grab handle moves between them: a tap goes one step (minimized to summary to full, and full back to summary), and a drag moves the sheet with the finger and changes position after 40 px. On a laptop the panel starts full and a chevron in the header minimizes it. An open SOS block stays visible and can be acknowledged in every position.
 - **Checked:** headless Edge screenshots on 2026-11-23 (phone and laptop layouts, light and dark, mock and live, with a real bot). Not yet on a real phone.
 - **Not built:** push and installed-app notifications. The contrast values in section 3 have not been measured.
+
+## 12. Buttons and brand assets (real build)
+
+**Every action is a button**, as in the design prototype, never an underlined link: a primary button (`.primary`, `.danger`: full width, filled), a secondary button (`.ghost`: bordered, for the mock controls) and a text button (`.link`: bold accent text, centred, for "Preview in Mock mode" and "Exit Mock mode"). Header actions (Sign out, minimize) use the quieter inline `.quiet` text button. Leaving or entering the Mock mode demo is a button that navigates, not a hyperlink.
+
+The panel also follows the prototype for the status chip (neutral pill with a coloured dot, the state is also in the words), the dashed "Mock mode" tag, the two-column facts strip, the alert list (dot, text, time at the right), the shared shadow token `--sh`, and the pin (white-rimmed dot, filled pulse ring, hollow amber with a dashed ring when stale).
+
+**Brand assets** (supplied 2026-11-23; overview sheet in `docs/brand/preview.png`):
+
+| File | Where it lives | Used for |
+|---|---|---|
+| `favicon.svg`, `favicon-32.png` | `mobile/public/icons/` | browser tab icon |
+| `apple-touch-icon.png` (180 px) | `mobile/public/icons/` | iPhone home-screen icon |
+| `icon-192.png`, `icon-512.png` | `mobile/public/icons/` | installed-app icon in the manifest (plain and maskable) |
+| `icon-square.svg` | `mobile/public/icons/` | square master without rounded corners (not referenced yet) |
+| `logo.svg`, `logo-dark.svg` | `mobile/public/brand/` | wordmark in the panel header and the sign-in dialog; the dark one shows in dark mode, including when the theme button forces it |
+| `mark.svg` | `mobile/public/brand/` | the "P" pin on its own (not referenced yet) |
+
+The SVG files carry embedded content-credentials metadata (a `c2pa:manifest` block, a few KB each). It is harmless and was left as supplied. It could be stripped to shrink the files if size ever matters.

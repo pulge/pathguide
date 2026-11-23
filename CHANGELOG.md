@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- PathGuide logo and icons: browser tab icon, iPhone home-screen icon, installed-app icons, and the logo in the panel header and sign-in dialog (light and dark versions). "Preview in Mock mode" and "Exit Mock mode" are now proper buttons, and the panel's chips, facts, alerts and pin follow the design prototype.
 - Guardian app: a theme button (system, light or dark), and a panel you can minimize. On a phone the handle works by tap or drag across three positions; on a laptop a chevron minimizes the panel. An open SOS stays visible either way.
 - The privacy notice and sign-in now open as a centred dialog (confirm button, then the code box), **Sign out** sits in the panel header, and scrollbars are thin.
 - The guardian app has a new look (map-first, bottom sheet on phones, floating panel on laptops, light and dark, a status chip, a pin that pulses live and turns hollow amber or red, a red SOS block with one Acknowledge button, and the Atkinson Hyperlegible font). Design: `docs/GUARDIAN-DESIGN.md`.

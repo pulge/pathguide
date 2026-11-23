@@ -168,7 +168,7 @@ Checked 2026-11-23: the first screen was confirmed on an iPhone (map, pin, stale
 
 ### Run the app with mock mode off (live data from the alert bot)
 
-Live data is the default. Simulated data appears only when the address has `?mock=1` (the demo above). If the app cannot find a guardian server it says "Cannot reach the guardian server" and offers a **Demo with simulated data** link; it never drops into mock mode on its own, so a guardian cannot mistake a simulated wearer for the real one. In the demo, **Exit demo** goes back to live data.
+Live data is the default. Simulated data appears only when the address has `?mock=1` (the demo above). If the app cannot find a guardian server it says "Cannot reach the guardian server" and offers a **Preview in Mock mode** button; it never drops into mock mode on its own, so a guardian cannot mistake a simulated wearer for the real one. In the demo, **Exit Mock mode** goes back to live data.
 
 1. Build the app: `cd mobile && npm run build`.
 2. Leave `"app_dir"` in `alerts/config.json` at its default (`../mobile/dist`). There is no app password to set. Use a `pair_code` of at least 6 characters, because anyone who gets paired can ask for app codes.
