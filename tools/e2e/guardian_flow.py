@@ -3,6 +3,8 @@
 Starts the real bot (with a FAKE Telegram, so no real caregiver gets a message), serves the built app
 from it, and drives the app in headless Edge or Chrome: login page, wrong code, right code, reload,
 Admin dialog, sign out, and a second guardian who is not an admin. Then it checks the server side too.
+A second part runs the same app against a bot in the default "auto" sign-in mode, opened on the computer
+itself: no login page, and requests that only look local (a tunnel's name, a proxy header) are refused.
 
     cd mobile && npm run build        # once, and after any app change
     python tools/e2e/guardian_flow.py
@@ -35,6 +37,7 @@ BROWSERS = [
     "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/microsoft-edge",
 ]
 PORT = 8796
+PORT_LOCAL = 8797
 
 
 def find_browser():
@@ -56,7 +59,7 @@ def main():
 
     tg = FakeTelegram()
     cfg = dict(alert_bot.DEFAULTS, bot_token="123:TEST", pair_code="482100", device_key="devkey", listen_port=PORT,
-               telegram_api=tg.url, poll_timeout_sec=1, offline_after_sec=600, app_dir=str(app),
+               telegram_api=tg.url, poll_timeout_sec=1, offline_after_sec=600, app_dir=str(app), auth_mode="always",
                guardians_file=str(tmp / "guardians.json"), data_file=str(tmp / "caregivers.json"),
                settings_file=str(tmp / "settings.json"))
     bot, server = alert_bot.start(cfg)
@@ -99,6 +102,56 @@ def main():
             line = ("PASS " if ok else "FAIL ") + "server: " + name
             lines.append(line)
             print(line)
+
+        # ---- part two: the default "auto" mode, opened on the computer that runs the bot
+        print("\n-- auto sign-in mode, opened on this computer --")
+        shutil.copy(Path(__file__).with_name("guardian_local.html"), app / "guardian_local.html")
+        tg2 = FakeTelegram()
+        cfg2 = dict(cfg, auth_mode="auto", listen_port=PORT_LOCAL, telegram_api=tg2.url, guardians_file=str(tmp / "g2.json"),
+                    data_file=str(tmp / "c2.json"), settings_file=str(tmp / "s2.json"))
+        bot2, server2 = alert_bot.start(cfg2)
+        try:
+            post = lambda event: urllib.request.urlopen(urllib.request.Request(
+                f"http://127.0.0.1:{PORT_LOCAL}/event", data=json.dumps(event).encode(),
+                headers={"Content-Type": "application/json", "X-Device-Key": "devkey"}), timeout=10).read()
+            post({"type": "heartbeat", "lat": route[3][0], "lon": route[3][1], "battery": 64})  # a real device: no source
+            result2 = subprocess.run([browser, "--headless=new", "--disable-gpu", "--dump-dom", "--window-size=500,900",
+                                      "--virtual-time-budget=100000", f"http://127.0.0.1:{PORT_LOCAL}/guardian_local.html?key=devkey"],
+                                     capture_output=True, text=True, timeout=300)
+            dom2 = result2.stdout
+            if "RESULTS" not in dom2 or "DONE" not in dom2:
+                sys.exit("The browser did not finish the local flow.\n" + dom2[-600:] + result2.stderr[-400:])
+            local_lines = [ln for ln in dom2.split("RESULTS", 1)[1].split("DONE", 1)[0].splitlines() if ln.startswith(("PASS", "FAIL"))]
+            for ln in local_lines:
+                print(ln)
+
+            import http.client
+
+            def status(headers):
+                conn = http.client.HTTPConnection("127.0.0.1", PORT_LOCAL, timeout=10)
+                conn.request("GET", "/api/admin/overview", headers=headers)
+                code = conn.getresponse().status
+                conn.close()
+                return code
+            acked = [e for e in bot2.events.items if e["type"] == "sos"]
+            more = [
+                ("the acknowledgement is recorded under \"This computer\"", bool(acked) and (acked[0]["ack"] or {}).get("by") == "This computer"),
+                ("no phone session was created on disk", bot2.pairing.list_sessions() == []),
+                ("a request that only LOOKS local is refused: a tunnel's public name", status({"Host": "likelihood-pretty.trycloudflare.com"}) == 401),
+                ("a request that only LOOKS local is refused: Cloudflare's header", status({"Host": f"127.0.0.1:{PORT_LOCAL}", "CF-Connecting-IP": "203.0.113.9"}) == 401),
+                ("a request that only LOOKS local is refused: another web page", status({"Host": f"127.0.0.1:{PORT_LOCAL}", "Origin": "http://evil.example"}) == 401),
+                ("and the real local request is let in", status({"Host": f"127.0.0.1:{PORT_LOCAL}"}) == 200),
+            ]
+            for name, ok in more:
+                line = ("PASS " if ok else "FAIL ") + "server: " + name
+                local_lines.append(line)
+                print(line)
+            lines += local_lines
+        finally:
+            server2.shutdown()
+            server2.server_close()
+            bot2.stop_event.set()
+            tg2.server.shutdown()
         failed = any(ln.startswith("FAIL") for ln in lines) or not lines
         print(f"\n{sum(l.startswith('PASS') for l in lines)} passed, {sum(l.startswith('FAIL') for l in lines)} failed")
     finally:

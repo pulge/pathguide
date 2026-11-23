@@ -5,6 +5,7 @@
     python tools/pathguide.py check                       # is everything ready? is the right bot running?
     python tools/pathguide.py start                       # the bot, which also serves the app
     python tools/pathguide.py start --fake-device --tunnel   # demo: simulated wearer + an HTTPS link for a phone
+    python tools/pathguide.py fake                        # the simulated wearer, with the keyboard: s o b h q
     python tools/pathguide.py send sos|hazard|battery     # trigger a demo event on a running bot
 
 Standard library only. It never prints your bot token or device key, and it only fills in blanks in
@@ -34,6 +35,11 @@ EXAMPLE_CONFIG = ALERTS / "config.example.json"
 ENV_FILE = REPO / ".env"
 ENV_EXAMPLE = REPO / ".env.example"
 FIRMWARE_DIR = REPO / "firmware" / "pathguide"
+SIGN_IN_TEXT = {
+    "auto": "this computer skips sign-in; phones, other computers and tunnels sign in with /appcode",
+    "always": "everyone signs in with /appcode, even on this computer",
+    "off": "no sign-in, and the bot answers only this computer",
+}
 TUNNEL_URL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 sys.path.insert(0, str(ALERTS))
@@ -182,6 +188,8 @@ def config_findings(cfg):
                 "pair code is short: use at least 6 characters" if short else "pair code is long enough"))
     key_ok = not is_blank(cfg, "device_key", ph)
     out.append((OK if key_ok else WARN, "device key is set" if key_ok else "device_key is empty or still the example value: any device on the network could post events"))
+    mode = str(cfg.get("auth_mode", "auto"))
+    out.append((OK, f"sign-in mode is {mode}: {SIGN_IN_TEXT.get(mode, '?')}"))
     out.append((OK if cfg.get("listen_host", "127.0.0.1") in ("127.0.0.1", "localhost") else WARN,
                 "only this computer can reach the bot (a tunnel connects locally)" if cfg.get("listen_host", "127.0.0.1") in ("127.0.0.1", "localhost") else f"the bot listens on {cfg.get('listen_host')}: anyone on the Wi-Fi can reach it"))
     return out
@@ -212,6 +220,7 @@ class Status:
         self.telegram = None      # (ok, text)
         self.caregivers = None
         self.app = None
+        self.auth = None
         self.done = threading.Event()   # set when the bot has printed its last start-up line
 
     def feed(self, line):
@@ -224,6 +233,9 @@ class Status:
         if m:
             self.caregivers = int(m.group(1))
             self.done.set()
+        m = re.search(r"Guardian app sign-in: (\w+)", line)
+        if m:
+            self.auth = m.group(1).lower()
         if "Guardian app: open" in line:
             self.app = True
         elif "Guardian app is not built" in line:
@@ -534,6 +546,8 @@ def cmd_start(args):
                       f"nobody paired yet: send /start and the pair code to the bot ({hints.see('T6')})"))
             if st.app is not None:
                 print(f" Guardian app:  {OK if st.app else WARN} " + ("served by the bot" if st.app else f"not built ({hints.see('T7')})"))
+            if st.auth:
+                print(f" Sign-in:       {OK} {st.auth}: {SIGN_IN_TEXT.get(st.auth, '')}")
         else:
             print(f" The bot was already running, so look at its own window for its Telegram line.")
         print(f" On this computer:  http://127.0.0.1:{port}/")
@@ -552,6 +566,24 @@ def cmd_start(args):
     finally:
         kids.stop()
     return 0
+
+
+def cmd_fake(args):
+    """The simulated wearer in this window, so its keys work: s = SOS, o = offline, b = low battery, h = hazard, q = quit."""
+    if not have_settings(args):
+        say(TODO, "no settings yet. Run: python tools/pathguide.py setup")
+        return 1
+    cfg = effective_config(args)
+    port = cfg.get("listen_port", 8787)
+    cmd = [sys.executable, "fake_device.py", "--key", cfg.get("device_key", ""), "--url", f"http://127.0.0.1:{port}/event",
+           "--interval", str(args.interval)]
+    if args.dry_run:
+        print("fake dev:", " ".join(cmd[:2]), "--key <device key> --url", cmd[5], "--interval", cmd[7])
+        return 0
+    if probe(port) != "new":
+        say(WARN, f"no current bot is running on port {port}. Start it in another window first: python tools/pathguide.py start")
+        return 1
+    return subprocess.call(cmd, cwd=ALERTS)
 
 
 def cmd_send(args):
@@ -596,10 +628,13 @@ def main(argv=None):
     st.add_argument("--fake-device", action="store_true", help="also run the simulated wearer")
     st.add_argument("--tunnel", action="store_true", help="also open a temporary HTTPS link for a phone (needs cloudflared)")
     st.add_argument("--dry-run", action="store_true", help="show what would run, and change nothing")
+    fk = sub.add_parser("fake", help="run the simulated wearer in this window (keys: s o b h q)")
+    fk.add_argument("--interval", type=float, default=5, help="seconds between heartbeats (default 5)")
+    fk.add_argument("--dry-run", action="store_true", help="show the command, and run nothing")
     se = sub.add_parser("send", help="send a demo event to a running bot")
     se.add_argument("what", choices=["sos", "hazard", "battery"])
     args = p.parse_args(argv)
-    return {"setup": cmd_setup, "check": cmd_check, "start": cmd_start, "send": cmd_send}[args.cmd](args)
+    return {"setup": cmd_setup, "check": cmd_check, "start": cmd_start, "fake": cmd_fake, "send": cmd_send}[args.cmd](args)
 
 
 if __name__ == "__main__":

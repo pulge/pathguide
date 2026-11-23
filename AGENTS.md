@@ -68,9 +68,10 @@ docs/                   spec, architecture, protocol, hardware, model, testing, 
 # Alert bot
 cd alerts && python alert_bot.py                 # needs .env (python tools/pathguide.py setup creates it)
 cd alerts && python tests/test_alert_bot.py      # end-to-end tests, no internet needed
-python tools/pathguide.py setup|check|start        # set up, check and run the bot and guardian app (see docs/RUN-AND-TEST.md)
+python tools/pathguide.py setup|check|start|fake|send   # set up, check and run the bot and guardian app (see docs/RUN-AND-TEST.md)
 python tools/test_pathguide.py                   # tests for that helper
 python tools/e2e/notifier_check.py              # the Windows app's alert-bot connector against the real bot (needs the .NET SDK)
+python tools/e2e/tunnel_check.py                  # optional: a real tunnel must not skip sign-in (needs internet and cloudflared)
 python tools/e2e/guardian_flow.py                # browser test of the guardian app sign-in and admin flow (needs mobile/dist built, and Edge or Chrome)
 cd alerts && python fake_device.py --key <key>   # fake device: s=SOS o=offline b=low battery h=hazard
 
@@ -109,6 +110,7 @@ dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x6
   `firmware`, `server`, `alerts`, `mobile`, `simulator`, `docs`.
 - Firmware: keep the existing style (Arduino C++, `Serial0` for logs, FreeRTOS tasks pinned to cores).
   Support ESP32 Arduino core 3.x first; keep the 2.x branches only where they already exist.
+- Sign-in: anything that lets a request skip sign-in must keep passing the look-alike request tests in `alerts/tests/test_alert_bot.py` and `python tools/e2e/tunnel_check.py`. A tunnel connects from the computer itself, so the client address alone never proves a request is local.
 - Alert bot: Python standard library only (it must run on a school PC with no pip installs). All
   caregiver-facing text lives in the `TEXT` dict.
 - User-facing voice alerts: short, most urgent first, one alert at a time. Filipino or English per `docs/SPEC.md`.

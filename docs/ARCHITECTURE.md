@@ -82,7 +82,7 @@ Fill in from measurements ([[TESTING]]). These stages are where time goes:
 
 - Device identity: MAC address, sent in the discovery reply. The bot ties caregivers to one device for now.
 - State: in memory only. No database (as stated in the research plan). The bot stores paired caregiver chat IDs in `alerts/caregivers.json`.
-- Configuration: firmware `#define`s plus `secrets.h`, server **UNKNOWN**, bot `alerts/config.json`.
+- Configuration: one `.env` file at the top of the repository (bot, sign-in mode, the settings that `setup` copies to the Windows app and to the firmware's `secrets.h`), server **UNKNOWN**. See [[RUN-AND-TEST]].
 
 ## Known architectural limits
 

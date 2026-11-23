@@ -16,17 +16,6 @@ function readToken(): string {
   }
 }
 
-/** True when this page is served next to the alert bot's guardian API. */
-export async function detectApi(): Promise<boolean> {
-  try {
-    const r = await fetch(url("api/state"), { cache: "no-store" });
-    const json = (r.headers.get("content-type") ?? "").startsWith("application/json");
-    return json && (r.status === 401 || r.status === 403 || r.ok);
-  } catch {
-    return false;
-  }
-}
-
 /** Polls the alert bot: GET api/state and api/events, POST api/events/<id>/ack. */
 export class HttpSource implements Source {
   readonly kind = "http" as const;
@@ -80,30 +69,36 @@ export class HttpSource implements Source {
     const token = this.token;
     this.dropSession();
     try {
-      await fetch(url("api/signout"), { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      await fetch(url("api/signout"), { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {} });
     } catch {
       /* the bot was unreachable: this phone no longer holds the token, which is what matters here */
     }
   }
 
+  /** The sign-in header, or nothing: a request from the computer that runs the bot needs no sign-in. */
+  private auth(): Record<string, string> {
+    return this.token ? { Authorization: `Bearer ${this.token}` } : {};
+  }
+
   private get(path: string): Promise<Response> {
-    return fetch(url(path), { headers: { Authorization: `Bearer ${this.token}` }, cache: "no-store" });
+    return fetch(url(path), { headers: this.auth(), cache: "no-store" });
   }
 
   private async poll(): Promise<void> {
     if (!this.h || this.busy) return;
     this.busy = true;
     try {
-      if (!this.token) {
-        // Not signed in: ask for a code only if a guardian server is really here.
-        if (await detectApi()) this.h.onAuthNeeded();
-        else this.h.onConnection(false, "Cannot reach the guardian server.");
-        return;
-      }
       // The newest 50 events every time, so an SOS acknowledged elsewhere (Telegram, another phone) shows up too.
       const [stateRes, eventsRes] = await Promise.all([this.get("api/state"), this.get("api/events")]);
       if (stateRes.status === 401 || eventsRes.status === 401) {
-        this.dropSession("You were signed out. Send /appcode in Telegram for a new code.");
+        // Not allowed in. With a token that means it was ended; without one this phone has not signed in yet.
+        if (this.token) this.dropSession("You were signed out. Send /appcode in Telegram for a new code.");
+        else this.h.onAuthNeeded();
+        return;
+      }
+      if (stateRes.status === 403) {
+        // Sign-in is off on that server, so it answers only the computer it runs on.
+        this.h.onConnection(false, "Sign-in is turned off on this server, so it only answers the computer it runs on.");
         return;
       }
       if (!stateRes.ok || !eventsRes.ok) throw new Error(`server answered ${stateRes.status} and ${eventsRes.status}`);
@@ -123,7 +118,7 @@ export class HttpSource implements Source {
       this.h.onSnapshot(snapshot);
       this.h.onEvents([...(feed.events as FeedEvent[])].reverse()); // the server sends oldest first
     } catch {
-      this.h.onConnection(false, "Cannot reach the server.");
+      this.h.onConnection(false, this.token ? "Cannot reach the server." : "Cannot reach the guardian server.");
     } finally {
       this.busy = false;
     }
@@ -133,7 +128,7 @@ export class HttpSource implements Source {
   private async adminCall(path: string, method = "GET", body?: unknown): Promise<any> {
     const r = await fetch(url(path), {
       method,
-      headers: { Authorization: `Bearer ${this.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      headers: { ...this.auth(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
     });
@@ -157,7 +152,7 @@ export class HttpSource implements Source {
   async ack(eventId: string): Promise<void> {
     const r = await fetch(url(`api/events/${encodeURIComponent(eventId)}/ack`), {
       method: "POST",
-      headers: { Authorization: `Bearer ${this.token}` },
+      headers: this.auth(),
     }); // who acknowledged comes from the sign-in, so there is no name to send
     if (!r.ok) throw new Error(`acknowledge failed (${r.status})`);
     void this.poll();

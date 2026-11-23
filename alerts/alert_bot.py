@@ -29,6 +29,9 @@ def main():
     if not cfg["device_key"] and cfg["listen_host"] not in ("127.0.0.1", "localhost"):
         sys.exit(f"Set device_key when listen_host is not 127.0.0.1. {see('T5')}")
 
+    if cfg["auth_mode"] == "off" and cfg["listen_host"] not in ("127.0.0.1", "localhost", "::1"):
+        sys.exit("PATHGUIDE_AUTH_MODE=off needs PATHGUIDE_LISTEN_HOST=127.0.0.1: with no sign-in the bot must answer only "
+                 f"this computer. {see('T5')}")
     try:
         bot, server = start(cfg)
     except (OSError, ValueError, OverflowError) as e:
@@ -44,6 +47,9 @@ def main():
         log(f"Guardian app: open {base} in a browser. Send /appcode to this bot in Telegram for the sign-in code.")
     else:
         log(f"Guardian app is not built, so {base} shows nothing. Run: python tools/pathguide.py setup. {see('T7')}")
+    log({"auto": "Guardian app sign-in: auto. This computer skips it; phones, other computers and tunnels sign in with /appcode",
+         "always": "Guardian app sign-in: always. Everyone signs in with /appcode",
+         "off": "Guardian app sign-in: OFF. The bot answers only this computer"}[cfg["auth_mode"]])
     if bot.caregivers:
         log("Caregivers pair by sending /start and the pair code (PATHGUIDE_PAIR_CODE in .env) to the bot in Telegram")
     else:  # only now is the code shown, because the first person has to use it

@@ -64,6 +64,7 @@ For a polished demo this is enough. Before real use, the known gaps are: session
 
 ## Changes a cloud host needs (not built yet)
 
+- **Set `PATHGUIDE_AUTH_MODE=always` on a cloud host.** `auto` would also ask phones for a code (a host's public name is never "this computer"), but a host should not depend on that judgement, and `always` makes it explicit.
 - **Settings from environment variables: done.** Every setting can be a `PATHGUIDE_...` variable (a real one, or a line in `.env`), including `PATHGUIDE_DATA_DIR` for the folder on a lasting disk. Still to do: map the host's own `PORT` to `PATHGUIDE_LISTEN_PORT` in the container start command (reading `PORT` automatically was left out on purpose, because other tools set it on a developer's computer).
 - Listen on all interfaces behind the host's HTTPS, and keep the three state files on a lasting disk (a path from an environment variable).
 - A Dockerfile that builds the app with Node, then runs the bot with Python, and a `render.yaml` for option C.

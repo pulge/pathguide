@@ -60,4 +60,6 @@ The desktop window calls the model, voice and transport services. Review their t
 | A-02 | P3 | Caregiver text is English only. | Filipino `TEXT` table, chosen in config | 0.5 h | open |
 | A-03 | P3 | Runs on the same PC as the server, so the offline alert can't fire if the PC dies. | optional cloud deployment (phase 2) | 2–3 h | open |
 | A-05 | P2 | Guardian app sessions never expire, and one phone can't be signed out on its own. The Telegram `/start` block is per chat, so one person with many accounts can keep guessing the pair code. | session expiry and a list or sign-out command; a global limit on wrong pair codes; require a longer `pair_code` | 2 h | open |
+| A-06 | P1 | The Windows app connector's five hook lines (`server/Pathguide/alert-bot-hooks.patch`) have not been built into the real app. The connector itself is tested against the real bot. | apply the patch, build and run once the team's files arrive (S-01) | 1 h | blocked |
+| A-07 | P3 | The browser and tunnel checks run by hand and need Edge or Chrome, the .NET SDK or `cloudflared`; there is no automatic run on every change. | add a CI job, or a single `python tools/check_all.py` | 2 h | open |
 | A-04 | P3 | Python 3.13 reports unclosed socket warnings during alert-bot test teardown. | Close the test HTTP server sockets after shutdown and verify a warning-free run. | TBD | open |

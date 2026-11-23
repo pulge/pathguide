@@ -221,6 +221,14 @@ class PathguideToolTest(unittest.TestCase):
         self.assertIn("Troubleshooting T1", text)
         self.assertNotIn("SECRET-TOKEN", text)
 
+    def test_the_sign_in_mode_is_reported(self):
+        for mode in ("auto", "always", "off"):
+            text = " ".join(t for _, t in pathguide.config_findings({"bot_token": "t", "pair_code": "123456", "device_key": "k", "auth_mode": mode}))
+            self.assertIn(f"sign-in mode is {mode}", text)
+        st = pathguide.Status()
+        st.feed("[22:00:00] Guardian app sign-in: auto. This computer skips it; phones, other computers and tunnels sign in with /appcode")
+        self.assertEqual(st.auth, "auto")
+
     def test_the_status_summary_is_read_from_the_bots_own_log_lines(self):
         st = pathguide.Status()
         for line in ["[21:56:07] Telegram OK: connected as @pathguide_test_bot (the bot token works)",
@@ -244,6 +252,19 @@ class PathguideToolTest(unittest.TestCase):
         self.assertIn("Troubleshooting T9", first)
         self.assertIsNone(r.hint("ERR i/o timeout again"))  # once per problem, not on every line
         self.assertIsNone(r.hint("See docs/RUN-AND-TEST.md, Troubleshooting T3 already said it"))
+
+    def test_fake_needs_a_running_bot_and_never_shows_the_key(self):
+        free = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+        port = free.server_port
+        free.server_close()
+        self.env.write_text(f"PATHGUIDE_BOT_TOKEN=t\nPATHGUIDE_DEVICE_KEY=SECRET-DEVICE-KEY\nPATHGUIDE_PAIR_CODE=123456\nPATHGUIDE_LISTEN_PORT={port}\n", encoding="utf-8")
+        code, out = self.cli("fake", "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn(f"127.0.0.1:{port}/event", out)
+        self.assertNotIn("SECRET-DEVICE-KEY", out)
+        code, out = self.cli("fake")  # nothing is listening on that port
+        self.assertEqual(code, 1)
+        self.assertIn("Start it in another window first", out)
 
     def test_start_dry_run_changes_nothing_and_needs_a_config(self):
         with tempfile.TemporaryDirectory() as tmp:

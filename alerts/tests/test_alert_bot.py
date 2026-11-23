@@ -104,7 +104,7 @@ class AlertBotTest(unittest.TestCase):
         cfg = dict(alert_bot.DEFAULTS, bot_token=TOKEN, pair_code="4821", device_key="k3y",
                    listen_port=0, telegram_api=self.tg.url, poll_timeout_sec=1,
                    offline_after_sec=2, sos_repeat_sec=1, sos_max_repeats=2,
-                   guardians_file=str(Path(self.tmp.name) / "guardians.json"), app_dir=str(self.app_dir),
+                   auth_mode="always", guardians_file=str(Path(self.tmp.name) / "guardians.json"), app_dir=str(self.app_dir),
                    settings_file=str(Path(self.tmp.name) / "settings.json"),
                    data_file=str(Path(self.tmp.name) / "caregivers.json"))
         self.bot, self.server = alert_bot.start(cfg)
@@ -343,9 +343,9 @@ class AlertBotTest(unittest.TestCase):
         self.pair(1, "Ana")
         self.pair(2, "Ben")
         ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
-        self.assertEqual(self.api("GET", "/api/state", token=ana)[1]["me"], {"name": "Ana", "admin": True, "owner": True})
-        self.assertEqual(self.api("GET", "/api/state", token=ben)[1]["me"], {"name": "Ben", "admin": False, "owner": False})
-        self.assertEqual(self.api("GET", "/api/state")[1]["me"], {"name": "Gia", "admin": False, "owner": False})  # not paired in Telegram
+        self.assertEqual(self.api("GET", "/api/state", token=ana)[1]["me"], {"name": "Ana", "admin": True, "owner": True, "local": False})
+        self.assertEqual(self.api("GET", "/api/state", token=ben)[1]["me"], {"name": "Ben", "admin": False, "owner": False, "local": False})
+        self.assertEqual(self.api("GET", "/api/state")[1]["me"], {"name": "Gia", "admin": False, "owner": False, "local": False})  # not paired in Telegram
         self.assertTrue(wait_for(lambda: any("PathGuide owner" in t for t in self.tg.texts(1))))
         self.assertFalse(any("PathGuide owner" in t for t in self.tg.texts(2)))
         self.assertEqual(self.api("GET", "/api/admin/overview", token=None)[0], 401)
@@ -456,7 +456,7 @@ class AlertBotTest(unittest.TestCase):
         self.assertEqual(grant(ben, "Cy", True)[0], 403)  # a regular guardian cannot make admins
         self.assertEqual(grant(ana, "Ben", True)[0], 200)  # the owner makes Ben an admin
         self.assertTrue(wait_for(lambda: any("now a PathGuide admin" in t for t in self.tg.texts(2))))
-        self.assertEqual(self.api("GET", "/api/state", token=ben)[1]["me"], {"name": "Ben", "admin": True, "owner": False})
+        self.assertEqual(self.api("GET", "/api/state", token=ben)[1]["me"], {"name": "Ben", "admin": True, "owner": False, "local": False})
         self.assertEqual(self.api("GET", "/api/admin/overview", token=ben)[1]["me"], {"owner": False})
         self.assertEqual(grant(ben, "Cy", True)[0], 200)  # an admin can add another admin
         self.assertEqual(grant(ben, "Cy", False)[0], 403)  # but cannot remove one
@@ -583,6 +583,134 @@ class AlertBotTest(unittest.TestCase):
         self.assertEqual(cfg["data_file"], "mine.json")  # an explicit file name still wins
         (d / "elsewhere.env").write_text("PATHGUIDE_BOT_TOKEN=chosen\n", encoding="utf-8")
         self.assertEqual(load_config(d / "none.json", environ={"PATHGUIDE_ENV_FILE": str(d / "elsewhere.env")})["bot_token"], "chosen")
+
+    # ---------------------------------------------------------------- sign-in modes: always, auto, off
+    def extra_bot(self, **overrides):
+        """A second bot (own fake Telegram, own files) in another sign-in mode. Returns (bot, port, fake telegram)."""
+        tg = FakeTelegram()
+        d = Path(tempfile.mkdtemp(dir=self.tmp.name))
+        cfg = dict(alert_bot.DEFAULTS, bot_token=TOKEN, pair_code="4821", device_key="k3y", listen_port=0, telegram_api=tg.url,
+                   poll_timeout_sec=1, offline_after_sec=600, app_dir=str(self.app_dir), guardians_file=str(d / "g.json"),
+                   data_file=str(d / "c.json"), settings_file=str(d / "s.json"), **overrides)
+        bot, server = alert_bot.start(cfg)
+
+        def stop():
+            bot.stop_event.set()
+            server.shutdown()
+            tg.server.shutdown()
+        self.addCleanup(stop)
+        return bot, server.server_port, tg
+
+    def call(self, port, path, headers=None, method="GET", body=None):
+        """A request with exact control over its headers (Host, Origin, proxy headers). Returns (status, parsed JSON)."""
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request(method, path, body=json.dumps(body).encode() if body is not None else None, headers=headers or {})
+        resp = conn.getresponse()
+        raw = resp.read()
+        conn.close()
+        try:
+            return resp.status, json.loads(raw)
+        except ValueError:
+            return resp.status, raw
+
+    def test_auto_mode_lets_this_computer_in_without_signing_in(self):
+        bot, port, tg = self.extra_bot(auth_mode="auto")
+        status, state = self.call(port, "/api/state")
+        self.assertEqual(status, 200)
+        self.assertEqual(state["me"], {"name": "This computer", "admin": True, "owner": True, "local": True})
+        self.assertEqual(self.call(port, "/api/events")[0], 200)
+        self.assertEqual(self.call(port, "/api/admin/overview")[0], 200)
+        self.assertEqual(self.call(port, "/api/signout", method="POST", body={})[0], 200)  # nothing to sign out of, and not an error
+        self.assertEqual(self.call(port, "/api/state")[0], 200)  # still in
+        # the local user can acknowledge an SOS, under the name "This computer"
+        bot.handle_event({"type": "sos"})
+        sos = self.call(port, "/api/events")[1]["events"][0]
+        self.assertEqual(self.call(port, f"/api/events/{sos['id']}/ack", method="POST", body={})[0], 200)
+        self.assertEqual(bot.events.get(sos["id"])["ack"]["by"], "This computer")
+        overview = self.call(port, "/api/admin/overview")[1]
+        self.assertEqual({c["id"]: c["state"] for c in overview["checks"]}["auth"], "ok")
+        self.assertIn("skips sign-in", {c["id"]: c["detail"] for c in overview["checks"]}["auth"])
+
+    def test_auto_mode_does_not_trust_requests_that_arrive_through_a_tunnel_or_another_site(self):
+        bot, port, tg = self.extra_bot(auth_mode="auto")
+        local = {"Host": f"127.0.0.1:{port}"}
+        self.assertEqual(self.call(port, "/api/state", local)[0], 200)
+        self.assertEqual(self.call(port, "/api/state", {"Host": f"localhost:{port}"})[0], 200)
+        self.assertEqual(self.call(port, "/api/state", {**local, "Origin": f"http://127.0.0.1:{port}"})[0], 200)  # the app itself
+        # all of these reach the bot FROM this computer, because that is how a tunnel connects. None may count as local.
+        remote = {
+            "a tunnel's public name": {"Host": "likelihood-pretty-permits-endless.trycloudflare.com"},
+            "a cloud host's name": {"Host": "pathguide.onrender.com"},
+            "the laptop's network address": {"Host": "192.168.1.20:8787"},
+            "a proxy header": {**local, "X-Forwarded-For": "203.0.113.9"},
+            "Cloudflare's header": {**local, "CF-Connecting-IP": "203.0.113.9"},
+            "Cloudflare's request id": {**local, "Cf-Ray": "8a1b2c3d4e5f-HKG"},
+            "a Forwarded header": {**local, "Forwarded": "for=203.0.113.9"},
+            "another web page": {**local, "Origin": "http://evil.example"},
+            "another site, by the browser's own label": {**local, "Sec-Fetch-Site": "cross-site"},
+            "a page on another port of this computer": {**local, "Origin": "http://localhost:3000"},
+        }
+        for what, headers in remote.items():
+            status, body = self.call(port, "/api/state", headers)
+            self.assertEqual(status, 401, f"{what} must not be treated as this computer")
+            self.assertEqual(self.call(port, "/api/admin/overview", headers)[0], 401, what)
+            self.assertEqual(self.call(port, "/api/events/0000000000000-000001/ack", headers, "POST", {})[0], 401, what)
+        # a real sign-in still works from anywhere, and then it is that person, not "this computer"
+        bot.caregivers["1"] = "Ana"
+        bot.owner = "1"
+        code = bot.pairing.issue("1", "Ana")
+        status, paired = self.call(port, "/api/pair", {"Host": "x.trycloudflare.com"}, "POST", {"code": code})
+        self.assertEqual(status, 200)
+        status, state = self.call(port, "/api/state", {"Host": "x.trycloudflare.com", "Authorization": f"Bearer {paired['token']}"})
+        self.assertEqual((status, state["me"]["name"], state["me"]["local"]), (200, "Ana", False))
+        self.assertEqual(self.call(port, "/health", {"Host": "x.trycloudflare.com"})[1], {"ok": True})  # a stranger still learns nothing
+
+    def test_auto_mode_acts_as_the_owner_when_there_is_one(self):
+        bot, port, tg = self.extra_bot(auth_mode="auto")
+        bot.caregivers.update({"1": "Ana", "2": "Ben"})
+        bot.owner = "1"
+        bot.admins.add("1")
+        state = self.call(port, "/api/state")[1]
+        self.assertEqual(state["me"], {"name": "Ana", "admin": True, "owner": True, "local": True})
+        ids = {c["name"]: c["id"] for c in self.call(port, "/api/admin/overview")[1]["caregivers"]}
+        self.assertEqual(self.call(port, f"/api/admin/caregivers/{ids['Ben']}/admin", method="POST", body={"admin": True})[0], 200)
+        self.assertTrue(bot.is_admin("2"))
+        self.assertEqual(self.call(port, f"/api/admin/caregivers/{ids['Ana']}/admin", method="POST", body={"admin": False})[0], 403)  # the owner is still fixed
+
+    def test_always_mode_never_skips_sign_in_even_from_this_computer(self):
+        bot, port, tg = self.extra_bot(auth_mode="always")
+        self.assertEqual(self.call(port, "/api/state", {"Host": f"127.0.0.1:{port}"})[0], 401)
+        self.assertEqual(self.call(port, "/api/admin/overview")[0], 401)
+
+    def test_off_mode_has_no_sign_in_but_answers_only_this_computer(self):
+        bot, port, tg = self.extra_bot(auth_mode="off")
+        self.assertEqual(self.call(port, "/api/state")[1]["me"]["local"], True)
+        self.assertEqual(self.call(port, "/api/admin/overview")[0], 200)
+        for headers in ({"Host": "x.trycloudflare.com"}, {"X-Forwarded-For": "203.0.113.9"}, {"Origin": "http://evil.example"}):
+            status, body = self.call(port, "/api/state", headers)
+            self.assertEqual(status, 403, headers)  # not "please sign in": nobody can
+            self.assertIn("only answers the computer it runs on", body["error"])
+            self.assertEqual(self.call(port, "/api/pair", headers, "POST", {"code": "1234"})[0], 403)
+        # device events are not part of the guardian app: the device key still decides those
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/event", data=json.dumps({"type": "heartbeat"}).encode(),
+                                     headers={"Content-Type": "application/json", "X-Device-Key": "k3y", "Host": "x.trycloudflare.com"})
+        self.assertEqual(urllib.request.urlopen(req, timeout=10).status, 200)
+        checks = {c["id"]: c for c in self.call(port, "/api/admin/overview")[1]["checks"]}
+        self.assertEqual(checks["auth"]["state"], "warn")
+
+    def test_sign_in_off_refuses_to_start_on_the_network(self):
+        from pathguide_alerts.server import start
+        cfg = dict(alert_bot.DEFAULTS, bot_token=TOKEN, auth_mode="off", listen_host="0.0.0.0", listen_port=0)
+        with self.assertRaisesRegex(ValueError, "listen_host 127.0.0.1"):
+            start(cfg)
+
+    def test_the_sign_in_mode_is_validated_and_defaults_to_auto(self):
+        from pathguide_alerts.config import load_config
+        d = Path(self.tmp.name)
+        self.assertEqual(load_config(d / "none.json", env_file=d / "none.env", environ={})["auth_mode"], "auto")
+        self.assertEqual(load_config(d / "none.json", env_file=d / "none.env", environ={"PATHGUIDE_AUTH_MODE": " Always "})["auth_mode"], "always")
+        with self.assertRaisesRegex(ValueError, "PATHGUIDE_AUTH_MODE .* must be auto, always or off"):
+            load_config(d / "none.json", env_file=d / "none.env", environ={"PATHGUIDE_AUTH_MODE": "none"})
 
     def test_mock_events_can_be_turned_off(self):
         self.assertEqual(self.post({"type": "heartbeat", "source": "mock"}), 200)

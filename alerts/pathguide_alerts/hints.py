@@ -15,6 +15,7 @@ TOPICS = {
     "T7": "The app page is missing, or says it cannot reach the server",
     "T8": "The sign-in code does not work",
     "T9": "The phone link (tunnel) has problems",
+    "T10": "Asked to sign in when it should not, or not asked when it should",
 }
 
 

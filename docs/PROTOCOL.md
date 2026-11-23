@@ -172,7 +172,9 @@ Same `POST /event`, same `X-Device-Key`. New optional fields:
 
 ### 6.5 Read side (CURRENT in the alert bot, see [[0006-bot-as-guardian-api-gateway|ADR-0006]])
 
-A guardian signs in once with a short code, then every call carries `Authorization: Bearer <session token>`. A wrong or missing token gets 401.
+A guardian signs in once with a short code, then every call carries `Authorization: Bearer <session token>`. A wrong or missing token gets 401, **except** from the computer that runs the bot, in the default mode:
+
+**Sign-in modes** (`PATHGUIDE_AUTH_MODE`): `auto` (default) lets a request from this computer in without a token, acting as the owner (`GET /api/state` then returns `"me": { "name": "Ana", "admin": true, "owner": true, "local": true }`, with the owner's name, or "This computer" before anyone has paired); `always` never skips sign-in; `off` skips it for this computer and answers **nothing else** (403, and the bot will not start on a network address). A request counts as this computer only if **all** of these hold: the client address is the loopback; the `Host` header is `127.0.0.1`, `localhost` or `[::1]`; none of `X-Forwarded-For`, `X-Forwarded-Host`, `Forwarded`, `Via`, `X-Real-IP`, `CF-Connecting-IP`, `CF-Ray`, `CDN-Loop` or `True-Client-IP` is present; `Sec-Fetch-Site`, if sent, is `same-origin` or `none`; and `Origin`, if sent, is the same as `Host`. A tunnel connects from the computer itself, so the address alone proves nothing; the tunnel's public `Host` and its added headers are what mark it as another computer. A valid token always wins: a signed-in phone is that person even in `auto` mode. `POST /api/signout` from this computer answers 200 and changes nothing. `/event` is not affected: the device key decides it in every mode.
 
 | Step | Call | Notes |
 |---|---|---|

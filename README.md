@@ -16,7 +16,7 @@ related:
 
 An AI-assisted arm-and-waist band that helps blind and visually impaired people walk safely.
 It detects obstacles and hazards, gives short voice and vibration alerts, turns on a light in the dark,
-and lets caregivers get SOS alerts and the user's location on their phones.
+and lets caregivers get SOS alerts and the user's location on their phones, in Telegram and in a guardian web app.
 
 ## How it works
 
@@ -37,19 +37,24 @@ The folder map is in [`AGENTS.md`](AGENTS.md); current progress is in [`docs/STA
 
 ## Quick start
 
-The next proposed delivery is a standalone guardian mobile app. Its first milestone is an interactive map using a simulated route. The planned features and client decisions are in the [guardian app proposal](docs/SPEC.md#guardian-mobile-app-proposal).
+Start with the [Windows run and test guide](docs/RUN-AND-TEST.md). Its "Start here" section gets the alert bot and the guardian app running on one PC with a simulated wearer in about ten minutes, and it lists every check and what it should print. It also covers a test SOS on a phone, firmware compilation and a bench check with Wi-Fi off.
 
-Start with the [Windows run and test guide](docs/RUN-AND-TEST.md). It walks through the offline test, a test SOS on a phone, firmware compilation and a bench check with Wi-Fi off.
+**Alert bot and guardian app:** create a bot with @BotFather, then from this folder run:
 
-**Alert bot:** see [`alerts/README.md`](alerts/README.md). Create a bot with @BotFather, copy
-`.env.example` to `.env` (or run `python tools/pathguide.py setup`, which does it for you), then run `python tools/pathguide.py start`.
+```
+python tools/pathguide.py setup                          # creates .env (the one settings file), builds the app
+python tools/pathguide.py start --fake-device            # the bot, which also serves the app, and a simulated wearer
+```
+
+Open `http://127.0.0.1:8787/`. More in [`alerts/README.md`](alerts/README.md) and [`docs/GUARDIAN-DESIGN.md`](docs/GUARDIAN-DESIGN.md). Phones and other computers sign in with a code from the bot; the computer that runs it does not need to.
 
 **Firmware:** open `firmware/pathguide/` in Arduino IDE 2.x. Board: *ESP32S3 Dev Module*, PSRAM *OPI*.
-**First, copy `firmware/pathguide/secrets.example.h` to `secrets.h` in the same folder and enter your hotspot
-name and password.** The build stops with a "Missing secrets.h" message until you do. `secrets.h` is gitignored,
+**First create `firmware/pathguide/secrets.h` with your hotspot name and password:** put them in `.env` and run
+`python tools/pathguide.py setup --firmware` (or copy `secrets.example.h` to `secrets.h` and edit it).
+The build stops with a "Missing secrets.h" message until you do. `secrets.h` is gitignored,
 so the password never goes into the repo. Then upload.
 
-**Windows desktop server.** The client supplied a partial WinUI project in [server/Pathguide](server/Pathguide/). See [the desktop build and handoff checklist](docs/RUN-AND-TEST.md#5-build-the-windows-desktop-server) for the missing files and build command.
+**Windows desktop server.** The client supplied a partial WinUI project in [server/Pathguide](server/Pathguide/). See [the desktop build and handoff checklist](docs/RUN-AND-TEST.md#5-build-the-windows-desktop-server) for the missing files and build command, and [`docs/INTEGRATION.md`](docs/INTEGRATION.md) for how it connects to the alert bot.
 
 ## Documentation
 
@@ -61,6 +66,9 @@ so the password never goes into the repo. Then upload.
 - [`docs/TESTING.md`](docs/TESTING.md): test plan, how response time is measured, pre-demo checklist
 - [`docs/REFACTOR.md`](docs/REFACTOR.md): known tech debt and cleanup plan
 - [`docs/STATUS.md`](docs/STATUS.md): where things stand right now
+- [`docs/RUN-AND-TEST.md`](docs/RUN-AND-TEST.md): how to run everything, every check, and troubleshooting
+- [`docs/INTEGRATION.md`](docs/INTEGRATION.md): connecting the Windows desktop app to the bot
+- [`docs/GUARDIAN-DESIGN.md`](docs/GUARDIAN-DESIGN.md): the guardian app's screens and rules
 - [`docs/decisions/`](docs/decisions/): why things are the way they are (ADRs)
 - [`CHANGELOG.md`](CHANGELOG.md): what changed, by version
 - [`AGENTS.md`](AGENTS.md): rules and context for AI coding agents

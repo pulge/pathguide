@@ -34,14 +34,15 @@ tests/                end-to-end test against a fake Telegram API (no internet n
 
 1. In Telegram, open **@BotFather** → `/newbot` → pick a name, e.g. *PathGuide Alerts*. Copy the token.
 2. Run `python tools/pathguide.py setup` from the repository folder. It creates `.env`, asks for the token, and generates a `pair_code` and a `device_key` (by hand: copy `.env.example` to `.env` and fill it in).
-3. Run the bot on the PC that runs the PathGuide server (it needs internet):
+3. Run the bot on the PC that runs the PathGuide server (it needs internet), from the repository folder:
    ```
-   python alert_bot.py
+   python tools/pathguide.py start
    ```
-4. On each caregiver's phone, open the bot and send `/start 482193` (your pair code).
+   (`python alerts/alert_bot.py` also works. The bot also serves the guardian app at `http://127.0.0.1:8787/`, see [[GUARDIAN-DESIGN]].)
+4. On each caregiver's phone, open the bot and send `/start` followed by your pair code (the bot prints it while nobody is paired; it is `PATHGUIDE_PAIR_CODE` in `.env`).
 5. In a second terminal, run the fake device and press `s` + Enter to send an SOS:
    ```
-   python fake_device.py --key change-this-to-a-long-random-string
+   python tools/pathguide.py fake
    ```
    Keys: `s` = SOS, `o` = go offline/online, `b` = low battery, `h` = obstacle hazard (a "[TEST]" message, repeated hazards are held back for 60 s), `q` = quit.
 
@@ -61,46 +62,13 @@ tests/                end-to-end test against a fake Telegram API (no internet n
 | `heartbeat` | every 5–10 s while the device is connected | `lat`, `lon`, `battery` (all optional) |
 | `location` | new GPS fix (if not sent with the heartbeat) | `lat`, `lon` |
 | `sos` | SOS button pressed | `lat`, `lon` optional (it uses the last fix) |
+| `hazard` | the PathGuide server speaks its obstacle warning | `hazard` (`obstacle_close`), `distance_cm`, `lat`, `lon` optional. The same kind within 60 s is not sent to caregivers again |
 
 The bot treats a missing heartbeat as "device offline", so send heartbeats only while the ESP32 is actually connected.
 
-### From the C# server (recommended)
+### From the Windows desktop app (recommended)
 
-The ESP32 already has a telemetry connection to the server, so the server forwards events. Fire-and-forget, so a slow Telegram never delays obstacle alerts:
-
-```csharp
-using System.Net.Http;
-using System.Text;
-using System.Text.Json;
-
-static readonly HttpClient AlertClient = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-const string AlertUrl = "http://127.0.0.1:8787/event";
-const string DeviceKey = "change-this-to-a-long-random-string";
-
-static void SendAlertEvent(string type, double? lat = null, double? lon = null, int? battery = null)
-{
-    _ = Task.Run(async () =>
-    {
-        try
-        {
-            var json = JsonSerializer.Serialize(new { type, lat, lon, battery });
-            using var req = new HttpRequestMessage(HttpMethod.Post, AlertUrl)
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json")
-            };
-            req.Headers.Add("X-Device-Key", DeviceKey);
-            using var res = await AlertClient.SendAsync(req);
-        }
-        catch (Exception ex) { Console.WriteLine($"Alert bot unreachable: {ex.Message}"); }
-    });
-}
-
-// e.g. on a telemetry line "GPS,14.597,121.033"  -> SendAlertEvent("location", lat, lon);
-//      on "SOS"                                  -> SendAlertEvent("sos");
-//      every 10 s while the ESP32 is connected   -> SendAlertEvent("heartbeat", lastLat, lastLon);
-```
-
-(`System.Text.Json` is built into .NET Core 3+ and .NET 5+. On the old .NET Framework 4.x, add the `System.Text.Json` NuGet package.)
+The app already has the connection to the band, so it forwards the events. The connector is `server/Pathguide/BotNotifier.cs`: fire-and-forget, so a slow bot or Telegram never delays an obstacle alert. It is off unless a device key is configured. Setup, the five hook lines and what is sent today: [[INTEGRATION]].
 
 ### Firmware side (to do once the GPS module and SOS button are wired)
 
@@ -128,4 +96,4 @@ SOS                           // once, when the SOS button is pressed (debounced
 ```
 python tests/test_alert_bot.py
 ```
-Runs 39 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events, the guardian app API and codes, and live tracking.
+Runs 50 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events, the guardian app API and codes, and live tracking.

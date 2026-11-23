@@ -478,6 +478,12 @@ class AlertBot:
         """A short id for the admin page, so Telegram chat ids never reach the app."""
         return hashlib.sha256(("pathguide-caregiver:" + chat_id).encode()).hexdigest()[:10]
 
+    def local_session(self):
+        """Who a request from this computer is, when sign-in is skipped for it: the owner, or "This computer" before anyone has paired."""
+        owner = self.owner
+        return {"id": "local", "chat_id": owner or "local", "name": self.caregivers.get(owner, "This computer") if owner else "This computer",
+                "created": 0, "local": True}
+
     def role_of(self, chat_id):
         if chat_id == self.owner:
             return "owner"
@@ -499,8 +505,8 @@ class AlertBot:
                     return 200, "already an admin"
                 self.admins.add(target)
                 self._save_caregivers()
-                log(f"{self.caregivers[actor_chat_id]} made {self.caregivers[target]} an admin")
-                self.send(target, TEXT["you_are_admin"].format(by=self.caregivers.get(actor_chat_id, "an admin")))
+                log(f"{self.caregivers.get(actor_chat_id, 'This computer')} made {self.caregivers[target]} an admin")
+                self.send(target, TEXT["you_are_admin"].format(by=self.caregivers.get(actor_chat_id, "the PathGuide owner")))
                 return 200, "now an admin"
             if actor_chat_id != self.owner:
                 return 403, "only the owner can remove an admin"
@@ -510,7 +516,7 @@ class AlertBot:
                 return 200, "was not an admin"
             self.admins.discard(target)
             self._save_caregivers()
-            log(f"{self.caregivers[actor_chat_id]} removed {self.caregivers[target]} as an admin")
+            log(f"{self.caregivers.get(actor_chat_id, 'This computer')} removed {self.caregivers[target]} as an admin")
             self.send(target, TEXT["you_not_admin"])
             return 200, "no longer an admin"
 
@@ -523,6 +529,12 @@ class AlertBot:
         pair_ok = len(code) >= 6 and code != PLACEHOLDERS["pair_code"]
         pair_detail = ("Long enough." if pair_ok else "Still the example pair code from the repository, which everyone can read. Change pair_code." if code == PLACEHOLDERS["pair_code"]
                        else "Under 6 characters. Anyone who finds the bot could guess it. Use a longer pair_code.")
+        auth_state, auth_detail = {
+            "always": ("ok", "Everyone signs in with a code from Telegram."),
+            "auto": ("ok", "This computer skips sign-in. Phones and other computers sign in with a code from Telegram. "
+                           "Anything that arrives through a tunnel or proxy counts as another computer."),
+            "off": ("warn", "Sign-in is off. That is only safe because the bot answers nothing but this computer."),
+        }[cfg.get("auth_mode", "auto")]
         key_ok = bool(key) and not key.startswith("change-this")
         key_detail = ("Set. The PathGuide server must send it as X-Device-Key." if key_ok else "Not set, or still the example value from the repository: any device on the network can post events. Set device_key.")
         checks = [
@@ -532,6 +544,7 @@ class AlertBot:
              f"{len(self.caregivers)} paired." if self.caregivers else "Nobody is paired. Send /start and the pair code to the bot in Telegram."),
             ("pair_code", "ok" if pair_ok else "warn", "Pair code", pair_detail),
             ("device_key", "ok" if key_ok else "warn", "Device key", key_detail),
+            ("auth", auth_state, "Sign-in", auth_detail),
             ("network", "ok" if host in ("127.0.0.1", "localhost", "::1") else "warn", "Who can reach the bot",
              "Only this computer (a tunnel connects locally)." if host in ("127.0.0.1", "localhost", "::1") else f"It listens on {host}: anyone on the same Wi-Fi can reach it."),
             ("app", "ok" if app_served else "warn", "Guardian app",
@@ -555,7 +568,7 @@ class AlertBot:
                 "v": 1,
                 "checks": self.setup_checks(app_served),
                 "phones": phones,
-                "me": {"owner": session["chat_id"] == self.owner},
+                "me": {"owner": bool(session.get("local")) or session["chat_id"] == self.owner},
                 "caregivers": [{"id": self.caregiver_id(c), "name": n, "role": self.role_of(c), "admin": self.is_admin(c),
                                 "via_config": c in configured} for c, n in self.caregivers.items()],
                 "device": {"online": bool(self.last_seen and not self.offline_alerted),

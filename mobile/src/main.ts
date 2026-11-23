@@ -16,6 +16,7 @@ const handleEl = $<HTMLButtonElement>("handle");
 const chipEl = $("chip");
 const chipTextEl = $("chip-text");
 const mockTagEl = $("mock-tag");
+const localTagEl = $("local-tag");
 const headlineEl = $("headline");
 const statusEl = $("status");
 const factAgeEl = $("fact-age");
@@ -214,7 +215,8 @@ function render(): void {
     altTarget = "";
   }
   altLinkEl.hidden = altTarget === "";
-  signoutEl.hidden = !(source.kind === "http" && !authNeeded && snapshot !== null);
+  localTagEl.hidden = snapshot?.me?.local !== true;
+  signoutEl.hidden = !(source.kind === "http" && !authNeeded && snapshot !== null && snapshot.me?.local !== true);
   signoutEl.setAttribute("aria-label", snapshot?.me ? `Sign out ${snapshot.me.name}` : "Sign out");
   adminOpenEl.hidden = !(source.kind === "http" && !authNeeded && snapshot?.me?.admin === true);
 }
@@ -227,7 +229,8 @@ function render(): void {
 let gateStep = "";
 function syncSignIn(): void {
   const live = source.kind === "http";
-  const mustAck = live && !privacyAcked() && (authNeeded || snapshot !== null);
+  const local = snapshot?.me?.local === true; // the computer that runs the bot needs neither a sign-in nor the notice
+  const mustAck = live && !privacyAcked() && !local && (authNeeded || snapshot !== null);
   const mustSignIn = live && authNeeded && privacyAcked();
   const step = mustAck ? "privacy" : mustSignIn ? "signin" : "";
   gateEl.hidden = step === "";

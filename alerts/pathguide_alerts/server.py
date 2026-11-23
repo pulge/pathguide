@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .bot import AlertBot
+from .config import LOOPBACK_HOSTS
 from .util import HERE, log
 
 ACK_PATH = re.compile(r"^/api/events/([0-9]{13}-[0-9]{6})/ack$")
@@ -17,6 +18,20 @@ REVOKE_PATH = re.compile(r"^/api/admin/sessions/([0-9a-f]{10})/revoke$")
 ADMIN_PATH = re.compile(r"^/api/admin/caregivers/([0-9a-f]{10})/admin$")
 CONTENT_TYPES = {".webmanifest": "application/manifest+json", ".js": "text/javascript",
                  ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8", ".css": "text/css"}
+
+
+# A tunnel or proxy connects to the bot FROM this computer, so the client address alone proves nothing.
+# These headers are added by proxies and tunnels (Cloudflare, nginx, cloud hosts) and never by a browser on this computer.
+PROXY_HEADERS = ("x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "via", "x-real-ip",
+                 "cf-connecting-ip", "cf-ray", "cdn-loop", "true-client-ip")
+
+
+def host_name(value):
+    """'localhost:8787' -> 'localhost', '[::1]:8787' -> '::1', '127.0.0.1' -> '127.0.0.1'."""
+    value = (value or "").strip().lower()
+    if value.startswith("["):
+        return value[1:].split("]", 1)[0]
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
 
 
 def app_root(cfg):
@@ -52,10 +67,41 @@ def make_handler(bot):
             except OSError:
                 pass  # the sender hung up before reading the reply; nothing to do
 
+        def _is_local(self):
+            """True only for a request that really comes from a browser on this computer. Any doubt means no."""
+            if self.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+                return False
+            host = self.headers.get("Host", "")
+            if host_name(host) not in LOOPBACK_HOSTS:  # a tunnel or proxy passes on its public name here
+                return False
+            if any(self.headers.get(name) for name in PROXY_HEADERS):
+                return False
+            if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                return False  # another web page is making this request
+            origin = self.headers.get("Origin")
+            if origin and urlsplit(origin).netloc.lower() != host.strip().lower():
+                return False
+            return True
+
         def _session(self):
-            """The signed-in guardian for this request ({"chat_id", "name", ...}), or None."""
+            """Who is asking: a signed-in guardian, or (unless sign-in is always required) the person at this computer."""
             header = self.headers.get("Authorization", "")
-            return bot.pairing.check(header[7:]) if header.startswith("Bearer ") else None
+            found = bot.pairing.check(header[7:]) if header.startswith("Bearer ") else None
+            if found:
+                return found
+            if cfg.get("auth_mode", "auto") in ("auto", "off") and self._is_local():
+                return bot.local_session()
+            return None
+
+        def _local_only(self):
+            """With sign-in off, the API answers nothing but this computer. Sends 403 and returns False for anyone else."""
+            if cfg.get("auth_mode") == "off" and not self._is_local():
+                self._reply(403, {"ok": False, "error": "sign-in is off on this server, so it only answers the computer it runs on"})
+                return False
+            return True
+
+        def _is_admin(self, session):
+            return bool(session.get("local")) or bot.is_admin(session["chat_id"])
 
         def _guardian(self):
             """The signed-in guardian. If there is none, sends a 401 and returns None."""
@@ -69,7 +115,7 @@ def make_handler(bot):
             session = self._guardian()
             if session is None:
                 return None
-            if not bot.is_admin(session["chat_id"]):
+            if not self._is_admin(session):
                 self._reply(403, {"ok": False, "error": "admins only"})
                 return None
             return session
@@ -90,6 +136,8 @@ def make_handler(bot):
 
         def do_GET(self):
             url = urlsplit(self.path)
+            if url.path.startswith("/api/") and not self._local_only():
+                return
             if url.path == "/health":
                 # Location only for a signed-in guardian: this address may be reachable from the internet.
                 return self._reply(200, bot.status_json() if self._session() else {"ok": True})
@@ -97,7 +145,8 @@ def make_handler(bot):
                 session = self._guardian()
                 if session:
                     state = bot.app_state()
-                    state["me"] = {"name": session["name"], "admin": bot.is_admin(session["chat_id"]), "owner": session["chat_id"] == bot.owner}
+                    local = bool(session.get("local"))
+                    state["me"] = {"name": session["name"], "admin": self._is_admin(session), "owner": local or session["chat_id"] == bot.owner, "local": local}
                     self._reply(200, state)
                 return
             if url.path == "/api/admin/overview":
@@ -132,13 +181,17 @@ def make_handler(bot):
                 self.close_connection = True
                 return
             path = urlsplit(self.path).path
+            if path.startswith("/api/") and not self._local_only():
+                return
             if path == "/api/pair":
                 return self._post_pair(raw, length)
             if path.startswith("/api/admin/"):
                 return self._post_admin(path, raw, length)
             if path == "/api/signout":
-                if self._guardian() is not None:  # signs out only the phone that asked
-                    bot.pairing.revoke_token(self.headers.get("Authorization", "")[7:])
+                session = self._guardian()
+                if session is not None:  # signs out only the phone that asked; this computer has no sign-in to end
+                    if not session.get("local"):
+                        bot.pairing.revoke_token(self.headers.get("Authorization", "")[7:])
                     self._reply(200, {"ok": True})
                 return
             ack = ACK_PATH.match(path)
@@ -231,6 +284,8 @@ def make_handler(bot):
 
 def start(cfg):
     """Start the bot threads and HTTP server. Returns (bot, server)."""
+    if cfg.get("auth_mode") == "off" and cfg["listen_host"] not in LOOPBACK_HOSTS:
+        raise ValueError("auth_mode off needs listen_host 127.0.0.1: with no sign-in the bot must answer only this computer")
     bot = AlertBot(cfg)
     server = ThreadingHTTPServer((cfg["listen_host"], int(cfg["listen_port"])), make_handler(bot))
     for target in (bot.poll_loop, bot.watchdog_loop, server.serve_forever):

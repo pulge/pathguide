@@ -32,6 +32,7 @@ DEFAULTS = {
     "hazard_repeat_sec": 60,    # same hazard kind is sent to caregivers at most this often
     "admin_chat_ids": [],        # Telegram chat ids that are admins besides the first caregiver who paired
     "settings_file": "settings.json",  # settings changed on the admin page (gitignored)
+    "auth_mode": "auto",        # who must sign in: "auto" (not this computer), "always" (everyone), "off" (nobody; this computer only)
     "accept_mock_events": True,  # set false for real use: events marked source "mock" (fake device, tests) are refused
     "guardians_file": "guardians.json",  # signed-in guardian phones (hashes only), next to caregivers.json
     "app_dir": "../mobile/dist",  # built guardian app served at /, relative to alerts/ (empty = off)
@@ -39,6 +40,8 @@ DEFAULTS = {
     "data_file": "caregivers.json",
 }
 
+AUTH_MODES = ("auto", "always", "off")
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 TRUE, FALSE = {"1", "true", "yes", "on"}, {"0", "false", "no", "off"}
 
 
@@ -101,6 +104,9 @@ def load_config(path, env_file=None, environ=None):
         value = env.get(name)
         if value is not None and value.strip() != "":  # blank means "not set"
             cfg[key] = convert(default, value, name)
+    cfg["auth_mode"] = str(cfg["auth_mode"]).strip().lower()
+    if cfg["auth_mode"] not in AUTH_MODES:
+        raise ValueError(f"PATHGUIDE_AUTH_MODE (auth_mode) must be auto, always or off, not {cfg['auth_mode']!r}")
     data_dir = (env.get("PATHGUIDE_DATA_DIR") or "").strip()
     if data_dir:  # one folder for all of the bot's own files, for a host with a lasting disk
         for key in ("data_file", "guardians_file", "settings_file"):
