@@ -3,7 +3,7 @@ title: "Software spec"
 type: spec
 status: draft
 version: 0.2
-owner: Mark Jason Fulguerinas
+owner: project developer
 tags: [pathguide, spec, scope]
 created: 2026-11-23
 updated: 2026-11-23
@@ -18,7 +18,7 @@ related:
 
 # PathGuide software spec
 
-Status: **draft v0.2, 2026-11-23**. Owner: Mark Jason Fulguerinas (software). Client: PathGuide research team.
+Status: **draft v0.2, 2026-11-23**. Owner: project developer (software). Client: PathGuide research team.
 This is the scope agreement for the software work. Anything not listed under "In scope" is out of scope
 until this file is changed and both sides agree. Commercial terms (price, payment) are kept separately.
 

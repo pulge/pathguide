@@ -3,7 +3,7 @@ title: "ADR-0003: On-device LiDAR warning"
 type: decision
 aliases: [ADR-0003]
 status: proposed
-deciders: [Mark Jason Fulguerinas, PathGuide team]
+deciders: [project developer, PathGuide team]
 tags: [pathguide, adr]
 created: 2026-11-23
 updated: 2026-11-23

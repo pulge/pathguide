@@ -3,7 +3,7 @@ title: "ADR-0002: Telegram bot for caregiver alerts"
 type: decision
 aliases: [ADR-0002]
 status: accepted
-deciders: [Mark Jason Fulguerinas]
+deciders: [project developer]
 tags: [pathguide, adr]
 created: 2026-11-23
 updated: 2026-11-23

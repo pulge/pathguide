@@ -15,7 +15,7 @@ related:
 
 # Status
 
-**Last updated:** 2026-11-23 by Mark (with Claude)
+**Last updated:** 2026-11-23 by the developer (with Claude)
 **Current goal:** Phase 1 sprint, due **Wed 2026-11-25** (see [[SPEC#3. Phases|SPEC §3]])
 **Next event:** 2026-11-25, type **UNKNOWN** (demo / re-defense / competition)
 

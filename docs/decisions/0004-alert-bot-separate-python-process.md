@@ -3,7 +3,7 @@ title: "ADR-0004: Alert bot as a separate Python process"
 type: decision
 aliases: [ADR-0004]
 status: accepted
-deciders: [Mark Jason Fulguerinas]
+deciders: [project developer]
 tags: [pathguide, adr]
 created: 2026-11-23
 updated: 2026-11-23

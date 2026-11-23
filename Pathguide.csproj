@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Pathguide</RootNamespace>
+    <AssemblyName>Pathguide</AssemblyName>
+    <AssemblyTitle>Pathguide</AssemblyTitle>
+    <Product>Pathguide</Product>
+    <Description>Private local vision and navigation assistant</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Pathguide.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Platforms>x64</Platforms>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseSystemDrawing>true</UseSystemDrawing>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260710003" />
+    <PackageReference Include="OpenCvSharp4.Windows" Version="4.11.0.20250507" />
+    <PackageReference Include="System.Speech" Version="10.0.10" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\BADGEv3\SmolVlmClient.cs" Link="Services\SmolVlmClient.cs" />
+    <Compile Include="..\BADGEv3\SmolVlmServer.cs" Link="Services\SmolVlmServer.cs" />
+    <Compile Include="..\BADGEv3\VoiceAnnouncer.cs" Link="Services\VoiceAnnouncer.cs" />
+    <Compile Include="..\BADGEv3\NavigationGuardrails.cs" Link="Services\NavigationGuardrails.cs" />
+    <Compile Include="..\BADGEv3\Streaming\StreamClient.cs" Link="Services\StreamClient.cs" />
+    <Compile Include="..\BADGEv3\Streaming\Esp32AudioClient.cs" Link="Services\Esp32AudioClient.cs" />
+    <Compile Include="..\BADGEv3\Streaming\Esp32LidarClient.cs" Link="Services\Esp32LidarClient.cs" />
+    <Compile Include="..\BADGEv3\Streaming\StoplightWifiClient.cs" Link="Services\StoplightWifiClient.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\BADGEv3\Runtime\**\*" Link="Runtime\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\BADGEv3\Models\**\*" Link="Models\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

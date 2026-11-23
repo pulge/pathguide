@@ -1,0 +1,28 @@
+<Window
+    x:Class="Pathguide.SplashWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Pathguide">
+
+    <Grid>
+        <Grid.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#10263F" Offset="0" />
+                <GradientStop Color="#081321" Offset="1" />
+            </LinearGradientBrush>
+        </Grid.Background>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+            <Border Width="310" Height="310" Background="#18000000" CornerRadius="40" Padding="18">
+                <Image Source="Assets/BrandLogo.png" Stretch="Uniform"
+                       AutomationProperties.Name="Pathguide logo" />
+            </Border>
+            <TextBlock Text="Private Vision Assistant" HorizontalAlignment="Center"
+                       Foreground="#C4D8ED" FontSize="18" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10">
+                <ProgressRing IsActive="True" Width="18" Height="18" Foreground="#4EA5FF" />
+                <TextBlock Text="Starting Pathguide..." Foreground="#91ABC7"
+                           VerticalAlignment="Center" FontSize="13" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</Window>

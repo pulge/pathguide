@@ -1,0 +1,262 @@
+<Window
+    x:Class="Pathguide.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Title="Pathguide - Private Vision Assistant">
+
+    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="32" />
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="AppTitleBar" Grid.Row="0" Background="#13243A" Padding="16,0,150,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Image Source="Assets/BrandLogo.png" Width="34" Height="34" Stretch="Uniform"
+                   VerticalAlignment="Center" AutomationProperties.Name="Pathguide logo" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="10" Margin="10,0,0,0">
+                <TextBlock Text="Pathguide" Foreground="White" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="Private Vision Assistant" Foreground="#AFC3DA" VerticalAlignment="Center" />
+            </StackPanel>
+            <Border Grid.Column="2" Background="#243B57" CornerRadius="12" Padding="10,4" VerticalAlignment="Center">
+                <TextBlock Text="LOCAL • PRIVATE" Foreground="#B9D7FA" FontSize="11" FontWeight="SemiBold" />
+            </Border>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <Grid Padding="18" RowSpacing="14">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="560" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                        CornerRadius="12" Padding="16">
+                    <Grid RowSpacing="12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="280" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="160" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Model" VerticalAlignment="Center" />
+                            <ComboBox x:Name="ModelCombo" Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="0" Height="36">
+                                <ComboBoxItem Content="SmolVLM2 500M — Recommended" />
+                                <ComboBoxItem Content="SmolVLM 500M — Legacy" />
+                            </ComboBox>
+                            <TextBlock Grid.Column="2" Text="Backend" VerticalAlignment="Center" />
+                            <ComboBox x:Name="BackendCombo" Grid.Column="3" HorizontalAlignment="Stretch" SelectedIndex="0" Height="36">
+                                <ComboBoxItem Content="Intel iGPU" />
+                                <ComboBoxItem Content="Auto Vulkan" />
+                                <ComboBoxItem Content="CPU" />
+                            </ComboBox>
+                            <Button x:Name="StartAiButton" Grid.Column="4" Content="Start AI" Style="{StaticResource AccentButtonStyle}" Height="36" MinWidth="82" />
+                            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <ProgressRing x:Name="AiProgress" Width="18" Height="18" IsActive="False" />
+                                <TextBlock x:Name="AiStatusText" Text="AI stopped" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <Button x:Name="LoadImageButton" Content="Load image" Height="36" MinWidth="96" />
+                            <TextBlock Text="Camera" VerticalAlignment="Center" Margin="10,0,0,0" />
+                            <NumberBox x:Name="CameraNumberBox" Value="0" Minimum="0" Maximum="9" Width="92" Height="36" SpinButtonPlacementMode="Inline" />
+                            <Button x:Name="CameraButton" Content="Start webcam" Height="36" MinWidth="112" />
+                            <TextBlock Text="Voice" VerticalAlignment="Center" Margin="10,0,0,0" />
+                            <ToggleSwitch x:Name="VoiceToggle" IsOn="True" OffContent="Off" OnContent="On" VerticalAlignment="Center" />
+                            <TextBlock Text="Analyze every" VerticalAlignment="Center" Margin="10,0,0,0" />
+                            <NumberBox x:Name="IntervalNumberBox" Value="3" Minimum="1" Maximum="30" Width="92" Height="36" SpinButtonPlacementMode="Inline" />
+                            <TextBlock Text="seconds" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <TextBlock Text="ESP32 stream" VerticalAlignment="Center" />
+                            <TextBox x:Name="Esp32AddressBox" PlaceholderText="MAC address or IP" Width="210" Height="36" />
+                            <NumberBox x:Name="Esp32PortBox" Value="9999" Minimum="1" Maximum="65535" Width="126" Height="36" SpinButtonPlacementMode="Inline" />
+                            <Button x:Name="Esp32Button" Content="Connect ESP32" Height="36" MinWidth="116" />
+                            <TextBlock Text="ESP32 audio" VerticalAlignment="Center" Margin="10,0,0,0" />
+                            <ToggleSwitch x:Name="Esp32AudioToggle" IsOn="False" OffContent="Off" OnContent="On" VerticalAlignment="Center" />
+                            <Border Background="#163B2C" CornerRadius="8" Padding="10,5" Margin="10,0,0,0">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="LiDAR" Foreground="#A7F3D0" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="LidarDistanceText" Text="-- cm" Foreground="White" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="LidarStatusText" Text="Disconnected" Foreground="#A7F3D0" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <TextBlock Text="Wi-Fi stoplight" VerticalAlignment="Center" />
+                            <TextBox x:Name="StoplightAddressBox" PlaceholderText="C3 MAC address or IP" Width="210" Height="36" />
+                            <NumberBox x:Name="StoplightPortBox" Value="10002" Minimum="1" Maximum="65535" Width="126"
+                                       Height="36" SpinButtonPlacementMode="Inline" />
+                            <Button x:Name="StoplightButton" Content="Connect stoplight" Height="36" MinWidth="130" />
+                            <TextBlock x:Name="StoplightConnectionText" Text="Disconnected"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="ESP32 speaker volume" VerticalAlignment="Center" Margin="14,0,0,0" />
+                            <Slider x:Name="Esp32VolumeSlider" Minimum="25" Maximum="200" Value="160"
+                                    StepFrequency="5" Width="130" VerticalAlignment="Center" />
+                            <TextBlock x:Name="Esp32VolumeText" Text="160%" Width="42" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <TextBlock Text="LiDAR display" VerticalAlignment="Center" />
+                            <ComboBox x:Name="LidarUnitCombo" SelectedIndex="0" Width="140" Height="36">
+                                <ComboBoxItem Content="Centimeters" Tag="cm" />
+                                <ComboBoxItem Content="Meters" Tag="m" />
+                                <ComboBoxItem Content="Inches" Tag="in" />
+                            </ComboBox>
+                            <TextBlock Text="Safety distance" VerticalAlignment="Center" Margin="10,0,0,0" />
+                            <NumberBox x:Name="LidarSafeDistanceBox" Value="120" Minimum="0.2" Maximum="900"
+                                       Width="112" Height="36" SpinButtonPlacementMode="Inline" />
+                            <TextBlock x:Name="LidarSafeDistanceUnitText" Text="cm" VerticalAlignment="Center" />
+                            <TextBlock Text="Triggers an immediate STOP warning and AI analysis"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <Border Grid.Row="5" Background="#EEF6FF" CornerRadius="8" Padding="10,7">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="DISTANCE GUIDE" FontWeight="SemiBold" Foreground="#1E3A5F" />
+                                <TextBlock Text="8 meters ≈ 26 feet ≈ 10 to 12 normal walking steps"
+                                           Foreground="#1E3A5F" FontWeight="SemiBold" />
+                                <TextBlock Text="One normal step is approximately 70 to 80 centimeters."
+                                           Foreground="#49657F" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                        CornerRadius="12" Padding="16">
+                    <StackPanel Spacing="7">
+                        <Grid>
+                            <TextBlock Text="SCENE INSTRUCTION" FontSize="12" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                                <TextBlock Text="Navigation safety guardrails" VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ToggleSwitch x:Name="GuardrailsToggle" IsOn="True" OffContent="Disabled"
+                                              OnContent="Enabled" VerticalAlignment="Center" />
+                                <Button x:Name="EditGuardrailsButton" Content="Edit guardrails" Height="34">
+                                    <ToolTipService.ToolTip>
+                                        <ToolTip Content="View or customize the active navigation safety policy" />
+                                    </ToolTipService.ToolTip>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                        <TextBox x:Name="PromptBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54"
+                                 Text="Guide the user through the visible path. Prioritize immediate obstructions, hazards, people, and vehicles." />
+                    </StackPanel>
+                </Border>
+
+                <Grid Grid.Row="2" ColumnSpacing="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" MinWidth="500" />
+                        <ColumnDefinition Width="*" MinWidth="320" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Background="#0C1522" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="2">
+                        <Grid>
+                            <Image x:Name="PreviewImage" Stretch="Uniform" />
+                            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12"
+                                    Background="#CC13243A" CornerRadius="10" Padding="10,5">
+                                <TextBlock x:Name="SourceBadgeText" Text="No source" Foreground="White" FontSize="12" />
+                            </Border>
+                            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" Spacing="8">
+                                <Border Background="#D9163B2C" CornerRadius="10" Padding="12,7">
+                                    <StackPanel>
+                                        <TextBlock Text="TF-LUNA DISTANCE" Foreground="#A7F3D0" FontSize="11" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="LidarOverlayText" Text="-- cm" Foreground="White" FontSize="24" FontWeight="Bold" />
+                                        <TextBlock x:Name="LidarDetailsText" Text="Waiting for ESP32" Foreground="#D1FAE5" FontSize="11" />
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="StoplightOverlayBorder" Background="#D9333B46" CornerRadius="10" Padding="12,8">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Background="#E60A0F18" CornerRadius="15" Padding="7" BorderBrush="#64748B" BorderThickness="1">
+                                            <StackPanel Spacing="5">
+                                                <Ellipse x:Name="StoplightRedCircle" Width="27" Height="27" Fill="#4B1F24" />
+                                                <Ellipse x:Name="StoplightYellowCircle" Width="27" Height="27" Fill="#4B431A" />
+                                                <Ellipse x:Name="StoplightGreenCircle" Width="27" Height="27" Fill="#173D29" />
+                                            </StackPanel>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="150">
+                                            <TextBlock Text="WI-FI STOPLIGHT" Foreground="#CBD5E1" FontSize="10" FontWeight="SemiBold" />
+                                            <TextBlock x:Name="StoplightStateText" Text="NO STOPLIGHT CONNECTION" Foreground="White"
+                                                       FontSize="15" FontWeight="Bold" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="StoplightTimerText" Text="--" Foreground="#F8FAFC"
+                                                       FontSize="22" FontWeight="Bold" />
+                                            <TextBlock x:Name="StoplightDetailsText" Text="Not connected"
+                                                       Foreground="#CBD5E1" FontSize="10" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                            CornerRadius="12" Padding="12">
+                        <Grid RowSpacing="8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="AI DESCRIPTIONS" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Button x:Name="ClearButton" Grid.Column="1" Content="Clear" />
+                            </Grid>
+                            <TextBox x:Name="ResultsBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True"
+                                     TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     FontFamily="Consolas" FontSize="13" Background="#101A2B" Foreground="#E2E8F0"
+                                     BorderThickness="0" Padding="12" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="14,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <FontIcon Glyph="&#xE946;" FontSize="13" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock x:Name="StatusText" Grid.Column="1" Text="Ready" Margin="8,0,0,0"
+                       VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+        </Grid>
+    </Grid>
+</Window>

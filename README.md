@@ -65,4 +65,4 @@ so the password never goes into the repo. Then upload.
 
 ## Credits
 
-Research team: (student names). Technical consultant (software): Mark Jason Fulguerinas.
+Research team: (student names). Technical consultant (software): project developer.
