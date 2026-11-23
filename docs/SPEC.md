@@ -2,7 +2,7 @@
 title: "Software spec"
 type: spec
 status: draft
-version: 0.3
+version: 0.4
 owner: project developer
 tags: [pathguide, spec, scope]
 created: 2026-11-23
@@ -18,7 +18,7 @@ related:
 
 # PathGuide software spec
 
-Status: **draft v0.3, 2026-11-23**. Owner: project developer (software). Client: PathGuide research team.
+Status: **draft v0.4, 2026-11-23**. The Status columns show what is built as of that date; "not tested on a device" means it compiles or passes offline tests only. Owner: project developer (software). Client: PathGuide research team.
 This is the scope agreement for the software work. Anything not listed under "In scope" is out of scope
 until this file is changed and both sides agree. Commercial terms (price, payment) are kept separately.
 
@@ -45,34 +45,34 @@ The team's own priority is **faster response time**, done through software.
 
 ### Phase 1: Wednesday sprint (due 2026-11-25)
 
-| ID | Item | Depends on |
-|---|---|---|
-| P1-1 | Telegram alert prototype with simulated wearable events | Real-phone SOS acknowledgement, offline and recovery confirmed. Low-battery phone receipt pending. |
-| P1-2 | Firmware speed fixes: smaller frames, on-device LiDAR vibration, Wi-Fi reconnect, faster command handling | team flashes and tests by Tuesday night |
-| P1-3 | Shorter, prioritized AI alert wording; "crowded" detection through the prompt | complete server build and model runtime |
-| P1-4 | BH1750 automatic flashlight | team has the sensor wired |
+| ID | Item | Depends on | Status (2026-11-23) |
+|---|---|---|---|
+| P1-1 | Telegram alert prototype with simulated wearable events | a Telegram bot and a phone | Built. Real phone confirmed: pairing, SOS acknowledgement, offline, recovery. Not yet seen on a phone: low battery, hazard, `/appcode`. |
+| P1-2 | Firmware speed fixes: smaller frames, on-device LiDAR vibration, Wi-Fi reconnect, faster command handling | team flashes and tests by Tuesday night | R-01 to R-04 and R-06 compiled, **not tested on a device**. Nothing measured yet. |
+| P1-3 | Shorter, prioritized AI alert wording; "crowded" detection through the prompt | complete server build and model runtime | Not started. Blocked on the missing server files. |
+| P1-4 | BH1750 automatic flashlight | team has the sensor wired | Not started. Blocked on the sensor. |
 
 ### Phase 2: after the sprint
 
-| ID | Item |
-|---|---|
-| P2-1 | GPS module and SOS button firmware, connected to the alert bot through the server |
-| P2-2 | Vibration patterns (obstacle, crowded, SOS sent) |
-| P2-3 | Server speed work: model size and runtime choice, pre-recorded audio clips, frame throttling (see [[AI_MODEL]]) |
-| P2-4 | Reliability polish: reconnects, timeouts, logging, a clean shutdown |
-| P2-5 | Requested standalone guardian app. Proposed base delivery is an installable web app with a map, alert feed and push. Revised scope, platform and quote await approval. |
-| P2-6 | Noise detection (needs an INMP441 microphone; optional) |
-| P2-7 | Handover: recorded walkthrough + this documentation, so the team can explain the system |
+| ID | Item | Status (2026-11-23) |
+|---|---|---|
+| P2-1 | GPS module and SOS button firmware, connected to the alert bot through the server | Not built. The bot already accepts position and SOS events. The firmware, the server hook and the GPS module (Q5) are missing. |
+| P2-2 | Vibration patterns (obstacle, crowded, SOS sent) | Not built (REFACTOR R-09). |
+| P2-3 | Server speed work: model size and runtime choice, pre-recorded audio clips, frame throttling (see [[AI_MODEL]]) | Not started. Blocked on the model runtime. |
+| P2-4 | Reliability polish: reconnects, timeouts, logging, a clean shutdown | Partly: R-03 Wi-Fi reconnect compiled, not tested on a device. |
+| P2-5 | Requested standalone guardian app. Proposed base delivery is an installable web app with a map, alert feed and push. Revised scope, platform and quote await approval. | Partly: mock-mode and live-mode app (map, alert feed, SOS acknowledgement, short-code sign-in) built and tested offline. Not built: push, real GPS, route learning. See [[0006-bot-as-guardian-api-gateway\|ADR-0006]]. |
+| P2-6 | Noise detection (needs an INMP441 microphone; optional) | Not started. |
+| P2-7 | Handover: recorded walkthrough + this documentation, so the team can explain the system | Partly: written docs only. No recorded walkthrough. |
 
 ### Guardian mobile app proposal
 
 The client expects a standalone phone app for the guardian. For Wednesday, November 25, propose the working Telegram alert demonstration and the firmware bench check. Telegram can remain a backup channel when the app ships. Confirm the panel’s expectation before promising a mobile delivery date.
 
-| Delivery | What the guardian can do | Dependencies and open decisions |
-|---|---|---|
-| First mobile milestone | Open PathGuide on a phone, pan and zoom the map, and see the simulated wearer move along a sample route. Show **Mock mode**, the time of the last update, and a stale pin when updates stop. | Recommended format is an installable web app (PWA). Confirm target phones and whether the team requires a separately packaged Android APK. |
-| Base app | See the wearer's latest GPS fix, read an alert feed, receive push notifications and acknowledge SOS. Include offline, recovery, low battery and agreed major hazards. Suppress duplicate notifications for the same continuing hazard. | Paired guardian access, real GPS, server event forwarding, notification permission and agreed hazard examples. |
-| Familiar routes add-on | A guardian can save and name a route. With consent, the backend records walks, identifies usual paths and frequent places from repeated observations, and alerts on sustained departures. A guardian can confirm a suggested route or label a place. | Agree how many trips count as familiar and what distance and duration count as a departure. Unfamiliar-area and unusually-long-stop alerts are candidates to define and price separately if requested. |
+| Delivery | What the guardian can do | Dependencies and open decisions | Status (2026-11-23) |
+|---|---|---|---|
+| First mobile milestone | Open PathGuide on a phone, pan and zoom the map, and see the simulated wearer move along a sample route. Show **Mock mode**, the time of the last update, and a stale pin when updates stop. | Recommended format is an installable web app (PWA). Confirm target phones and whether the team requires a separately packaged Android APK. | Done. Confirmed on an iPhone. |
+| Base app | See the wearer's latest GPS fix, read an alert feed, receive push notifications and acknowledge SOS. Include offline, recovery, low battery and agreed major hazards. Suppress duplicate notifications for the same continuing hazard. | Paired guardian access, real GPS, server event forwarding, notification permission and agreed hazard examples. | Partly. Built and tested offline: position, alert feed, SOS acknowledgement, offline, recovery, low battery, obstacle hazard, repeat suppression, short-code sign-in. Not built: push, real GPS, forwarding from the real server. Live screens not yet seen on a phone. |
+| Familiar routes add-on | A guardian can save and name a route. With consent, the backend records walks, identifies usual paths and frequent places from repeated observations, and alerts on sustained departures. A guardian can confirm a suggested route or label a place. | Agree how many trips count as familiar and what distance and duration count as a departure. Unfamiliar-area and unusually-long-stop alerts are candidates to define and price separately if requested. | Not built, by choice: it waits for the client's answers (Q11) and for consent rules (NFR-4). |
 
 Describe learning in the research paper as **pattern-based route recognition**. Replay labeled sample walks for a demo and use separate walks to evaluate departures. GPS quality varies indoors and around buildings. The guardian map is for trip awareness. The wearable’s LiDAR provides the local obstacle warning.
 
@@ -88,37 +88,37 @@ NFR-4 governs the current prototype. Before retaining any real trail, agree with
 
 ## 5. Functional requirements
 
-| ID | Requirement | Phase |
-|---|---|---|
-| FR-1 | When LiDAR reads an obstacle closer than a set threshold (default 1.5 m, TBD), the device vibrates **without waiting for the server**. | 1 |
-| FR-2 | The server speaks at most one alert at a time, the most urgent one first. A new urgent alert can interrupt a less urgent one. | 1–2 |
-| FR-3 | Voice alerts are short (target ≤ 6 words), e.g. "Person ahead, 2 meters". Language: **UNKNOWN** (Filipino or English). | 1 |
-| FR-4 | When many people are in view, the device vibrates and says a "crowded" alert. | 1–2 |
-| FR-5 | In low light, the flashlight turns on automatically; it turns off when it's bright again (with hysteresis so it doesn't flicker). | 1 |
-| FR-6 | The traffic light state (red, yellow, green) is announced when one is in view. (Existing feature; keep it working.) | – |
-| FR-7 | When the SOS button is pressed, every paired caregiver gets an alert with the last known location within 5 s, repeated until someone acknowledges it. | 1 (bot), 2 (button) |
-| FR-8 | If the device stops sending for 90 s, caregivers get an "offline" alert with the last known location. | 1 |
-| FR-9 | Caregivers can see the user's live location on demand. | 1 (bot), 2 (GPS) |
-| FR-10 | If Wi-Fi drops, the device keeps the on-device obstacle warning working and reconnects automatically. | 1 |
+| ID | Requirement | Phase | Status (2026-11-23) |
+|---|---|---|---|
+| FR-1 | When LiDAR reads an obstacle closer than a set threshold (default 1.5 m, TBD), the device vibrates **without waiting for the server**. | 1 | Firmware R-02 compiled, not tested on a device. |
+| FR-2 | The server speaks at most one alert at a time, the most urgent one first. A new urgent alert can interrupt a less urgent one. | 1–2 | Not verified. It is in the team's server, which cannot be built yet; the protocol notes there is no interrupt (R-08). |
+| FR-3 | Voice alerts are short (target ≤ 6 words), e.g. "Person ahead, 2 meters". Language: **UNKNOWN** (Filipino or English). | 1 | Not done (P1-3). |
+| FR-4 | When many people are in view, the device vibrates and says a "crowded" alert. | 1–2 | Not done (P1-3). |
+| FR-5 | In low light, the flashlight turns on automatically; it turns off when it's bright again (with hysteresis so it doesn't flicker). | 1 | Not done (P1-4). |
+| FR-6 | The traffic light state (red, yellow, green) is announced when one is in view. (Existing feature; keep it working.) | – | Exists in the team's server code. Cannot be run here. |
+| FR-7 | When the SOS button is pressed, every paired caregiver gets an alert with the last known location within 5 s, repeated until someone acknowledges it. | 1 (bot), 2 (button) | Bot done and confirmed on a real phone (simulated device). The SOS button firmware is not built. |
+| FR-8 | If the device stops sending for 90 s, caregivers get an "offline" alert with the last known location. | 1 | Done and confirmed on a real phone (simulated device). |
+| FR-9 | Caregivers can see the user's live location on demand. | 1 (bot), 2 (GPS) | Bot `/where` and `/track` and the app map work with simulated positions. No real GPS. |
+| FR-10 | If Wi-Fi drops, the device keeps the on-device obstacle warning working and reconnects automatically. | 1 | Firmware R-03 compiled, not tested on a device. |
 
 ## 6. Non-functional requirements
 
-| ID | Requirement |
-|---|---|
-| NFR-1 | **Response time:** first warning for a close obstacle < 300 ms (on-device path). AI voice alert: measure the baseline first, then target a clear improvement. Exact target TBD after the baseline. |
-| NFR-2 | **Measurable:** every response-time claim has before/after numbers taken with the method in [[TESTING]]. |
-| NFR-3 | **Runs offline:** obstacle detection and voice alerts don't need internet. Only caregiver alerts need internet. |
-| NFR-4 | **Privacy:** only paired caregivers get locations; locations aren't stored on disk; user consent is needed (RA 10173). |
-| NFR-5 | **No secrets in source code.** |
-| NFR-6 | **Explainable:** the team can explain every component to the panel, using the handover materials. |
+| ID | Requirement | Status (2026-11-23) |
+|---|---|---|
+| NFR-1 | **Response time:** first warning for a close obstacle < 300 ms (on-device path). AI voice alert: measure the baseline first, then target a clear improvement. Exact target TBD after the baseline. | Not measured. |
+| NFR-2 | **Measurable:** every response-time claim has before/after numbers taken with the method in [[TESTING]]. | No before/after numbers recorded yet in [[TESTING]]. |
+| NFR-3 | **Runs offline:** obstacle detection and voice alerts don't need internet. Only caregiver alerts need internet. | Unchanged. The app and the bot need internet only for caregivers. |
+| NFR-4 | **Privacy:** only paired caregivers get locations; locations aren't stored on disk; user consent is needed (RA 10173). | Partly. Positions and the app feed stay in memory, and only caregivers paired in Telegram can sign in. No consent flow or privacy notice yet. |
+| NFR-5 | **No secrets in source code.** | Kept. `secrets.h`, `config.json`, `caregivers.json` and `guardians.json` are gitignored. |
+| NFR-6 | **Explainable:** the team can explain every component to the panel, using the handover materials. | Partly: documentation exists. The team has not been walked through it. |
 
 ## 7. Acceptance criteria (Phase 1)
 
-- [ ] A caregiver phone pairs with the bot, and a test SOS arrives with a map pin (real Telegram).
-- [ ] With the new firmware, a hand placed 1 m in front of the LiDAR causes vibration with Wi-Fi turned off.
-- [ ] Average AI alert response time is measured before and after, at 1, 3, 5 and 8 m (n ≥ 10 each).
-- [ ] The old firmware and server are tagged and can be restored in under 5 minutes.
-- [ ] The device reconnects within 30 s after the hotspot is switched off and on.
+- [ ] A caregiver phone pairs with the bot, and a test SOS arrives with a map pin (real Telegram). *Partly: pairing and SOS acknowledgement confirmed on a real phone; the map pin was not recorded.*
+- [ ] With the new firmware, a hand placed 1 m in front of the LiDAR causes vibration with Wi-Fi turned off. *Not tested: needs the band.*
+- [ ] Average AI alert response time is measured before and after, at 1, 3, 5 and 8 m (n ≥ 10 each). *Not done: needs the band and a working server.*
+- [ ] The old firmware and server are tagged and can be restored in under 5 minutes. *Partly: tags `baseline-20261123` and `server-intake-20261123` exist; a timed restore has not been done.*
+- [ ] The device reconnects within 30 s after the hotspot is switched off and on. *Not tested: needs the band.*
 
 ## 8. Assumptions and open questions
 
