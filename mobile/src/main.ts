@@ -33,6 +33,7 @@ const privacyOkEl = $<HTMLButtonElement>("privacy-ok");
 const signoutEl = $<HTMLButtonElement>("signout");
 const altLinkEl = $<HTMLAnchorElement>("alt-link");
 const announceEl = $("announce");
+const gateEl = $("gate");
 
 // Bump the number when the notice wording changes, so everyone sees the new text once.
 const PRIVACY_KEY = "pathguide.privacyAck.v1";
@@ -212,16 +213,30 @@ function render(): void {
   signoutEl.hidden = !(source.kind === "http" && !authNeeded && snapshot !== null);
 }
 
+/**
+ * The sign-in dialog, centred over the map. Live data only, and only when a guardian server is really
+ * there: first the privacy notice (once per phone), then the code box. If the server cannot be
+ * reached there is nothing to sign in to, so no dialog covers the "Preview in Mock mode" link.
+ */
+let gateStep = "";
+function syncSignIn(): void {
+  const live = source.kind === "http";
+  const mustAck = live && !privacyAcked() && (authNeeded || snapshot !== null);
+  const mustSignIn = live && authNeeded && privacyAcked();
+  const step = mustAck ? "privacy" : mustSignIn ? "signin" : "";
+  gateEl.hidden = step === "";
+  privacyEl.hidden = step !== "privacy";
+  connectEl.hidden = step !== "signin";
+  if (step !== gateStep) {
+    gateStep = step; // move focus into the dialog once per step, not on every poll
+    if (step === "privacy") privacyOkEl.focus({ preventScroll: true });
+    if (step === "signin") tokenEl.focus({ preventScroll: true });
+  }
+}
+
 function say(message: string): void {
   note = message;
   noteUntil = Date.now() + 5000;
-}
-
-/** Show the privacy notice first (live data only), then the code box when a sign-in is needed. */
-function syncSignIn(): void {
-  const needPrivacy = source.kind === "http" && !privacyAcked();
-  privacyEl.hidden = !needPrivacy;
-  connectEl.hidden = needPrivacy || !authNeeded;
 }
 
 function drawFeed(): void {

@@ -25,17 +25,10 @@
     <!-- Read by screen readers only when the state changes, not every second. -->
     <p id="announce" class="sr-only" aria-live="polite"></p>
 
-    <aside id="sheet" class="sheet" aria-label="Wearer status">
-      <button id="handle" class="handle" type="button" aria-expanded="false" aria-controls="more" aria-label="Show alerts"><span></span></button>
-
-      <header class="head">
-        <h1>PathGuide</h1>
-        <span id="mock-tag" class="tag" hidden>Mock mode</span>
-        <span id="chip" class="chip notconnected">Not connected</span>
-      </header>
-
-      <section id="privacy" class="box" hidden aria-label="Privacy notice">
-        <h2 class="sec">About location data</h2>
+    <div id="gate" class="gate" role="dialog" aria-modal="true" aria-label="PathGuide sign-in" hidden>
+      <div class="gate-card">
+        <section id="privacy" class="box" hidden aria-labelledby="privacy-title">
+        <h2 id="privacy-title">About location data</h2>
         <p>PathGuide shows you where the wearer is, their battery level, and alerts such as SOS, offline and obstacle warnings, so you can look after them.</p>
         <ul>
           <li>Only caregivers paired in the PathGuide Telegram bot can sign in.</li>
@@ -47,14 +40,26 @@
         <p>The wearer, or their parent or guardian, must have agreed to this. Ask the PathGuide team if you are not sure.</p>
         <button id="privacy-ok" class="primary" type="button">I understand</button>
       </section>
-
-      <form id="connect" class="box" hidden>
+        <form id="connect" class="box" hidden aria-labelledby="signin-title">
+        <h2 id="signin-title">Sign in</h2>
         <label for="token">Code from Telegram</label>
         <input id="token" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="PG-1234" required />
         <button class="primary" type="submit">Connect</button>
         <small>Send <b>/appcode</b> to the PathGuide bot in Telegram to get a code.</small>
         <p id="connect-msg" class="problem" role="alert"></p>
       </form>
+      </div>
+    </div>
+
+    <aside id="sheet" class="sheet" aria-label="Wearer status">
+      <button id="handle" class="handle" type="button" aria-expanded="false" aria-controls="more" aria-label="Show alerts"><span></span></button>
+
+      <header class="head">
+        <h1>PathGuide</h1>
+        <span id="mock-tag" class="tag" hidden>Mock mode</span>
+        <span id="chip" class="chip notconnected">Not connected</span>
+        <button id="signout" class="link" type="button" hidden>Sign out</button>
+      </header>
 
       <section id="sos-block" class="sos-block" hidden aria-label="SOS">
         <h2>SOS pressed</h2>
@@ -81,7 +86,6 @@
       </div>
       <div class="foot">
         <a id="alt-link" hidden></a>
-        <button id="signout" type="button" hidden>Sign out</button>
       </div>
     </aside>
 
