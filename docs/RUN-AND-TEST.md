@@ -64,7 +64,7 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 
 | Check | Command | Expected last lines | Needs |
 |---|---|---|---|
-| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 50 tests` and `OK` | Python |
+| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 51 tests` and `OK` | Python |
 | The helper script | `python tools/test_pathguide.py` | `Ran 20 tests` and `OK` | Python |
 | The guardian app's own logic | `cd mobile; npm test` | `pass 5`, `fail 0` | Node 24 |
 | Guardian app in a browser: login, admin, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `63 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
@@ -85,6 +85,16 @@ Everything you configure is in **one file at the top of the repository: `.env`**
 | The Windows desktop app: bot address and device key | `%LOCALAPPDATA%\Pathguide\alert-bot.json` | `python tools/pathguide.py setup --windows-app` writes it from `.env` |
 | The band's Wi-Fi name and password | `firmware/pathguide/secrets.h` | put them in `.env`, then `python tools/pathguide.py setup --firmware` writes it (it never replaces an existing file without `--force`) |
 | A cloud host later | its settings page | the same `PATHGUIDE_...` names, see [[0007-deployment-and-device-integration|ADR-0007]] |
+
+**For a local demo you edit one line.** The template `.env.example` is already set to the demo defaults (the sign-in mode `auto`, the bot listening only on this computer, the simulated wearer accepted), so after `setup` the only value that came from you is the token:
+
+```
+PATHGUIDE_BOT_TOKEN=<from @BotFather>
+PATHGUIDE_PAIR_CODE=<generated>
+PATHGUIDE_DEVICE_KEY=<generated>
+```
+
+The template says which of its values you supply, which `setup` generates, which are demo defaults, and what to change for a real band (`PATHGUIDE_ACCEPT_MOCK_EVENTS=false`) or a cloud host (`PATHGUIDE_AUTH_MODE=always`, `PATHGUIDE_LISTEN_HOST=0.0.0.0`, `PATHGUIDE_DATA_DIR`).
 
 How a setting is chosen, strongest first: a real environment variable, then `.env`, then an older `alerts/config.json` if you still have one, then the built-in default. A blank value in `.env` means "not set" and never wipes out a value from a weaker source. If you already have a working `alerts/config.json`, `setup` copies its settings into `.env` and leaves the old file as it was; after that `.env` is the file to edit. Every setting is a variable named `PATHGUIDE_` plus the setting in capitals (the full list is `.env.example`).
 
@@ -119,7 +129,7 @@ python .\alerts\tests\test_alert_bot.py
 
 Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). The tests use the standard library, a local fake Telegram and temporary data: no bot token, phone or board needed, and no internet.
 
-**Pass:** the last lines say `Ran 50 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
+**Pass:** the last lines say `Ran 51 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
 
 ## 2. Get a test SOS on a phone
 

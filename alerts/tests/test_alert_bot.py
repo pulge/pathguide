@@ -573,6 +573,23 @@ class AlertBotTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "PATHGUIDE_LISTEN_PORT must be a whole number"):
             load_config(d / "none.json", env_file=d / "none.env", environ={"PATHGUIDE_LISTEN_PORT": "eighty"})
 
+    def test_the_env_template_is_the_demo_setup_and_has_no_typos(self):
+        """.env.example is what `setup` copies, so it must load to the demo defaults and name only real settings."""
+        from pathguide_alerts.config import DEFAULTS, load_config, read_env_file
+        template = Path(__file__).resolve().parents[2] / ".env.example"
+        names = read_env_file(template)
+        allowed = {"PATHGUIDE_" + k.upper() for k in DEFAULTS} | {"PATHGUIDE_BOT_URL", "PATHGUIDE_DATA_DIR", "PATHGUIDE_WIFI_SSID", "PATHGUIDE_WIFI_PASSWORD"}
+        self.assertEqual(set(names) - allowed, set(), "a name in .env.example is not a setting (a typo would be silently ignored)")
+        # the only value a person has to supply is the token; the two keys are generated; nothing else is secret
+        self.assertEqual({k for k, v in names.items() if not v and k in ("PATHGUIDE_BOT_TOKEN", "PATHGUIDE_PAIR_CODE", "PATHGUIDE_DEVICE_KEY")},
+                         {"PATHGUIDE_BOT_TOKEN", "PATHGUIDE_PAIR_CODE", "PATHGUIDE_DEVICE_KEY"})
+        d = Path(self.tmp.name)
+        cfg = load_config(d / "none.json", env_file=template, environ={})
+        for key in ("listen_host", "listen_port", "auth_mode", "accept_mock_events", "offline_after_sec"):
+            self.assertEqual(cfg[key], DEFAULTS[key], f"{key} in .env.example is not the built-in default")
+        self.assertEqual((cfg["auth_mode"], cfg["listen_host"], cfg["accept_mock_events"]), ("auto", "127.0.0.1", True))  # the demo defaults
+        self.assertEqual((cfg["bot_token"], cfg["pair_code"], cfg["device_key"]), ("", "", ""))  # blank, so setup knows to fill them
+
     def test_one_data_folder_and_a_chosen_env_file(self):
         from pathguide_alerts.config import load_config
         d = Path(self.tmp.name)

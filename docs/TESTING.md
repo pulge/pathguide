@@ -19,7 +19,7 @@ related:
 
 | What | Command | Needs |
 |---|---|---|
-| Alert bot and guardian API (50 tests: pairing, device key, SOS and acknowledgement, offline, battery, hazards, sign-in codes and sessions, owner and admins, test data, the three sign-in modes, settings loader, error pointers) | `cd alerts && python tests/test_alert_bot.py` | Python only, no internet |
+| Alert bot and guardian API (51 tests: pairing, device key, SOS and acknowledgement, offline, battery, hazards, sign-in codes and sessions, owner and admins, test data, the three sign-in modes, settings loader, error pointers) | `cd alerts && python tests/test_alert_bot.py` | Python only, no internet |
 | The helper script (20 tests: setup, `.env`, Windows app and firmware files, Telegram check, start-up summary) | `python tools/test_pathguide.py` | Python only, no internet |
 | Guardian app logic (5 tests) | `cd mobile && npm test` | Node 24 |
 | Guardian app in a browser, with sign-in and with local mode (63 checks) | `python tools/e2e/guardian_flow.py` | built app, Edge or Chrome |
