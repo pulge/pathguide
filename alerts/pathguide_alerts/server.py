@@ -1,36 +1,106 @@
-"""HTTP endpoint the PathGuide server/ESP32 posts device events to, and bot startup."""
+"""HTTP endpoint the PathGuide server/ESP32 posts device events to, the guardian app API, and bot startup."""
 
 import hmac
 import json
+import mimetypes
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from .bot import AlertBot
-from .util import log
+from .util import HERE, log
+
+ACK_PATH = re.compile(r"^/api/events/([0-9]{13}-[0-9]{6})/ack$")
+CONTENT_TYPES = {".webmanifest": "application/manifest+json", ".js": "text/javascript",
+                 ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8", ".css": "text/css"}
+
+
+def app_root(cfg):
+    """Folder with the built guardian app, or None when it is off or not built."""
+    if not cfg.get("app_dir"):
+        return None
+    root = Path(cfg["app_dir"])
+    root = (root if root.is_absolute() else HERE / root).resolve()
+    return root if (root / "index.html").is_file() else None
 
 
 def make_handler(bot):
     cfg = bot.cfg
+    root = app_root(cfg)
+
+    def safe_equal(a, b):
+        return hmac.compare_digest(a.encode(), b.encode())
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 10  # a client that stalls mid-request can't hold a thread forever
 
         def _reply(self, code, obj):
             body = json.dumps(obj).encode()
+            self._send(code, "application/json", body)
+
+        def _send(self, code, ctype, body, extra=None):
             try:
                 self.send_response(code)
-                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Connection", "close")
+                for k, v in (extra or {}).items():
+                    self.send_header(k, v)
                 self.end_headers()
                 self.wfile.write(body)
             except OSError:
                 pass  # the sender hung up before reading the reply; nothing to do
 
+        def _guardian_ok(self):
+            """True when the request carries the guardian token. Otherwise sends the error and returns False."""
+            token = cfg.get("guardian_token", "")
+            if not token:
+                self._reply(403, {"ok": False, "error": "app API is off: set guardian_token in config.json"})
+                return False
+            header = self.headers.get("Authorization", "")
+            if not header.startswith("Bearer ") or not safe_equal(header[7:], token):
+                self._reply(401, {"ok": False, "error": "bad or missing guardian token"})
+                return False
+            return True
+
+        def _has_valid_token(self):
+            token = cfg.get("guardian_token", "")
+            header = self.headers.get("Authorization", "")
+            return bool(token) and header.startswith("Bearer ") and safe_equal(header[7:], token)
+
+        def _static(self, path):
+            if root is None:
+                return self._reply(404, {"ok": False, "error": "not found"})
+            rel = unquote(path).lstrip("/") or "index.html"
+            target = (root / rel).resolve()
+            if root != target and root not in target.parents:  # no walking out of the app folder
+                return self._reply(404, {"ok": False, "error": "not found"})
+            if target.is_dir():
+                target = target / "index.html"
+            if not target.is_file():
+                return self._reply(404, {"ok": False, "error": "not found"})
+            ctype = CONTENT_TYPES.get(target.suffix) or mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+            self._send(200, ctype, target.read_bytes(), {"Cache-Control": "no-cache"})
+
         def do_GET(self):
-            if self.path == "/health":
-                return self._reply(200, bot.status_json())
-            self._reply(404, {"ok": False, "error": "not found"})
+            url = urlsplit(self.path)
+            if url.path == "/health":
+                # Location only for a signed-in guardian: this address may be reachable from the internet.
+                return self._reply(200, bot.status_json() if self._has_valid_token() else {"ok": True})
+            if url.path == "/api/state":
+                if self._guardian_ok():
+                    self._reply(200, bot.app_state())
+                return
+            if url.path == "/api/events":
+                if self._guardian_ok():
+                    since = parse_qs(url.query).get("since", [""])[0]
+                    self._reply(200, bot.app_events(since[:32]))
+                return
+            if url.path.startswith("/api/"):
+                return self._reply(404, {"ok": False, "error": "not found"})
+            self._static(url.path)
 
         def do_POST(self):
             try:
@@ -47,6 +117,9 @@ def make_handler(bot):
             except OSError:
                 self.close_connection = True
                 return
+            ack = ACK_PATH.match(urlsplit(self.path).path)
+            if ack:
+                return self._post_ack(ack.group(1), raw, length)
             if self.path != "/event":
                 return self._reply(404, {"ok": False, "error": "not found"})
             if cfg["device_key"] and not hmac.compare_digest(
@@ -65,6 +138,23 @@ def make_handler(bot):
             if evt.get("type") != "heartbeat":
                 log(f"event {evt}")
             self._reply(200, result)
+
+        def _post_ack(self, event_id, raw, length):
+            if not self._guardian_ok():
+                return
+            name = "Guardian"
+            if 0 < length <= 4096:
+                try:
+                    body = json.loads(raw)
+                    given = str(body.get("by", "")).strip()[:40] if isinstance(body, dict) else ""
+                    name = given or name
+                except ValueError:
+                    return self._reply(400, {"ok": False, "error": "body must be JSON"})
+            event = bot.ack_from_app(event_id, name)
+            if event is None:
+                return self._reply(404, {"ok": False, "error": "no such SOS"})
+            log(f"app acknowledged SOS event {event_id} as {name}")
+            self._reply(200, {"ok": True, "event": event})
 
         def log_message(self, *args):  # keep the console quiet
             pass

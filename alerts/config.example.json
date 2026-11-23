@@ -9,5 +9,7 @@
   "sos_max_repeats": 5,
   "live_period_sec": 3600,
   "low_battery_pct": 20,
-  "hazard_repeat_sec": 60
+  "hazard_repeat_sec": 60,
+  "guardian_token": "",
+  "app_dir": "../mobile/dist"
 }

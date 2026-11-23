@@ -17,6 +17,8 @@ DEFAULTS = {
     "live_period_sec": 3600,    # /track live-location duration
     "low_battery_pct": 20,
     "hazard_repeat_sec": 60,    # same hazard kind is sent to caregivers at most this often
+    "guardian_token": "",       # the guardian app signs in with this; empty = app API off
+    "app_dir": "../mobile/dist",  # built guardian app served at /, relative to alerts/ (empty = off)
     "watchdog_interval_sec": 2, # how often the offline / SOS-reminder checks run
     "data_file": "caregivers.json",
 }

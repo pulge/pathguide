@@ -8,6 +8,7 @@ import threading
 import time
 from pathlib import Path
 
+from .events import EventLog
 from .telegram import Telegram, TelegramError
 from .texts import TEXT
 from .util import HERE, ago, log, maps_link, now_str
@@ -31,6 +32,8 @@ class AlertBot:
         self.low_batt_alerted = False
         self.source = None         # "gps" or "mock", from the latest event
         self.hazard_last = {}      # hazard kind -> time of the last caregiver message
+        self.fix_accuracy = None   # accuracy_m of the latest fix, if the sender gave one
+        self.events = EventLog()   # feed for the guardian app (in memory only)
         self.tracking = {}         # chat_id -> {"message_id": int, "until": ts}
         self.sos = None            # active SOS dict
         self.update_offset = 0
@@ -139,11 +142,13 @@ class AlertBot:
             if self.offline_alerted:
                 self.offline_alerted = False
                 log("device back online")
+                self._log_event("online")
                 self.broadcast(TEXT["online"])
             if battery is not None:
                 self._update_battery(battery)
             if lat is not None:
                 self.fix = (lat, lon, time.time())
+                self.fix_accuracy = accuracy
                 self._update_live_locations()
             self.source = source
             if etype == "sos":
@@ -158,6 +163,10 @@ class AlertBot:
         if now - self.hazard_last.get(hazard, 0) < self.cfg["hazard_repeat_sec"]:
             return  # same hazard kind repeated inside the suppression window: skip the push
         self.hazard_last[hazard] = now
+        detail = {"hazard": hazard}
+        if distance_cm is not None:
+            detail["distance_cm"] = distance_cm
+        self._log_event("hazard", detail)
         near = f"about {distance_cm} cm ahead" if distance_cm is not None else "close ahead"
         text = TEXT["hazard_obstacle_close"].format(near=near)
         self.broadcast((TEXT["mock_tag"] if source == "mock" else "") + text)
@@ -167,6 +176,7 @@ class AlertBot:
         low = self.cfg["low_battery_pct"]
         if pct <= low and not self.low_batt_alerted:
             self.low_batt_alerted = True
+            self._log_event("low_battery", {"pct": pct})
             self.broadcast(TEXT["low_batt"].format(pct=pct))
         elif pct >= low + 5:
             self.low_batt_alerted = False
@@ -193,7 +203,8 @@ class AlertBot:
             self.sos["count"] = 0
         else:
             self.sos = {"id": secrets.token_hex(4), "started": time.time(),
-                        "acked_by": None, "count": 0, "messages": []}
+                        "acked_by": None, "count": 0, "messages": [],
+                        "event_id": self._log_event("sos")["id"]}
             log(f"SOS {self.sos['id']} started")
         self._send_sos()
 
@@ -229,6 +240,7 @@ class AlertBot:
                     and now - self.last_seen > self.cfg["offline_after_sec"]):
                 self.offline_alerted = True
                 log("device offline")
+                self._log_event("offline", {"silent_s": int(now - self.last_seen)})
                 loc = self.loc_text().replace("Location", "Last known location", 1)
                 self.broadcast(TEXT["offline"].format(ago=ago(self.last_seen), loc=loc),
                                pin=True)
@@ -351,20 +363,69 @@ class AlertBot:
             if self.sos["acked_by"]:
                 reply = TEXT["ack_done"].format(name=self.sos["acked_by"])
             else:
-                self.sos["acked_by"] = name
-                log(f"SOS {self.sos['id']} acknowledged by {name}")
+                self._do_ack(name)
                 reply = TEXT["ack_thanks"]
-                for c, mid in self.sos["messages"]:   # remove buttons everywhere
-                    try:
-                        self.tg.call("editMessageReplyMarkup", chat_id=int(c), message_id=mid,
-                                     reply_markup={"inline_keyboard": []})
-                    except (TelegramError, OSError):
-                        pass
-                self.broadcast(TEXT["acked"].format(name=name, time=now_str()))
         try:
             self.tg.call("answerCallbackQuery", callback_query_id=cb["id"], text=reply)
         except (TelegramError, OSError):
             pass
+
+    def _do_ack(self, name):
+        """Acknowledge the active SOS: stop reminders, remove buttons, tell everyone, log it."""
+        with self.lock:
+            self.sos["acked_by"] = name
+            log(f"SOS {self.sos['id']} acknowledged by {name}")
+            sos_event = self.events.get(self.sos.get("event_id"))
+            if sos_event:
+                self._mark_acked(sos_event, name)
+            for c, mid in self.sos["messages"]:   # remove buttons everywhere
+                try:
+                    self.tg.call("editMessageReplyMarkup", chat_id=int(c), message_id=mid,
+                                 reply_markup={"inline_keyboard": []})
+                except (TelegramError, OSError):
+                    pass
+            self.broadcast(TEXT["acked"].format(name=name, time=now_str()))
+
+    def _mark_acked(self, sos_event, name):
+        sos_event["ack"] = {"by": name, "ts": int(time.time() * 1000)}
+        self._log_event("sos_ack", {"by": name, "sos_id": sos_event["id"]})
+
+    # ---------- guardian app (docs/PROTOCOL.md section 6) ----------
+    def _log_event(self, etype, detail=None):
+        """Add a feed event with the latest known position and battery. Call with the lock held."""
+        lat, lon = (self.fix[0], self.fix[1]) if self.fix else (None, None)
+        return self.events.add(etype, lat, lon, self.battery, detail)
+
+    def app_state(self):
+        with self.lock:
+            fix = None
+            if self.fix:
+                lat, lon, ts = self.fix
+                fix = {"v": 1, "ts": int(ts * 1000), "lat": lat, "lon": lon,
+                       "accuracy_m": self.fix_accuracy, "battery": self.battery,
+                       "source": self.source or "gps"}
+            return {"v": 1, "server_ts": int(time.time() * 1000), "fix": fix,
+                    "online": bool(self.last_seen and not self.offline_alerted),
+                    "battery": self.battery, "source": self.source,
+                    "sos_active": bool(self.sos and not self.sos["acked_by"])}
+
+    def app_events(self, since_id=""):
+        with self.lock:
+            return {"v": 1, "events": [dict(e) for e in self.events.since(since_id)]}
+
+    def ack_from_app(self, event_id, name):
+        """A guardian taps "I'm responding" in the app. Returns the SOS event, or None if there is no such SOS."""
+        with self.lock:
+            event = self.events.get(event_id)
+            if not event or event["type"] != "sos":
+                return None
+            if event["ack"]:
+                return dict(event)  # already acknowledged: same answer, no second message
+            if self.sos and self.sos.get("event_id") == event_id and not self.sos["acked_by"]:
+                self._do_ack(name)
+            else:
+                self._mark_acked(event, name)  # an older SOS; Telegram has nothing left to update
+            return dict(event)
 
     def status_json(self):
         with self.lock:

@@ -5,6 +5,7 @@ End-to-end test of alert_bot.py against a fake Telegram Bot API (no internet).
     python tests/test_alert_bot.py
 """
 
+import http.client
 import json
 import sys
 import tempfile
@@ -94,9 +95,14 @@ class AlertBotTest(unittest.TestCase):
     def setUp(self):
         self.tg = FakeTelegram()
         self.tmp = tempfile.TemporaryDirectory()
+        self.app_dir = Path(self.tmp.name) / "app"
+        self.app_dir.mkdir()
+        (self.app_dir / "index.html").write_text("<html>guardian app</html>", encoding="utf-8")
+        (self.app_dir / "sw.js").write_text("// sw", encoding="utf-8")
         cfg = dict(alert_bot.DEFAULTS, bot_token=TOKEN, pair_code="4821", device_key="k3y",
                    listen_port=0, telegram_api=self.tg.url, poll_timeout_sec=1,
                    offline_after_sec=2, sos_repeat_sec=1, sos_max_repeats=2,
+                   guardian_token="g00d", app_dir=str(self.app_dir),
                    data_file=str(Path(self.tmp.name) / "caregivers.json"))
         self.bot, self.server = alert_bot.start(cfg)
         self.events = f"http://127.0.0.1:{self.server.server_port}/event"
@@ -115,6 +121,21 @@ class AlertBotTest(unittest.TestCase):
                 return r.status
         except urllib.error.HTTPError as e:
             return e.code
+
+    def api(self, method, path, token="g00d", body=None):
+        """Call the guardian app API. Returns (status, parsed JSON or raw bytes)."""
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        data = json.dumps(body).encode() if body is not None else None
+        if data:
+            headers["Content-Type"] = "application/json"
+        conn.request(method, path, body=data, headers=headers)
+        resp = conn.getresponse()
+        raw = resp.read()
+        conn.close()
+        if resp.getheader("Content-Type", "").startswith("application/json"):
+            return resp.status, json.loads(raw)
+        return resp.status, raw
 
     def pair(self, chat_id, name="Ana"):
         self.tg.text(chat_id, "/start 4821", name)
@@ -156,6 +177,104 @@ class AlertBotTest(unittest.TestCase):
         time.sleep(0.5)
         self.assertEqual(sum("Obstacle warning" in t for t in self.tg.texts(1)), 1)
         self.assertEqual(self.bot.status_json()["source"], "mock")
+
+    def test_app_api_needs_the_guardian_token(self):
+        self.assertEqual(self.api("GET", "/api/state", token=None)[0], 401)
+        self.assertEqual(self.api("GET", "/api/state", token="nope")[0], 401)
+        self.assertEqual(self.api("GET", "/api/events", token=None)[0], 401)
+        self.assertEqual(self.api("POST", "/api/events/0000000000000-000001/ack", token=None, body={})[0], 401)
+        status, state = self.api("GET", "/api/state")
+        self.assertEqual(status, 200)
+        self.assertIsNone(state["fix"])
+        self.assertFalse(state["online"])  # nothing heard from the device yet
+
+    def test_health_hides_the_location_without_a_token(self):
+        self.post({"type": "heartbeat", "lat": 14.597, "lon": 121.0338})
+        status, public = self.api("GET", "/health", token=None)
+        self.assertEqual((status, public), (200, {"ok": True}))
+        status, full = self.api("GET", "/health")
+        self.assertEqual(full["fix"][:2], [14.597, 121.0338])
+
+    def test_app_state_matches_the_fix_contract(self):
+        self.post({"type": "heartbeat", "lat": 14.597, "lon": 121.0338, "battery": 80,
+                   "accuracy_m": 6.5, "source": "mock"})
+        _, state = self.api("GET", "/api/state")
+        fix = state["fix"]
+        self.assertEqual((fix["v"], fix["lat"], fix["lon"], fix["accuracy_m"], fix["battery"], fix["source"]),
+                         (1, 14.597, 121.0338, 6.5, 80, "mock"))
+        self.assertLess(abs(state["server_ts"] - fix["ts"]), 5000)  # both milliseconds since the epoch
+        self.assertTrue(state["online"])
+        self.assertEqual(state["source"], "mock")
+
+    def test_feed_events_and_since(self):
+        self.pair(1)
+        self.post({"type": "heartbeat", "lat": 14.597, "lon": 121.0338, "battery": 50})
+        self.post({"type": "sos"})
+        self.post({"type": "hazard", "hazard": "obstacle_close", "distance_cm": 90})
+        self.post({"type": "heartbeat", "battery": 15})
+        _, feed = self.api("GET", "/api/events")
+        events = feed["events"]
+        self.assertEqual([e["type"] for e in events], ["sos", "hazard", "low_battery"])  # oldest first
+        self.assertEqual([e["severity"] for e in events], ["critical", "warning", "warning"])
+        sos = events[0]
+        self.assertEqual((sos["lat"], sos["lon"], sos["battery"], sos["ack"]), (14.597, 121.0338, 50, None))
+        self.assertEqual(events[1]["detail"], {"hazard": "obstacle_close", "distance_cm": 90})
+        self.assertEqual(events[2]["detail"], {"pct": 15})
+        self.assertEqual([e["id"] for e in events], sorted(e["id"] for e in events))
+        self.assertEqual(len({e["id"] for e in events}), 3)
+        _, newer = self.api("GET", f"/api/events?since={events[1]['id']}")
+        self.assertEqual([e["type"] for e in newer["events"]], ["low_battery"])
+        self.assertEqual(self.api("GET", f"/api/events?since={events[2]['id']}")[1]["events"], [])
+
+    def test_offline_and_online_reach_the_feed(self):
+        self.post({"type": "heartbeat", "lat": 14.597, "lon": 121.0338})
+        self.assertTrue(wait_for(lambda: self.api("GET", "/api/state")[1]["online"] is False, 6))
+        self.post({"type": "heartbeat"})
+        types = [e["type"] for e in self.api("GET", "/api/events")[1]["events"]]
+        self.assertEqual(types, ["offline", "online"])
+        self.assertTrue(self.api("GET", "/api/state")[1]["online"])
+
+    def test_app_can_acknowledge_an_sos_once(self):
+        self.pair(1, "Ana")
+        self.post({"type": "heartbeat", "lat": 14.597, "lon": 121.0338})
+        self.post({"type": "sos"})
+        sos = self.api("GET", "/api/events")[1]["events"][0]
+        self.assertEqual(self.api("POST", f"/api/events/{sos['id']}/ack", body={"by": "Ben"})[0], 200)
+        self.assertTrue(wait_for(lambda: any("Ben is responding" in t for t in self.tg.texts(1))))
+        events = self.api("GET", "/api/events")[1]["events"]
+        self.assertEqual([e["type"] for e in events], ["sos", "sos_ack"])
+        self.assertEqual(events[0]["ack"]["by"], "Ben")
+        self.assertEqual(events[1]["detail"], {"by": "Ben", "sos_id": sos["id"]})
+        self.assertFalse(self.bot.status_json()["sos_active"])  # reminders stop, as with the Telegram button
+        # a second tap is harmless: same answer, no second message, no second event
+        status, again = self.api("POST", f"/api/events/{sos['id']}/ack", body={"by": "Cy"})
+        self.assertEqual((status, again["event"]["ack"]["by"]), (200, "Ben"))
+        self.assertEqual(len(self.api("GET", "/api/events")[1]["events"]), 2)
+        self.assertEqual(sum("is responding" in t for t in self.tg.texts(1)), 1)
+        # only an SOS can be acknowledged
+        self.assertEqual(self.api("POST", f"/api/events/{events[1]['id']}/ack", body={})[0], 404)
+        self.assertEqual(self.api("POST", "/api/events/not-an-id/ack", body={})[0], 404)
+
+    def test_telegram_ack_shows_in_the_feed(self):
+        self.pair(1, "Ana")
+        self.post({"type": "sos"})
+        sos_msg = [p for p in self.tg.sent("sendMessage", 1) if "asking for help" in p["text"]][0]
+        self.tg.tap(1, sos_msg["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "Ana")
+        self.assertTrue(wait_for(lambda: len(self.api("GET", "/api/events")[1]["events"]) == 2))
+        events = self.api("GET", "/api/events")[1]["events"]
+        self.assertEqual(events[0]["ack"]["by"], "Ana")
+        self.assertEqual(events[1]["type"], "sos_ack")
+
+    def test_bot_serves_the_app_files_only_from_the_app_folder(self):
+        status, body = self.api("GET", "/", token=None)
+        self.assertEqual((status, body), (200, b"<html>guardian app</html>"))
+        self.assertEqual(self.api("GET", "/sw.js", token=None)[0], 200)
+        self.assertEqual(self.api("GET", "/missing.js", token=None)[0], 404)
+        # http.client sends the path as given, so this really tries to leave the app folder
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        conn.request("GET", "/../caregivers.json")
+        self.assertEqual(conn.getresponse().status, 404)
+        conn.close()
 
     def test_where_and_status(self):
         self.pair(1)
