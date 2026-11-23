@@ -305,7 +305,7 @@ class DemoKitLinesTest(unittest.TestCase):
         ("docs/RUN-AND-TEST.md", 377, "### T10 "),
         (".env.example", 16, "# ====="), ("docs/INTEGRATION.md", 55, "## Set it up"), ("docs/TESTING.md", 74, "## 5. Pre-demo"),
         ("docs/STATUS.md", 48, "## Blocked on the team"), ("docs/STATUS.md", 63, "## Next steps"),
-        ("AGENTS.md", 101, "5. **Keep a known-good build"), ("alerts/README.md", 35, "1. In Telegram, open **@BotFather**"),
+        ("docs/INTEGRATION.md", 128, "### The locked-screen location test"), ("AGENTS.md", 101, "5. **Keep a known-good build"), ("alerts/README.md", 35, "1. In Telegram, open **@BotFather**"),
     ]
 
     def test_every_line_the_kit_names_is_still_the_heading_it_names(self):

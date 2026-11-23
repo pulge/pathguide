@@ -51,6 +51,19 @@ Stop everything with **Ctrl+C**.
 
 **Optional: the wearer's location.** The band has no GPS, so the real location comes from the wearer's own phone through Telegram Live Location. In the app: Admin, Caregivers, Wearer's phone, Make a wearer code. On the wearer's phone, send the bot `/wearer` and that code, then share Live Location in the same chat. From that phone, `/sos` also raises an SOS, because the band has no SOS button yet. Without the wearer's phone the map shows no position, or the simulated walk during the demo. This has not been tried on a real phone yet. Blocked? `docs/RUN-AND-TEST.md` line 153.
 
+## Optional: test the wearer's location with the screen locked
+
+Needs the bot running **without** the simulated wearer (`python tools/pathguide.py start`), your own phone paired as a caregiver, and the wearer's phone. Run it once on an Android phone and once on an iPhone. This has never been tried on a real phone.
+
+1. On the PC, open the app and go to Admin, Caregivers, Wearer's phone, Make a wearer code.
+2. On the wearer's phone, allow Telegram's location: **Always** (iPhone) or **Allow all the time** with battery set to **Unrestricted** (Android).
+3. In the bot's chat, send `/wearer` and the code.
+4. Paperclip, Location, **Share My Live Location**, for 1 hour. Not "Send My Current Location".
+5. Go outside, lock the screen, and walk about 5 minutes (at least 300 m) without unlocking.
+6. Read the bot window. Each update prints `wearer phone location update`. **Pass:** gaps of about 2 minutes at most while locked, and the pin follows. **Fail:** the lines stop after the screen locks. Then Telegram does not work on that phone and a dedicated wearer app is needed.
+
+Every permission, what to record and how to stop: `docs/INTEGRATION.md` line 128.
+
 ## The one settings file
 
 Everything lives in `.env` at the top of the repository. For a local demo you supply one value; setup fills the rest. Never share or screenshot this file.
