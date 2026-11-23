@@ -12,7 +12,10 @@
       } catch (e) {}
     </script>
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./icons/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="PathGuide" />
   </head>
   <body>
     <div id="map" role="application" aria-label="Wearer location map"></div>
@@ -38,6 +41,10 @@
 
     <div id="gate" class="gate" role="dialog" aria-modal="true" aria-label="PathGuide sign-in" hidden>
       <div class="gate-card">
+        <div class="gate-logo">
+          <img class="logo-light" src="./brand/logo.svg" alt="PathGuide" height="30" />
+          <img class="logo-dark" src="./brand/logo-dark.svg" alt="" height="30" aria-hidden="true" />
+        </div>
         <section id="privacy" class="box" hidden aria-labelledby="privacy-title">
         <h2 id="privacy-title">About location data</h2>
         <p>PathGuide shows you where the wearer is, their battery level, and alerts such as SOS, offline and obstacle warnings, so you can look after them.</p>
@@ -66,11 +73,14 @@
       <button id="handle" class="handle" type="button" aria-expanded="false" aria-controls="more" aria-label="Show alerts"><span></span></button>
 
       <header class="head">
-        <h1>PathGuide</h1>
+        <h1 class="brand">
+          <img class="logo-light" src="./brand/logo.svg" alt="PathGuide" height="22" />
+          <img class="logo-dark" src="./brand/logo-dark.svg" alt="" height="22" aria-hidden="true" />
+        </h1>
         <span id="mock-tag" class="tag" hidden>Mock mode</span>
-        <span id="chip" class="chip notconnected">Not connected</span>
-        <button id="signout" class="link" type="button" hidden>Sign out</button>
-        <button id="collapse" class="link icon" type="button" aria-expanded="true" aria-controls="more" aria-label="Minimize panel">
+        <span id="chip" class="chip notconnected"><i></i><span id="chip-text">Not connected</span></span>
+        <button id="signout" class="quiet" type="button" hidden>Sign out</button>
+        <button id="collapse" class="quiet icon" type="button" aria-expanded="true" aria-controls="more" aria-label="Minimize panel">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6" /></svg>
         </button>
       </header>
@@ -87,19 +97,18 @@
         <div><dt>Last update</dt><dd id="fact-age">-</dd></div>
         <div><dt>Battery</dt><dd id="fact-batt">-</dd></div>
       </dl>
+      <button id="alt-link" class="link" type="button" hidden></button>
 
       <div id="more" class="more">
         <h2 class="sec">Alerts</h2>
         <ul id="feed"></ul>
-        <div id="sim" class="sim" role="group" aria-label="Mock controls" hidden>
-          <button id="toggle" type="button">Drop signal</button>
-          <button type="button" data-sim="sos">Trigger SOS</button>
-          <button type="button" data-sim="hazard">Obstacle</button>
-          <button type="button" data-sim="battery">Low battery</button>
+        <div id="sim" class="mock" role="group" aria-label="Mock controls" hidden>
+          <span>Simulated walk</span>
+          <button id="toggle" class="ghost" type="button">Drop signal</button>
+          <button class="ghost" type="button" data-sim="sos">Trigger SOS</button>
+          <button class="ghost" type="button" data-sim="hazard">Obstacle</button>
+          <button class="ghost" type="button" data-sim="battery">Low battery</button>
         </div>
-      </div>
-      <div class="foot">
-        <a id="alt-link" hidden></a>
       </div>
     </aside>
 

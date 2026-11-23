@@ -13,6 +13,7 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 const sheetEl = $("sheet");
 const handleEl = $<HTMLButtonElement>("handle");
 const chipEl = $("chip");
+const chipTextEl = $("chip-text");
 const mockTagEl = $("mock-tag");
 const headlineEl = $("headline");
 const statusEl = $("status");
@@ -31,7 +32,7 @@ const connectMsgEl = $("connect-msg");
 const privacyEl = $("privacy");
 const privacyOkEl = $<HTMLButtonElement>("privacy-ok");
 const signoutEl = $<HTMLButtonElement>("signout");
-const altLinkEl = $<HTMLAnchorElement>("alt-link");
+const altLinkEl = $<HTMLButtonElement>("alt-link");
 const announceEl = $("announce");
 const gateEl = $("gate");
 
@@ -98,6 +99,7 @@ let connected = true;
 let connectionMessage = "";
 let authNeeded = false;
 let events: FeedEvent[] = [];
+let altTarget = "";
 let note = "";
 let noteUntil = 0;
 
@@ -168,7 +170,7 @@ function render(): void {
   mockTagEl.hidden = source.kind === "http" && !testData;
   setText(mockTagEl, source.kind === "mock" ? "Mock mode" : "Test data");
   chipEl.className = `chip ${v.kind}`;
-  setText(chipEl, CHIP[v.kind]);
+  setText(chipTextEl, CHIP[v.kind]);
   setText(headlineEl, v.headline);
   setText(statusEl, note && Date.now() < noteUntil ? `${v.status} ${note}` : v.status);
   setText(factAgeEl, v.age);
@@ -198,18 +200,17 @@ function render(): void {
     markerState = v.pin;
   }
 
-  // a way out of whichever mode this is
+  // a way into, or out of, the Mock mode demo: a button, like every other action
   if (source.kind === "mock") {
+    altTarget = location.pathname;
     setText(altLinkEl, "Exit Mock mode");
-    altLinkEl.href = location.pathname;
-    altLinkEl.hidden = false;
   } else if (!connected && !snapshot) {
+    altTarget = "?mock=1";
     setText(altLinkEl, "Preview in Mock mode");
-    altLinkEl.href = "?mock=1";
-    altLinkEl.hidden = false;
   } else {
-    altLinkEl.hidden = true;
+    altTarget = "";
   }
+  altLinkEl.hidden = altTarget === "";
   signoutEl.hidden = !(source.kind === "http" && !authNeeded && snapshot !== null);
 }
 
@@ -386,6 +387,9 @@ async function main(): Promise<void> {
     );
   }
 
+  altLinkEl.addEventListener("click", () => {
+    if (altTarget) location.href = altTarget;
+  });
   sosAckEl.addEventListener("click", () => {
     const id = sosAckEl.dataset.id;
     if (id) source.ack(id).catch(() => say("Could not send the acknowledgement. Try again."));
