@@ -28,6 +28,8 @@ TEXT = {
     "offline": "⚠️ PathGuide has been offline for {ago}.\n{loc}",
     "online": "✅ PathGuide is back online.",
     "low_batt": "🔋 PathGuide battery is low ({pct}%).",
+    "hazard_obstacle_close": "⚠️ Obstacle warning: PathGuide alerted the wearer to something {near}.",
+    "mock_tag": "[TEST] ",
     "track_start": "Live location started for {mins} minutes. Use /stoptrack to stop.",
     "track_stop": "Live location stopped.",
     "track_none": "Live location isn't running.",

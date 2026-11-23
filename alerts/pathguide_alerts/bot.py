@@ -12,6 +12,8 @@ from .telegram import Telegram, TelegramError
 from .texts import TEXT
 from .util import HERE, ago, log, maps_link, now_str
 
+HAZARD_KINDS = {"obstacle_close"}  # docs/PROTOCOL.md section 6.3; more kinds wait for the client (Q11)
+
 
 class AlertBot:
     def __init__(self, cfg):
@@ -27,6 +29,8 @@ class AlertBot:
         self.offline_alerted = False
         self.battery = None
         self.low_batt_alerted = False
+        self.source = None         # "gps" or "mock", from the latest event
+        self.hazard_last = {}      # hazard kind -> time of the last caregiver message
         self.tracking = {}         # chat_id -> {"message_id": int, "until": ts}
         self.sos = None            # active SOS dict
         self.update_offset = 0
@@ -100,8 +104,23 @@ class AlertBot:
         if not isinstance(evt, dict):
             raise ValueError("body must be a JSON object")
         etype = str(evt.get("type", "")).lower()
-        if etype not in ("heartbeat", "location", "sos"):
-            raise ValueError("type must be heartbeat, location or sos")
+        if etype not in ("heartbeat", "location", "sos", "hazard"):
+            raise ValueError("type must be heartbeat, location, sos or hazard")
+        hazard, distance_cm = None, None
+        if etype == "hazard":
+            hazard = evt.get("hazard")
+            if hazard not in HAZARD_KINDS:
+                raise ValueError("hazard must be one of: " + ", ".join(sorted(HAZARD_KINDS)))
+            if evt.get("distance_cm") is not None:
+                distance_cm = int(evt["distance_cm"])
+                if not 0 <= distance_cm <= 1000:
+                    raise ValueError("distance_cm must be 0-1000")
+        source = evt.get("source", "gps")
+        if source not in ("gps", "mock"):
+            raise ValueError("source must be gps or mock")
+        accuracy = evt.get("accuracy_m")
+        if accuracy is not None and not (isinstance(accuracy, (int, float)) and accuracy >= 0):
+            raise ValueError("accuracy_m must be a number >= 0 or null")
         lat, lon = evt.get("lat"), evt.get("lon")
         if (lat is None) != (lon is None):
             raise ValueError("send both lat and lon, or neither")
@@ -126,9 +145,22 @@ class AlertBot:
             if lat is not None:
                 self.fix = (lat, lon, time.time())
                 self._update_live_locations()
+            self.source = source
             if etype == "sos":
                 self._trigger_sos()
+            elif etype == "hazard":
+                self._notify_hazard(hazard, distance_cm, source)
         return {"ok": True, "caregivers": len(self.caregivers)}
+
+    def _notify_hazard(self, hazard, distance_cm, source):
+        # Caregiver message only. The wearer's local warning never waits on this (AGENTS.md rule 1).
+        now = time.time()
+        if now - self.hazard_last.get(hazard, 0) < self.cfg["hazard_repeat_sec"]:
+            return  # same hazard kind repeated inside the suppression window: skip the push
+        self.hazard_last[hazard] = now
+        near = f"about {distance_cm} cm ahead" if distance_cm is not None else "close ahead"
+        text = TEXT["hazard_obstacle_close"].format(near=near)
+        self.broadcast((TEXT["mock_tag"] if source == "mock" else "") + text)
 
     def _update_battery(self, pct):
         self.battery = pct
@@ -338,4 +370,5 @@ class AlertBot:
         with self.lock:
             return {"ok": True, "caregivers": len(self.caregivers),
                     "last_seen": self.last_seen, "fix": self.fix, "battery": self.battery,
+                    "source": self.source,
                     "sos_active": bool(self.sos and not self.sos["acked_by"])}

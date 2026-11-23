@@ -16,6 +16,7 @@ DEFAULTS = {
     "sos_max_repeats": 5,
     "live_period_sec": 3600,    # /track live-location duration
     "low_battery_pct": 20,
+    "hazard_repeat_sec": 60,    # same hazard kind is sent to caregivers at most this often
     "watchdog_interval_sec": 2, # how often the offline / SOS-reminder checks run
     "data_file": "caregivers.json",
 }

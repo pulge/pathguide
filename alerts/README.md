@@ -43,7 +43,7 @@ tests/                end-to-end test against a fake Telegram API (no internet n
    ```
    python fake_device.py --key change-this-to-a-long-random-string
    ```
-   Keys: `s` = SOS, `o` = go offline/online, `b` = low battery, `q` = quit.
+   Keys: `s` = SOS, `o` = go offline/online, `b` = low battery, `h` = obstacle hazard (a "[TEST]" message, repeated hazards are held back for 60 s), `q` = quit.
 
 ## Demo script (2 minutes)
 
@@ -128,4 +128,4 @@ SOS                           // once, when the SOS button is pressed (debounced
 ```
 python tests/test_alert_bot.py
 ```
-Runs 7 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery and live tracking.
+Runs 8 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events and live tracking.

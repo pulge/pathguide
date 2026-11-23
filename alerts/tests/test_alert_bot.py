@@ -139,6 +139,24 @@ class AlertBotTest(unittest.TestCase):
         self.assertEqual(self.post({"type": "location", "lat": 999, "lon": 1}), 400)
         self.assertEqual(self.post({"type": "location", "lat": 14.6, "lon": 121.0}), 200)
 
+    def test_hazard_event_and_suppression(self):
+        self.pair(1)
+        haz = {"type": "hazard", "hazard": "obstacle_close", "distance_cm": 90, "source": "mock"}
+        self.assertEqual(self.post(dict(haz, hazard="bogus")), 400)
+        self.assertEqual(self.post(dict(haz, distance_cm=-5)), 400)
+        self.assertEqual(self.post(dict(haz, source="radio")), 400)
+        self.assertEqual(self.post({"type": "heartbeat", "accuracy_m": -1}), 400)
+        self.assertEqual(self.post({"type": "heartbeat", "accuracy_m": None, "source": "gps"}), 200)
+        self.assertEqual(self.post(haz), 200)
+        self.assertTrue(wait_for(lambda: any("Obstacle warning" in t for t in self.tg.texts(1))))
+        msg = [t for t in self.tg.texts(1) if "Obstacle warning" in t][0]
+        self.assertTrue(msg.startswith("[TEST] "))
+        self.assertIn("about 90 cm ahead", msg)
+        self.assertEqual(self.post(haz), 200)  # repeat inside the window: accepted, not pushed again
+        time.sleep(0.5)
+        self.assertEqual(sum("Obstacle warning" in t for t in self.tg.texts(1)), 1)
+        self.assertEqual(self.bot.status_json()["source"], "mock")
+
     def test_where_and_status(self):
         self.pair(1)
         self.tg.text(1, "/where")

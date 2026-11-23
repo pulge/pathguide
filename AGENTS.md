@@ -68,7 +68,7 @@ docs/                   spec, architecture, protocol, hardware, model, testing, 
 # Alert bot
 cd alerts && python alert_bot.py                 # needs config.json (copy config.example.json)
 cd alerts && python tests/test_alert_bot.py      # end-to-end tests, no internet needed
-cd alerts && python fake_device.py --key <key>   # fake device: s=SOS o=offline b=low battery
+cd alerts && python fake_device.py --key <key>   # fake device: s=SOS o=offline b=low battery h=hazard
 
 # Firmware (Arduino CLI; board: ESP32S3 Dev Module, PSRAM: OPI, USB CDC on boot)
 arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc" --build-path C:/ard-build firmware/pathguide

@@ -8,6 +8,7 @@ and lets you trigger events from the keyboard:
     s + Enter   press the SOS button
     o + Enter   go offline / come back online (stops heartbeats)
     b + Enter   drop the battery to 15%
+    h + Enter   send an obstacle-close hazard (90 cm)
     q + Enter   quit
 
 Usage:
@@ -19,18 +20,15 @@ import argparse
 import json
 import math
 import threading
+from pathlib import Path
 import time
 import urllib.error
 import urllib.request
 
-# A short walking loop (lat, lon). Replace with points near the test site.
-ROUTE = [
-    (14.59700, 121.03380),
-    (14.59760, 121.03440),
-    (14.59830, 121.03410),
-    (14.59790, 121.03330),
-    (14.59700, 121.03380),
-]
+# A walking loop that follows real streets (lat, lon). Shared with the guardian app; regenerate it
+# with tools/mock-route/fetch_route.py.
+ROUTE_FILE = Path(__file__).resolve().parents[1] / "tools" / "mock-route" / "route.json"
+ROUTE = [tuple(p) for p in json.loads(ROUTE_FILE.read_text(encoding="utf-8"))["points"]]
 WALK_SPEED_MPS = 1.2
 
 
@@ -88,8 +86,13 @@ def main():
                 return
             if cmd == "s":
                 code, body = post(args.url, args.key, {"type": "sos", "lat": pos[0], "lon": pos[1],
-                                                       "battery": int(state["battery"])})
+                                                       "battery": int(state["battery"]), "source": "mock"})
                 print(f"[MOCK MODE] SOS sent -> {code} {body}")
+            elif cmd == "h":
+                code, body = post(args.url, args.key, {"type": "hazard", "hazard": "obstacle_close",
+                                                       "distance_cm": 90, "lat": pos[0], "lon": pos[1],
+                                                       "battery": int(state["battery"]), "source": "mock"})
+                print(f"[MOCK MODE] hazard sent -> {code} {body}")
             elif cmd == "o":
                 state["online"] = not state["online"]
                 print("  device is now", "ONLINE" if state["online"] else "OFFLINE (no heartbeats)")
@@ -101,7 +104,7 @@ def main():
 
     print(f"[MOCK MODE] Fake PathGuide -> {args.url}")
     print("Location source: simulated walking route. Telegram alerts go to paired caregivers.")
-    print("Keys: s=SOS  o=toggle offline  b=low battery  q=quit\n")
+    print("Keys: s=SOS  o=toggle offline  b=low battery  h=hazard  q=quit\n")
     threading.Thread(target=keyboard, daemon=True).start()
 
     while not state["quit"]:
@@ -110,7 +113,7 @@ def main():
         if state["online"]:
             code, body = post(args.url, args.key, {"type": "heartbeat", "lat": round(pos[0], 6),
                                                    "lon": round(pos[1], 6),
-                                                   "battery": int(state["battery"])})
+                                                   "battery": int(state["battery"]), "source": "mock"})
             mark = "ok" if code == 200 else f"FAILED {code} {body}"
             print(f"[MOCK MODE] heartbeat {pos[0]:.5f},{pos[1]:.5f} batt {int(state['battery'])}% {mark}")
         time.sleep(args.interval)
