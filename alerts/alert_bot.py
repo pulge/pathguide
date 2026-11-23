@@ -46,7 +46,7 @@ def main():
     if app_root(cfg):
         log(f"Guardian app: open {base} in a browser. Send /appcode to this bot in Telegram for the sign-in code.")
     else:
-        log(f"Guardian app is not built, so {base} shows nothing. Run: python tools/pathguide.py setup. {see('T7')}")
+        log(f"Guardian app is not built, so {base} shows nothing. Run this command: python tools/pathguide.py setup. {see('T7')}")
     log({"auto": "Guardian app sign-in: auto. This computer skips it; phones, other computers and tunnels sign in with /appcode",
          "always": "Guardian app sign-in: always. Everyone signs in with /appcode",
          "off": "Guardian app sign-in: OFF. The bot answers only this computer"}[cfg["auth_mode"]])

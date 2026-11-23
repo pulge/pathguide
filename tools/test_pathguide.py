@@ -264,7 +264,7 @@ class PathguideToolTest(unittest.TestCase):
         self.assertNotIn("SECRET-DEVICE-KEY", out)
         code, out = self.cli("fake")  # nothing is listening on that port
         self.assertEqual(code, 1)
-        self.assertIn("Start it in another window first", out)
+        self.assertIn("Run this command in another window first: python tools/pathguide.py start", out)
 
     def test_start_dry_run_changes_nothing_and_needs_a_config(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -288,6 +288,66 @@ class DocsForPowerShellTest(unittest.TestCase):
                 if "&&" in line or re.match(r"\s*export \w+=", line) or "$(" in line or re.match(r"\s*\w+=\S+ (python|node|npm)\b", line):
                     bad.append(f"{path.relative_to(repo)}:{n}: {line.strip()[:90]}")
         self.assertEqual(bad, [], "these lines use bash-only syntax and fail in PowerShell 5.1 (use ';' or separate lines)")
+
+
+class RealBotProbeTest(unittest.TestCase):
+    """The helper must recognise a REAL current bot in every sign-in mode. (In the default mode this computer is let in without a code, so the bot answers 200, not 401.)"""
+
+    def test_a_real_bot_is_recognised_in_every_sign_in_mode(self):
+        import tempfile
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "alerts" / "tests"))
+        import alert_bot
+        from test_alert_bot import FakeTelegram
+        for mode in ("auto", "always", "off"):
+            with tempfile.TemporaryDirectory() as d:
+                tg = FakeTelegram()
+                cfg = dict(alert_bot.DEFAULTS, bot_token="123:TEST", pair_code="482100", device_key="k", listen_port=0, telegram_api=tg.url,
+                           poll_timeout_sec=1, auth_mode=mode, app_dir="", guardians_file=str(Path(d) / "g.json"),
+                           data_file=str(Path(d) / "c.json"), settings_file=str(Path(d) / "s.json"))
+                bot, server = alert_bot.start(cfg)
+                try:
+                    self.assertEqual(pathguide.probe(server.server_port), "new", mode)
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    bot.stop_event.set()
+                    tg.server.shutdown()
+
+    def test_somebody_elses_program_is_not_mistaken_for_the_bot(self):
+        for status, body in ((200, {"hello": "world"}), (200, ["not", "a", "state"]), (500, {}), (404, {"ok": False, "error": "something else"})):
+            server = stub_server(status, body)
+            try:
+                self.assertEqual(pathguide.probe(server.server_port), "other", (status, body))
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
+class PrintedFixesTest(unittest.TestCase):
+    """A message that tells a person to run something must say "Run this command" and give it, never a bare colon."""
+
+    def test_the_desktop_app_messages_say_run_this_command(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"LOCALAPPDATA": d}):
+            cfg = {"device_key": "k"}
+            mark, text = pathguide.windows_app_state(cfg)  # no alert-bot.json yet
+            self.assertIn("Run this command: python tools/pathguide.py setup --windows-app", text)
+            target = Path(d) / "Pathguide" / "alert-bot.json"
+            target.parent.mkdir()
+            target.write_text("{not json", encoding="utf-8")
+            self.assertIn("Run this command to write it again: python tools/pathguide.py setup --windows-app", pathguide.windows_app_state(cfg)[1])
+            target.write_text(json.dumps({"deviceKey": "other"}), encoding="utf-8")
+            self.assertIn("Run this command to copy the key from .env: python tools/pathguide.py setup --windows-app", pathguide.windows_app_state(cfg)[1])
+
+    def test_no_printed_message_hides_its_command_behind_a_bare_colon(self):
+        import re
+        repo = Path(__file__).resolve().parents[1]
+        bad = []
+        for path in [repo / "tools" / "pathguide.py", repo / "alerts" / "alert_bot.py"] + list((repo / "alerts" / "pathguide_alerts").glob("*.py")):
+            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if re.search(r": python tools/pathguide\.py", line) and "run this command" not in line.lower() and "Next:" not in line:
+                    bad.append(f"{path.relative_to(repo)}:{n}: {line.strip()[:80]}")
+        self.assertEqual(bad, [])
 
 
 class DemoKitLinesTest(unittest.TestCase):

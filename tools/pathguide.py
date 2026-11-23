@@ -150,14 +150,14 @@ def windows_app_state(cfg):
     if target is None:
         return None
     if not target.exists():
-        return TODO, "the Windows desktop app does not send alerts yet: python tools/pathguide.py setup --windows-app"
+        return TODO, "the Windows desktop app does not send alerts yet. Run this command: python tools/pathguide.py setup --windows-app"
     try:
         saved = json.loads(target.read_text(encoding="utf-8"))
     except (ValueError, OSError):
-        return WARN, f"{target} cannot be read: python tools/pathguide.py setup --windows-app"
+        return WARN, f"{target} cannot be read. Run this command to write it again: python tools/pathguide.py setup --windows-app"
     if saved.get("deviceKey") == cfg.get("device_key"):
         return OK, "the Windows desktop app's alert-bot.json has the bot's device key"
-    return WARN, "the Windows desktop app's alert-bot.json has a DIFFERENT device key (alerts would be refused with 401): python tools/pathguide.py setup --windows-app"
+    return WARN, "the Windows desktop app's alert-bot.json has a DIFFERENT device key, so its alerts would be refused (401). Run this command to copy the key from .env: python tools/pathguide.py setup --windows-app"
 
 
 def write_firmware_secrets(env, force=False):
@@ -283,8 +283,15 @@ class Reporter:
 def probe(port, timeout=3):
     """'none' (nothing there), 'new' (a current bot), 'old' (a bot from before the guardian app), or 'other'."""
     try:
-        urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=timeout)
-        return "other"  # a 200 without signing in is not our bot
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=timeout) as r:
+            body = r.read(65536)
+        # In the default sign-in mode this computer needs no sign-in, so a current bot answers 200 with its state
+        # (it always has "server_ts" and "me"). Any other 200 is somebody else's program.
+        try:
+            data = json.loads(body)
+        except ValueError:
+            return "other"
+        return "new" if isinstance(data, dict) and "server_ts" in data and "me" in data else "other"
     except urllib.error.HTTPError as e:
         body = e.read()[:300]
         if e.code == 401 and b"not signed in" in body:
@@ -398,7 +405,7 @@ def cmd_setup(args):
 def cmd_check(args):
     bad = 0
     if not have_settings(args):
-        say(TODO, f"there is no {Path(args.env).name} yet. Run: python tools/pathguide.py setup")
+        say(TODO, f"there is no {Path(args.env).name} yet. Run this command: python tools/pathguide.py setup")
         return 1
     cfg = effective_config(args)
     for mark, text in config_findings(cfg):
@@ -429,7 +436,7 @@ def cmd_check(args):
         say(*app_state)
         bad += app_state[0] == WARN
     say(OK if (FIRMWARE_DIR / "secrets.h").exists() else TODO,
-        "firmware secrets.h exists (the band's Wi-Fi)" if (FIRMWARE_DIR / "secrets.h").exists() else "firmware secrets.h is missing: set the Wi-Fi in .env, then python tools/pathguide.py setup --firmware")
+        "firmware secrets.h exists (the band's Wi-Fi)" if (FIRMWARE_DIR / "secrets.h").exists() else "firmware secrets.h is missing. Put the Wi-Fi name and password in .env (PATHGUIDE_WIFI_SSID and PATHGUIDE_WIFI_PASSWORD), then run this command: python tools/pathguide.py setup --firmware")
     say(OK if shutil.which("cloudflared") else TODO, "cloudflared is installed (for a phone link)" if shutil.which("cloudflared") else "cloudflared is not installed (only needed for --tunnel)")
     return 1 if bad else 0
 
@@ -473,12 +480,12 @@ class Children:
 def cmd_start(args):
     cfg = effective_config(args)
     if is_blank(cfg, "bot_token"):
-        say(TODO, "no bot token yet. Run: python tools/pathguide.py setup")
+        say(TODO, "no bot token yet. Run this command: python tools/pathguide.py setup")
         return 1
     os.environ["PATHGUIDE_ENV_FILE"] = str(Path(args.env).resolve())  # the bot we start reads the same .env
     port = cfg.get("listen_port", 8787)
     if not app_is_built():
-        say(TODO, "the guardian app is not built. Run: python tools/pathguide.py setup")
+        say(TODO, "the guardian app is not built. Run this command: python tools/pathguide.py setup")
         return 1
     state = probe(port)
     if state == "old":
@@ -571,7 +578,7 @@ def cmd_start(args):
 def cmd_fake(args):
     """The simulated wearer in this window, so its keys work: s = SOS, o = offline, b = low battery, h = hazard, q = quit."""
     if not have_settings(args):
-        say(TODO, "no settings yet. Run: python tools/pathguide.py setup")
+        say(TODO, "no settings yet. Run this command: python tools/pathguide.py setup")
         return 1
     cfg = effective_config(args)
     port = cfg.get("listen_port", 8787)
@@ -581,14 +588,14 @@ def cmd_fake(args):
         print("fake dev:", " ".join(cmd[:2]), "--key <device key> --url", cmd[5], "--interval", cmd[7])
         return 0
     if probe(port) != "new":
-        say(WARN, f"no current bot is running on port {port}. Start it in another window first: python tools/pathguide.py start")
+        say(WARN, f"no current bot is running on port {port}. Run this command in another window first: python tools/pathguide.py start")
         return 1
     return subprocess.call(cmd, cwd=ALERTS)
 
 
 def cmd_send(args):
     if not have_settings(args):
-        say(TODO, "no settings yet. Run: python tools/pathguide.py setup")
+        say(TODO, "no settings yet. Run this command: python tools/pathguide.py setup")
         return 1
     cfg = effective_config(args)
     route = json.loads((REPO / "tools" / "mock-route" / "route.json").read_text(encoding="utf-8"))["points"]

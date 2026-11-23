@@ -6,7 +6,7 @@ Admin dialog, sign out, and a second guardian who is not an admin. Then it check
 A second part runs the same app against a bot in the default "auto" sign-in mode, opened on the computer
 itself: no login page, and requests that only look local (a tunnel's name, a proxy header) are refused.
 
-    cd mobile && npm run build        # once, and after any app change
+    cd mobile; npm run build          # once, and after any app change
     python tools/e2e/guardian_flow.py
 
 Needs Microsoft Edge or Google Chrome (set PATHGUIDE_BROWSER to use another). Standard library only.
@@ -50,7 +50,7 @@ def find_browser():
 def main():
     dist = REPO / "mobile" / "dist"
     if not (dist / "index.html").is_file():
-        sys.exit("mobile/dist is missing. Run: cd mobile && npm run build")
+        sys.exit("mobile/dist is missing. Run these commands: cd mobile; npm run build")
     browser = find_browser()
     tmp = Path(tempfile.mkdtemp())
     app = tmp / "app"
