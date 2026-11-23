@@ -6,7 +6,8 @@ import { MockWalker, ROUTE, type Fix } from "./mock";
 const TICK_S = 2; // seconds between mock fixes
 const STALE_AFTER_MS = 3 * TICK_S * 1000; // a pin older than this is shown as stale
 
-const map = L.map("map").setView(ROUTE[0], 18);
+const map = L.map("map");
+map.fitBounds(L.latLngBounds(ROUTE), { padding: [30, 30] });
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: "&copy; OpenStreetMap contributors",

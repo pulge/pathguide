@@ -1,0 +1,98 @@
+{
+ "description": "Mock walking loop used by the guardian app and alerts/fake_device.py",
+ "source": "OpenStreetMap data via routing.openstreetmap.de (foot profile). Data (c) OpenStreetMap contributors, ODbL.",
+ "waypoints": [
+  {
+   "lat": 14.597814,
+   "lon": 121.033723,
+   "label": "Barcelona St x P. Parada St"
+  },
+  {
+   "lat": 14.598016,
+   "lon": 121.034187,
+   "label": "P. Parada St x J. Asinas St"
+  },
+  {
+   "lat": 14.597,
+   "lon": 121.03478,
+   "label": "J. Asinas St x V. Cruz St"
+  },
+  {
+   "lat": 14.596714,
+   "lon": 121.033983,
+   "label": "V. Cruz St x Barcelona St"
+  }
+ ],
+ "snap_distance_m": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "distance_m": 405,
+ "streets": [
+  "P. Parada Street",
+  "J. Asinas Street",
+  "V. Cruz Street",
+  "Barcelona Street"
+ ],
+ "points": [
+  [
+   14.597814,
+   121.033723
+  ],
+  [
+   14.59785,
+   121.033806
+  ],
+  [
+   14.598016,
+   121.034187
+  ],
+  [
+   14.597526,
+   121.034474
+  ],
+  [
+   14.597509,
+   121.034484
+  ],
+  [
+   14.597492,
+   121.034495
+  ],
+  [
+   14.597,
+   121.03478
+  ],
+  [
+   14.596733,
+   121.034258
+  ],
+  [
+   14.596704,
+   121.034197
+  ],
+  [
+   14.596661,
+   121.03409
+  ],
+  [
+   14.596684,
+   121.034057
+  ],
+  [
+   14.596698,
+   121.034026
+  ],
+  [
+   14.596714,
+   121.033983
+  ],
+  [
+   14.597814,
+   121.033723
+  ]
+ ]
+}

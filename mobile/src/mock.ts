@@ -10,13 +10,10 @@ export interface Fix {
   source: "gps" | "mock";
 }
 
-export const ROUTE: [number, number][] = [
-  [14.597, 121.0338],
-  [14.5976, 121.0344],
-  [14.5983, 121.0341],
-  [14.5979, 121.0333],
-  [14.597, 121.0338],
-];
+// Street-following loop shared with alerts/fake_device.py (regenerate: tools/mock-route/fetch_route.py).
+import routeData from "../../tools/mock-route/route.json";
+
+export const ROUTE = routeData.points as [number, number][];
 
 const WALK_SPEED_MPS = 1.2;
 
