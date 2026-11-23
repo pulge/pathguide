@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b5fff" />
+    <title>PathGuide Guardian</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="bar">
+      <h1>PathGuide</h1>
+      <span id="mode" class="badge">Mock mode</span>
+    </header>
+    <div id="map" role="application" aria-label="Wearer location map"></div>
+    <footer class="panel">
+      <p id="status" aria-live="polite">Waiting for the first update...</p>
+      <button id="toggle" type="button">Stop updates</button>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -41,6 +41,7 @@ firmware/pathguide/     ESP32-S3 Arduino sketch (pathguide.ino, Camera.h)
 server/Pathguide/       Windows x64 WinUI desktop project (.NET 8), partial client delivery
 server/BADGEv3/         expected sibling for linked services, Runtime/ and Models/ (missing)
 alerts/                 Telegram caregiver alert bot (Python, standard library only)
+mobile/                 Guardian PWA starter (Vite + TypeScript + Leaflet), mock mode only
 tools/simulator/        fake ESP32 that speaks the real protocol (planned)
 docs/                   spec, architecture, protocol, hardware, model, testing, decisions
 ```
@@ -101,7 +102,7 @@ dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x6
 
 - Notes: the repo is an Obsidian vault. Every `.md` note starts with frontmatter (`title`, `type`, `tags`, `created`, `updated`, `related`; ADRs also `status`, `deciders`). In `docs/`, link notes with `[[wikilinks]]` (in table rows write `[[Note\|alias]]`). `docs/INDEX.md` is the hub: add new notes there.
 - Commits: Conventional Commits (`feat(firmware): ...`, `fix(server): ...`, `docs: ...`). Scopes:
-  `firmware`, `server`, `alerts`, `simulator`, `docs`.
+  `firmware`, `server`, `alerts`, `mobile`, `simulator`, `docs`.
 - Firmware: keep the existing style (Arduino C++, `Serial0` for logs, FreeRTOS tasks pinned to cores).
   Support ESP32 Arduino core 3.x first; keep the 2.x branches only where they already exist.
 - Alert bot: Python standard library only (it must run on a school PC with no pip installs). All
