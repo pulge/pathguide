@@ -3,6 +3,9 @@
 import json
 import os
 
+# The public example values in config.example.json. Using them as they are gives no protection.
+PLACEHOLDERS = {"pair_code": "482193", "device_key": "change-this-to-a-long-random-string"}
+
 DEFAULTS = {
     "bot_token": "",            # from @BotFather
     "pair_code": "",            # caregivers send /start <pair_code>

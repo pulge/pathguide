@@ -380,6 +380,17 @@ class AlertBotTest(unittest.TestCase):
         again = {c["id"]: c["state"] for c in self.api("GET", "/api/admin/overview", token=ana)[1]["checks"]}
         self.assertEqual(again["real_events"], "ok")  # a real event has now been seen
 
+    def test_setup_check_flags_the_public_example_values(self):
+        self.bot.cfg["pair_code"] = "482193"
+        self.bot.cfg["device_key"] = "change-this-to-a-long-random-string"
+        checks = {c["id"]: c for c in self.bot.setup_checks(True)}
+        self.assertEqual((checks["pair_code"]["state"], checks["device_key"]["state"]), ("warn", "warn"))
+        self.assertIn("example", checks["pair_code"]["detail"])
+        self.assertIn("example", checks["device_key"]["detail"])
+        self.bot.cfg["pair_code"], self.bot.cfg["device_key"] = "135790", "a-real-long-random-key"
+        checks = {c["id"]: c["state"] for c in self.bot.setup_checks(True)}
+        self.assertEqual((checks["pair_code"], checks["device_key"]), ("ok", "ok"))
+
     def test_admin_can_sign_out_another_phone(self):
         self.pair(1, "Ana")
         ana = self.sign_in("1", "Ana")

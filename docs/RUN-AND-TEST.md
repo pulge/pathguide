@@ -188,6 +188,21 @@ Checked 2026-11-23: the bot's API, short codes (expiry, single use, cancelling a
 
 Checked 2026-11-23 (design build, headless Microsoft Edge screenshots, light and dark): mock mode on a 390 px-wide phone layout (live, no signal, SOS, sheet open) and on a laptop layout; the live screen with no server (privacy notice, "Cannot reach the server"); and a full live run, where a script paired a phone with a real code, sent a position, low battery, obstacle and SOS to the real bot, and the live screens showed all of it. The app's **Acknowledge SOS** reached the bot (the SOS closed and "Ana is responding" appeared in the feed). **Not yet checked on a real phone:** touch behavior, the iPhone home-screen app, and the real-GPS case.
 
+### The easy way: one helper script
+
+```powershell
+python tools/pathguide.py setup                          # first time, and after pulling updates
+python tools/pathguide.py check                          # is everything ready? is the RIGHT bot running?
+python tools/pathguide.py start                          # the bot, which also serves the app
+python tools/pathguide.py start --fake-device --tunnel   # demo: simulated wearer + an HTTPS link for a phone
+python tools/pathguide.py send sos                       # also: hazard, battery (a demo event on a running bot)
+```
+
+- **setup** checks Python and Node, creates `alerts/config.json` if it is missing (asking for your BotFather token with hidden typing), and fills in only the blanks: a random device key and a 6-digit pair code. The public example values (`482193` and `change-this-...`) count as blanks and are replaced. It then runs `npm install` and `npm run build` only when needed. It never prints your token or device key and never overwrites a value you set.
+- **check** says what is ready and what is running on port 8787. If an **old** bot is still running (one started before an update), it says so and prints the command to stop it.
+- **start** refuses to start next to an old bot, starts the bot, optionally the simulated wearer and a temporary phone link, and prints the addresses. Ctrl+C stops everything it started.
+- **What to re-run after an update:** `python tools/pathguide.py setup` (rebuilds the app if the source changed), then stop and restart the bot. Python does not reload code, so a bot that is already running keeps the old version.
+
 ### Which address do I open?
 
 Only **`http://localhost:8787/`**, the alert bot, which serves both the app and its data. The other address in these notes, `http://localhost:4173/`, is Vite's `npm run preview` file server. It serves the same built app but has no bot behind it, so it can only show the `?mock=1` demo (and "Cannot reach the guardian server" otherwise). It is not needed for real use; the Mock mode demo is also available at `http://localhost:8787/?mock=1`.

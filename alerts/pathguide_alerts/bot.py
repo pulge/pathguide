@@ -8,6 +8,7 @@ import threading
 import time
 from pathlib import Path
 
+from .config import PLACEHOLDERS
 from .events import EventLog
 from .pairing import CODE_TTL_SEC, AppPairing
 from .telegram import Telegram, TelegramError
@@ -465,15 +466,19 @@ class AlertBot:
         cfg, now = self.cfg, time.time()
         real = self.seen.get("gps")
         host = cfg["listen_host"]
+        code, key = cfg.get("pair_code", ""), cfg.get("device_key", "")
+        pair_ok = len(code) >= 6 and code != PLACEHOLDERS["pair_code"]
+        pair_detail = ("Long enough." if pair_ok else "Still the example pair code from the repository, which everyone can read. Change pair_code." if code == PLACEHOLDERS["pair_code"]
+                       else "Under 6 characters. Anyone who finds the bot could guess it. Use a longer pair_code.")
+        key_ok = bool(key) and not key.startswith("change-this")
+        key_detail = ("Set. The PathGuide server must send it as X-Device-Key." if key_ok else "Not set, or still the example value from the repository: any device on the network can post events. Set device_key.")
         checks = [
             ("telegram", "ok" if cfg.get("bot_token") else "todo", "Telegram bot",
              "The bot token is set." if cfg.get("bot_token") else "Set bot_token in alerts/config.json."),
             ("caregivers", "ok" if self.caregivers else "todo", "Caregivers",
              f"{len(self.caregivers)} paired." if self.caregivers else "Nobody is paired. Send /start and the pair code to the bot in Telegram."),
-            ("pair_code", "ok" if len(cfg.get("pair_code", "")) >= 6 else "warn", "Pair code",
-             "Long enough." if len(cfg.get("pair_code", "")) >= 6 else "Under 6 characters. Anyone who finds the bot could guess it. Use a longer pair_code."),
-            ("device_key", "ok" if cfg.get("device_key") else "warn", "Device key",
-             "Set. The PathGuide server must send it as X-Device-Key." if cfg.get("device_key") else "Not set: any device on the network can post events. Set device_key."),
+            ("pair_code", "ok" if pair_ok else "warn", "Pair code", pair_detail),
+            ("device_key", "ok" if key_ok else "warn", "Device key", key_detail),
             ("network", "ok" if host in ("127.0.0.1", "localhost", "::1") else "warn", "Who can reach the bot",
              "Only this computer (a tunnel connects locally)." if host in ("127.0.0.1", "localhost", "::1") else f"It listens on {host}: anyone on the same Wi-Fi can reach it."),
             ("app", "ok" if app_served else "warn", "Guardian app",
