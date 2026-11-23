@@ -117,6 +117,7 @@ export class HttpSource implements Source {
         source: state.source ?? null,
         ageAtReceiptMs: fix ? Math.max(0, state.server_ts - fix.ts) : null,
         receivedAt: Date.now(),
+        me: state.me ?? null,
       };
       this.h.onConnection(true);
       this.h.onSnapshot(snapshot);
@@ -127,6 +128,27 @@ export class HttpSource implements Source {
       this.busy = false;
     }
   }
+
+  // ---- admin page: the server refuses these unless the signed-in guardian is an admin ----
+  private async adminCall(path: string, method = "GET", body?: unknown): Promise<any> {
+    const r = await fetch(url(path), {
+      method,
+      headers: { Authorization: `Bearer ${this.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    });
+    if (r.status === 401) {
+      this.dropSession("You were signed out. Send /appcode in Telegram for a new code.");
+      throw new Error("signed out");
+    }
+    if (r.status === 403) throw new Error("Only an admin can do this.");
+    if (!r.ok) throw new Error(`The server answered ${r.status}.`);
+    return r.json();
+  }
+  adminOverview = (): Promise<any> => this.adminCall("api/admin/overview");
+  adminRevoke = (id: string): Promise<any> => this.adminCall(`api/admin/sessions/${encodeURIComponent(id)}/revoke`, "POST", {});
+  adminSetTestData = (on: boolean): Promise<any> => this.adminCall("api/admin/settings", "POST", { accept_mock_events: on });
+  adminTestMessage = (): Promise<any> => this.adminCall("api/admin/test-message", "POST", {});
 
   async ack(eventId: string): Promise<void> {
     const r = await fetch(url(`api/events/${encodeURIComponent(eventId)}/ack`), {

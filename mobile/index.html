@@ -18,6 +18,11 @@
     <meta name="apple-mobile-web-app-title" content="PathGuide" />
   </head>
   <body>
+    <!-- Shown until the first answer from the server, so the map never flashes before the login page. -->
+    <div id="splash" class="splash" role="status">
+      <img class="mark" src="./brand/mark.svg" alt="PathGuide" height="56" />
+      <p>Connecting...</p>
+    </div>
     <div id="map" role="application" aria-label="Wearer location map"></div>
 
     <div class="controls" role="group" aria-label="Map controls">
@@ -42,8 +47,7 @@
     <div id="gate" class="gate" role="dialog" aria-modal="true" aria-label="PathGuide sign-in" hidden>
       <div class="gate-card">
         <div class="gate-logo">
-          <img class="logo-light" src="./brand/logo.svg" alt="PathGuide" height="30" />
-          <img class="logo-dark" src="./brand/logo-dark.svg" alt="" height="30" aria-hidden="true" />
+          <img class="mark" src="./brand/mark.svg" alt="PathGuide" height="44" />
         </div>
         <section id="privacy" class="box" hidden aria-labelledby="privacy-title">
         <h2 id="privacy-title">About location data</h2>
@@ -69,16 +73,43 @@
       </div>
     </div>
 
+    <div id="admin" class="gate admin" role="dialog" aria-modal="true" aria-labelledby="admin-title" hidden>
+      <div class="gate-card admin-card">
+        <div class="admin-head">
+          <h2 id="admin-title">Admin</h2>
+          <button id="admin-close" class="ghost" type="button">Close</button>
+        </div>
+
+        <h3>Setup</h3>
+        <ul id="admin-checks" class="rows"></ul>
+
+        <h3>Phones signed in</h3>
+        <ul id="admin-phones" class="rows"></ul>
+
+        <h3>Data from the device</h3>
+        <p id="admin-device" class="hint"></p>
+        <div class="switch-row">
+          <button id="admin-test" class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="admin-test-label"></button>
+          <span id="admin-test-label">Accept test data from the fake device: <strong id="admin-test-word">On</strong></span>
+        </div>
+        <p class="hint">Turn this off for real use, so the fake device cannot send alerts to caregivers.</p>
+
+        <h3>Check alerts</h3>
+        <button id="admin-msg" class="ghost" type="button">Send a test message to Telegram</button>
+        <p id="admin-result" class="hint" role="status"></p>
+      </div>
+    </div>
+
     <aside id="sheet" class="sheet" aria-label="Wearer status">
       <button id="handle" class="handle" type="button" aria-expanded="false" aria-controls="more" aria-label="Show alerts"><span></span></button>
 
       <header class="head">
         <h1 class="brand">
-          <img class="logo-light" src="./brand/logo.svg" alt="PathGuide" height="22" />
-          <img class="logo-dark" src="./brand/logo-dark.svg" alt="" height="22" aria-hidden="true" />
+          <img class="mark" src="./brand/mark.svg" alt="PathGuide" height="28" />
         </h1>
         <span id="mock-tag" class="tag" hidden>Mock mode</span>
         <span id="chip" class="chip notconnected"><i></i><span id="chip-text">Not connected</span></span>
+        <button id="admin-open" class="quiet" type="button" hidden>Admin</button>
         <button id="signout" class="quiet" type="button" hidden>Sign out</button>
         <button id="collapse" class="quiet icon" type="button" aria-expanded="true" aria-controls="more" aria-label="Minimize panel">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6" /></svg>

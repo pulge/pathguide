@@ -192,15 +192,34 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 
 @media (prefers-reduced-motion: reduce) { .sheet, #collapse svg { transition: none; } }
 
-/* ---- brand: the logo files come in a light and a dark version, swapped with the theme ---- */
+/* ---- brand: the P mark on its own, one file for both themes ---- */
 .brand { display: flex; align-items: center; }
-.brand img, .gate-logo img { width: auto; }
-.logo-light, .logo-dark { display: block; }
-.logo-dark { display: none; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .logo-light { display: none; }
-  :root:not([data-theme="light"]) .logo-dark { display: block; }
-}
-:root[data-theme="dark"] .logo-light { display: none; }
-:root[data-theme="dark"] .logo-dark { display: block; }
+.mark { display: block; width: auto; }
 .gate-logo { margin-bottom: 16px; }
+
+/* ---- login first: an opaque page with the logo, then the app. The admin dialog floats over the app. ---- */
+.splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--bg); color: var(--mute); }
+.splash img { width: auto; }
+.splash p { margin: 0; }
+.gate { background: var(--bg); backdrop-filter: none; }
+.gate-card { background: var(--panel); }
+.gate.admin { background: rgba(8, 12, 22, 0.55); backdrop-filter: blur(4px); z-index: 950; }
+.admin-card { width: min(100%, 640px); }
+.admin-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-card h3 { margin: 20px 0 6px; font-size: 15px; font-weight: 700; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.rows li:first-child { border-top: 0; }
+.rows .grow { flex: 1; min-width: 12rem; }
+.rows small { display: block; color: var(--mute); font-size: 14px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; min-width: 4.6rem; justify-content: center; font-size: 14px; font-weight: 700; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; }
+.pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--mute); }
+.pill.ok i { background: var(--ok); }
+.pill.warn i { background: var(--warn); }
+.hint { margin: 6px 0; color: var(--mute); font-size: 14px; }
+.switch-row { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.switch { position: relative; flex: none; width: 56px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--line); cursor: pointer; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: left 0.15s ease; }
+.switch[aria-checked="true"] { background: var(--acc); border-color: var(--acc); }
+.switch[aria-checked="true"]::after { left: 27px; }
+@media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }

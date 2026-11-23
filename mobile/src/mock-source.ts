@@ -55,6 +55,7 @@ export class MockSource implements Source {
       source: "mock",
       ageAtReceiptMs: 0,
       receivedAt: Date.now(),
+      me: null,
     });
   }
 

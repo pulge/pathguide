@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>guardian flow driver</title>
+<!-- Driven by guardian_flow.py. It runs the real app in an iframe and reports PASS/FAIL lines into #out. -->
+<style>html,body{margin:0;background:#888}iframe{border:0;display:block}</style>
+<pre id="out">RUNNING</pre>
+<script>
+const q = new URLSearchParams(location.search);
+const out = [];
+const check = (name, ok, detail) => out.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && detail !== "" ? "  [" + detail + "]" : ""));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms = 25000) {
+  const t = Date.now();
+  while (Date.now() - t < ms) {
+    try { const v = fn(); if (v) return v; } catch (e) {}
+    await sleep(100);
+  }
+  return false;
+}
+
+const frame = document.createElement("iframe");
+frame.width = 390; frame.height = 844;
+document.body.append(frame);
+let w, d;
+const $ = (id) => d.getElementById(id);
+const shown = (el) => !!el && !el.hidden && w.getComputedStyle(el).display !== "none";
+const TOKEN_KEY = "pathguide.guardianToken";
+async function load() {
+  const loaded = new Promise((r) => (frame.onload = r));
+  frame.src = "index.html?run=" + Math.random();
+  await loaded;
+  w = frame.contentWindow; d = frame.contentDocument;
+}
+async function enterCode(code) {
+  const input = $("token");
+  input.value = code;
+  $("connect").requestSubmit();
+}
+
+(async () => {
+  localStorage.clear();
+
+  // ---- 1. first visit: the login page comes first, before any map ----
+  await load();
+  const sawGate = await until(() => shown($("privacy")));
+  check("first visit shows the privacy notice", !!sawGate);
+  check("the splash is gone once the server has answered", $("splash").hidden);
+  check("the sign-in code box waits behind the notice", !shown($("connect")));
+  const gate = $("gate");
+  check("the login page is opaque (the map is not visible behind it)", !/rgba|transparent/.test(w.getComputedStyle(gate).backgroundColor), w.getComputedStyle(gate).backgroundColor);
+  check("nothing from the map or panel can be tapped while it is up", !!d.elementFromPoint(195, 422).closest("#gate"));
+  check("no data is shown before signing in", !shown($("admin-open")) && !shown($("signout")));
+
+  // ---- 2. accept the notice, then the code box ----
+  $("privacy-ok").click();
+  check("after the notice the code box shows", shown($("connect")) && !shown($("privacy")));
+  check("the code box has focus", d.activeElement === $("token"), d.activeElement && d.activeElement.id);
+
+  // ---- 3. a wrong code is refused, with advice ----
+  await enterCode(q.get("bad"));
+  const refused = await until(() => /did not work/.test($("connect-msg").textContent));
+  check("a wrong code is refused with a way forward", !!refused, $("connect-msg").textContent);
+  check("still on the login page, nothing stored", shown($("connect")) && localStorage.getItem(TOKEN_KEY) === null);
+
+  // ---- 4. the admin's code signs in ----
+  await enterCode(q.get("admin"));
+  check("the right code closes the login page", !!(await until(() => $("gate").hidden)));
+  const token = localStorage.getItem(TOKEN_KEY);
+  check("the phone keeps a session token", !!token && token.length > 30);
+  check("the app shows the wearer as Live", !!(await until(() => $("chip-text").textContent === "Live")), $("chip-text").textContent);
+  check("headline says Online", $("headline").textContent === "Online", $("headline").textContent);
+  check("simulated data is labelled Test data", shown($("mock-tag")) && $("mock-tag").textContent === "Test data", $("mock-tag").textContent);
+  check("Sign out is in the header", shown($("signout")));
+  check("the Admin button shows for the admin", !!(await until(() => shown($("admin-open")))));
+  check("the sign-in dialog code input was cleared", $("token").value === "");
+
+  // ---- 5. a reload keeps the session and skips the notice ----
+  await load();
+  const back = await until(() => $("chip-text").textContent === "Live");
+  check("reload: still signed in", !!back && $("gate").hidden && !shown($("privacy")) && !shown($("connect")));
+
+  // ---- 6. the admin dialog ----
+  await until(() => shown($("admin-open")));
+  $("admin-open").click();
+  check("the Admin dialog opens", shown($("admin")));
+  await until(() => $("admin-checks").children.length > 0);
+  const labels = [...$("admin-checks").querySelectorAll("strong")].map((e) => e.textContent);
+  check("the setup checklist lists the checks", ["Telegram bot", "Caregivers", "Pair code", "Device key", "Events from the real device", "Test data"].every((l) => labels.includes(l)), labels.join(", "));
+  const states = [...$("admin-checks").querySelectorAll(".pill")].map((e) => e.textContent);
+  check("each check says OK, Check or To do in words", states.length > 0 && states.every((s) => ["OK", "Check", "To do"].includes(s)), states.join(","));
+  check("the phones list marks this phone", /This phone/.test($("admin-phones").textContent), $("admin-phones").textContent.slice(0, 80));
+  check("the test data switch starts On", $("admin-test").getAttribute("aria-checked") === "true");
+  $("admin-test").click();
+  check("switching test data off flips the switch and its word", !!(await until(() => $("admin-test").getAttribute("aria-checked") === "false" && $("admin-test-word").textContent === "Off")));
+  $("admin-test").click();
+  check("and back on", !!(await until(() => $("admin-test").getAttribute("aria-checked") === "true")));
+  $("admin-msg").click();
+  check("the Telegram test message reports who got it", !!(await until(() => /Sent to 2 of 2/.test($("admin-result").textContent))), $("admin-result").textContent);
+  d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" }));
+  check("Escape closes the dialog", $("admin").hidden);
+
+  // ---- 7. sign out ----
+  $("signout").click();
+  check("Sign out returns to the login page", !!(await until(() => shown($("connect")))));
+  check("the token is removed from the phone", localStorage.getItem(TOKEN_KEY) === null);
+  const stale = await fetch("api/state", { headers: { Authorization: "Bearer " + token } });
+  check("the old token no longer works on the server", stale.status === 401, String(stale.status));
+  check("the notice is not shown again", !shown($("privacy")));
+
+  // ---- 8. a second guardian who is not an admin ----
+  await enterCode(q.get("guest"));
+  check("a regular guardian signs in", !!(await until(() => $("gate").hidden && $("chip-text").textContent === "Live")));
+  check("the Admin button stays hidden for them", !shown($("admin-open")));
+  const guestToken = localStorage.getItem(TOKEN_KEY);
+  const asGuest = await fetch("api/admin/overview", { headers: { Authorization: "Bearer " + guestToken } });
+  check("the server refuses admin data to a regular guardian", asGuest.status === 403, String(asGuest.status));
+
+  document.getElementById("out").textContent = "RESULTS\n" + out.join("\n") + "\nDONE";
+})().catch((e) => {
+  out.push("FAIL driver crashed  [" + e + "]");
+  document.getElementById("out").textContent = "RESULTS\n" + out.join("\n") + "\nDONE";
+});
+</script>

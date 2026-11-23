@@ -3,6 +3,7 @@ import "leaflet/dist/leaflet.css";
 import "@fontsource/atkinson-hyperlegible/latin-400.css";
 import "@fontsource/atkinson-hyperlegible/latin-700.css";
 import "./style.css";
+import { setupAdmin } from "./admin";
 import { renderFeed, type FeedEvent } from "./feed";
 import { HttpSource } from "./http-source";
 import { MockSource } from "./mock-source";
@@ -35,6 +36,8 @@ const signoutEl = $<HTMLButtonElement>("signout");
 const altLinkEl = $<HTMLButtonElement>("alt-link");
 const announceEl = $("announce");
 const gateEl = $("gate");
+const splashEl = $("splash");
+const adminOpenEl = $<HTMLButtonElement>("admin-open");
 
 // Bump the number when the notice wording changes, so everyone sees the new text once.
 const PRIVACY_KEY = "pathguide.privacyAck.v1";
@@ -212,6 +215,8 @@ function render(): void {
   }
   altLinkEl.hidden = altTarget === "";
   signoutEl.hidden = !(source.kind === "http" && !authNeeded && snapshot !== null);
+  signoutEl.setAttribute("aria-label", snapshot?.me ? `Sign out ${snapshot.me.name}` : "Sign out");
+  adminOpenEl.hidden = !(source.kind === "http" && !authNeeded && snapshot?.me?.admin === true);
 }
 
 /**
@@ -235,6 +240,10 @@ function syncSignIn(): void {
   }
 }
 
+function hideSplash(): void {
+  splashEl.hidden = true;
+}
+
 function say(message: string): void {
   note = message;
   noteUntil = Date.now() + 5000;
@@ -251,6 +260,7 @@ function drawFeed(): void {
 }
 
 function onSnapshot(s: Snapshot): void {
+  hideSplash();
   const first = snapshot?.fix == null;
   snapshot = s;
   if (!s.fix) return;
@@ -373,6 +383,12 @@ async function main(): Promise<void> {
   source = httpSource ?? new MockSource();
 
   const isMock = source.kind === "mock";
+  if (isMock) hideSplash();
+  window.setTimeout(hideSplash, 8000); // never leave someone on the splash if the server says nothing
+  if (httpSource) {
+    const admin = setupAdmin(httpSource);
+    adminOpenEl.addEventListener("click", () => admin.open());
+  }
   simEl.hidden = !isMock;
   if (isMock) {
     L.polyline(ROUTE, { className: "route-case", interactive: false }).addTo(map);
@@ -426,12 +442,14 @@ async function main(): Promise<void> {
       render();
     },
     onAuthNeeded: (message) => {
+      hideSplash();
       authNeeded = true;
       syncSignIn();
       if (message) connectMsgEl.textContent = message; // the 4 s poll must not wipe an error being read
       render();
     },
     onConnection: (ok, message) => {
+      hideSplash();
       connected = ok;
       connectionMessage = message ?? "";
       if (authNeeded && (ok || !snapshot)) authNeeded = false; // signed in, or nobody is there to sign in to

@@ -1,10 +1,10 @@
 // Minimal app-shell cache. Map tiles and API calls are never cached.
-const CACHE = "pathguide-shell-v2";
+const CACHE = "pathguide-shell-v3";
 self.addEventListener("install", (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(["./", "./manifest.webmanifest", "./icons/favicon.svg", "./brand/logo.svg", "./brand/logo-dark.svg"])),
+      .then((c) => c.addAll(["./", "./manifest.webmanifest", "./icons/favicon.svg", "./brand/mark.svg"])),
   );
   self.skipWaiting();
 });
