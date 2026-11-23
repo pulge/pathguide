@@ -64,10 +64,10 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 
 | Check | Command | Expected last lines | Needs |
 |---|---|---|---|
-| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 51 tests` and `OK` | Python |
+| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 53 tests` and `OK` | Python |
 | The helper script | `python tools/test_pathguide.py` | `Ran 20 tests` and `OK` | Python |
 | The guardian app's own logic | `cd mobile; npm test` | `pass 5`, `fail 0` | Node 24 |
-| Guardian app in a browser: login, admin, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `63 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
+| Guardian app in a browser: login, admin, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `69 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
 | The Windows app's connector against the real bot | `python tools/e2e/notifier_check.py` | `20 passed, 0 failed` | the .NET SDK |
 | A real tunnel does not get the "this computer" rule | `python tools/e2e/tunnel_check.py` | `PASS: the tunnel is treated as another computer` | internet, `cloudflared` (optional) |
 | Firmware compiles | the `arduino-cli compile` command in section 3 | exit code `0` | Arduino CLI |
@@ -129,7 +129,7 @@ python .\alerts\tests\test_alert_bot.py
 
 Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). The tests use the standard library, a local fake Telegram and temporary data: no bot token, phone or board needed, and no internet.
 
-**Pass:** the last lines say `Ran 51 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
+**Pass:** the last lines say `Ran 53 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
 
 ## 2. Get a test SOS on a phone
 
@@ -262,7 +262,24 @@ Expected when you make things happen (`python tools/pathguide.py send hazard`, `
 3. Press **Send a test message to Telegram**: every paired caregiver should receive it. This proves caregiver alerts reach Telegram.
 4. For real use, turn **Accept test data** off.
 5. **Phones signed in** lists each phone; **Sign out** removes one. `/unpair` in Telegram removes all of a caregiver's phones and their admin rights (not for the owner).
-6. **Caregivers** lists everyone paired. **Make admin** gives a caregiver the Admin button (they get a Telegram message). Only the owner sees **Remove admin**. Admins listed in `PATHGUIDE_ADMIN_CHAT_IDS` are changed in `.env`.
+6. **Offline warning** sets how many seconds without a signal before caregivers are told the band is offline (30 to 3600, default 90). **Pair code** (owner only) makes a new code for new caregivers and shows it once; people already paired stay paired. Both are saved in `settings.json` in the data folder, so they last across restarts and win over `.env` until you delete that file.
+7. **Caregivers** lists everyone paired. **Make admin** gives a caregiver the Admin button (they get a Telegram message). Only the owner sees **Remove admin**. Admins listed in `PATHGUIDE_ADMIN_CHAT_IDS` are changed in `.env`.
+
+**What is changed on the Admin page, and what stays in `.env`.** The page only changes what is safe to change while the bot runs and that means the same thing on a laptop and on a cloud host. Anything that decides who can reach the bot, or that holds a secret, stays in `.env` (or the host's settings page) and needs a restart, so a mistake on a web page can never lock you out or open the bot to the network.
+
+| Setting | Where | Why |
+|---|---|---|
+| Test data (`PATHGUIDE_ACCEPT_MOCK_EVENTS`) | Admin page | Safe live switch. Local demo: on. Real band or cloud: off. |
+| Offline warning (`PATHGUIDE_OFFLINE_AFTER_SEC`) | Admin page | Safe live number, 30 to 3600. |
+| Pair code (`PATHGUIDE_PAIR_CODE`) | Admin page, owner only (also `.env`) | Useful on a cloud host where you cannot edit files, and to replace a code that leaked. Shown once, never listed. |
+| Extra admins | Admin page (**Make admin**), or `PATHGUIDE_ADMIN_CHAT_IDS` | Already live. Admins from `.env` are changed there. |
+| Telegram token (`PATHGUIDE_BOT_TOKEN`) | `.env` / host settings only | A secret. The page only says set or not set. |
+| Device key (`PATHGUIDE_DEVICE_KEY`) | `.env` / host settings only | A secret shared with the Windows app. |
+| Sign-in mode (`PATHGUIDE_AUTH_MODE`) | `.env` / host settings only | A wrong value from a web page could lock everyone out or let everyone in. Local demo: `auto`. Cloud: `always`. |
+| Address and port (`PATHGUIDE_LISTEN_HOST`, `PATHGUIDE_LISTEN_PORT`) | `.env` / host settings only | Decide who can reach the bot, and take effect at start. Local: `127.0.0.1`. Cloud: `0.0.0.0`. |
+| Data folder (`PATHGUIDE_DATA_DIR`) | `.env` / host settings only | Where the bot keeps its own files. Cloud: the lasting disk. |
+| Windows app address (`PATHGUIDE_BOT_URL`) | `.env`, local only | Used by `setup --windows-app` on the laptop that runs the desktop app. |
+| Band Wi-Fi (`PATHGUIDE_WIFI_SSID`, `PATHGUIDE_WIFI_PASSWORD`) | `.env`, local only, never on a host | Used by `setup --firmware` on the computer that flashes the band. |
 
 ### 6.4 The automatic checks for the app
 

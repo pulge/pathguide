@@ -96,4 +96,4 @@ SOS                           // once, when the SOS button is pressed (debounced
 ```
 python tests/test_alert_bot.py
 ```
-Runs 51 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events, the guardian app API and codes, and live tracking.
+Runs 53 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events, the guardian app API and codes, and live tracking.

@@ -259,10 +259,31 @@ def make_handler(bot):
                     body = json.loads(raw) if 0 < length <= 4096 else None
                 except ValueError:
                     body = None
-                if not isinstance(body, dict) or not isinstance(body.get("accept_mock_events"), bool):
-                    return self._reply(400, {"ok": False, "error": 'send {"accept_mock_events": true or false}'})
-                bot.set_accept_mock(body["accept_mock_events"])
-                return self._reply(200, {"ok": True, "settings": {"accept_mock_events": body["accept_mock_events"]}})
+                hint = 'send {"accept_mock_events": true or false} and/or {"offline_after_sec": a whole number from 30 to 3600}'
+                if not isinstance(body, dict) or not body or set(body) - {"accept_mock_events", "offline_after_sec"}:
+                    return self._reply(400, {"ok": False, "error": hint})
+                if "accept_mock_events" in body and not isinstance(body["accept_mock_events"], bool):
+                    return self._reply(400, {"ok": False, "error": hint})
+                if "offline_after_sec" in body and not bot.valid_offline_after(body["offline_after_sec"]):
+                    return self._reply(400, {"ok": False, "error": "offline_after_sec must be a whole number from 30 to 3600"})
+                if "accept_mock_events" in body:
+                    bot.set_accept_mock(body["accept_mock_events"])
+                if "offline_after_sec" in body:
+                    bot.set_offline_after(body["offline_after_sec"])
+                return self._reply(200, {"ok": True, "settings": bot.admin_settings()})
+            if path == "/api/admin/pair-code":
+                if not (session.get("local") or session["chat_id"] == bot.owner):
+                    return self._reply(403, {"ok": False, "error": "only the owner can change the pair code"})
+                try:
+                    body = {} if length == 0 else (json.loads(raw) if length <= 4096 else None)
+                except ValueError:
+                    body = None
+                code = body.get("code") if isinstance(body, dict) else None
+                code = code.strip() if isinstance(code, str) else code
+                if not isinstance(body, dict) or (code is not None and not bot.valid_pair_code(code)):
+                    return self._reply(400, {"ok": False, "error": "the pair code must be 6 to 32 letters or digits, and not the public example"})
+                new = bot.set_pair_code(code)
+                return self._send(200, "application/json", json.dumps({"ok": True, "code": new}).encode(), {"Cache-Control": "no-store"})
             self._reply(404, {"ok": False, "error": "not found"})
 
         def _post_ack(self, event_id):

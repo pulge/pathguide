@@ -418,6 +418,59 @@ class AlertBotTest(unittest.TestCase):
         self.bot._load_settings()
         self.assertFalse(self.bot.cfg["accept_mock_events"])  # the admin's choice wins over config.json
 
+    def test_admin_can_change_how_long_before_the_device_counts_as_offline(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
+        settings = lambda: self.api("GET", "/api/admin/overview", token=ana)[1]["settings"]
+        for bad in (29, 3601, True, "90", 90.5, None):
+            self.assertEqual(self.api("POST", "/api/admin/settings", token=ana, body={"offline_after_sec": bad})[0], 400, bad)
+        self.assertEqual(self.api("POST", "/api/admin/settings", token=ana, body={})[0], 400)
+        self.assertEqual(self.api("POST", "/api/admin/settings", token=ana, body={"offline_after_sec": 120, "pair_code": "x"})[0], 400)  # no other setting can be sent
+        self.assertEqual(self.api("POST", "/api/admin/settings", token=ben, body={"offline_after_sec": 120})[0], 403)
+        self.assertEqual(settings()["offline_after_sec"], 2)  # nothing changed so far (the test bot starts at 2 s)
+        status, body = self.api("POST", "/api/admin/settings", token=ana, body={"offline_after_sec": 120})
+        self.assertEqual((status, body["settings"]), (200, {"accept_mock_events": True, "offline_after_sec": 120}))
+        self.assertEqual((self.bot.cfg["offline_after_sec"], settings()["offline_after_sec"]), (120, 120))
+        # both settings in one call, and the choice survives a restart
+        self.assertEqual(self.api("POST", "/api/admin/settings", token=ana, body={"accept_mock_events": False, "offline_after_sec": 45})[0], 200)
+        self.bot.cfg["offline_after_sec"], self.bot.cfg["accept_mock_events"] = 90, True
+        self.bot._load_settings()
+        self.assertEqual((self.bot.cfg["offline_after_sec"], self.bot.cfg["accept_mock_events"]), (45, False))
+        Path(self.bot.settings_path).write_text('{"offline_after_sec": 5, "pair_code": "123"}', encoding="utf-8")  # a hand-edited file with bad values
+        self.bot._load_settings()
+        self.assertEqual((self.bot.cfg["offline_after_sec"], self.bot.cfg["pair_code"]), (45, "4821"))
+
+    def test_only_the_owner_can_change_the_pair_code_and_it_is_not_shown_again(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
+        self.assertEqual(self.api("POST", f"/api/admin/caregivers/{self.caregiver_ids(ana)['Ben']}/admin", token=ana, body={"admin": True})[0], 200)  # Ben is an admin, not the owner
+        self.assertEqual(self.api("POST", "/api/admin/pair-code", token=ben, body={})[0], 403)
+        self.assertEqual(self.api("POST", "/api/admin/pair-code", token=None, body={})[0], 401)
+        self.assertEqual(self.bot.cfg["pair_code"], "4821")
+        for bad in ("12345", "x" * 33, "12 345", "pass-word", "482193", 123456, ["123456"]):
+            self.assertEqual(self.api("POST", "/api/admin/pair-code", token=ana, body={"code": bad})[0], 400, bad)
+        self.assertEqual(self.bot.cfg["pair_code"], "4821")
+        # a generated code
+        status, body = self.api("POST", "/api/admin/pair-code", token=ana, body={})
+        new = body["code"]
+        self.assertEqual((status, len(new), new.isdigit(), new == "4821"), (200, 6, True, False))
+        self.assertEqual(self.bot.cfg["pair_code"], new)
+        self.tg.text(7, "/start 4821", "Cy")  # the old code no longer pairs a new caregiver
+        self.tg.text(8, "/start " + new, "Dee")
+        self.assertTrue(wait_for(lambda: "8" in self.bot.caregivers))
+        self.assertNotIn("7", self.bot.caregivers)
+        self.assertIn("1", self.bot.caregivers)  # people who were paired stay paired
+        # the code is never sent back by the overview, and is not in the log
+        self.assertNotIn(new, json.dumps(self.api("GET", "/api/admin/overview", token=ana)[1]))
+        # a code the owner chooses, which survives a restart
+        status, body = self.api("POST", "/api/admin/pair-code", token=ana, body={"code": " Demo2026 "})
+        self.assertEqual((status, body["code"]), (200, "Demo2026"))
+        self.bot.cfg["pair_code"] = "4821"
+        self.bot._load_settings()
+        self.assertEqual(self.bot.cfg["pair_code"], "Demo2026")
+
     def test_admin_test_message_reaches_every_caregiver(self):
         self.pair(1, "Ana")
         self.pair(2, "Ben")

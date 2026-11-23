@@ -1,4 +1,4 @@
-// The admin dialog: setup checklist, phones signed in, test data switch, and a Telegram test message.
+// The admin dialog: setup checklist, phones, caregivers, test data switch, offline timeout, pair code (owner), and a Telegram test message.
 // The server decides who is an admin; this file only draws what the server returns.
 import type { HttpSource } from "./http-source";
 
@@ -11,7 +11,7 @@ interface Overview {
   caregivers: Caregiver[];
   phones: Phone[];
   device: { online: boolean; last_event_ago: number | null; last_real_ago: number | null; last_test_ago: number | null; battery: number | null };
-  settings: { accept_mock_events: boolean };
+  settings: { accept_mock_events: boolean; offline_after_sec: number };
 }
 
 const WORD: Record<Check["state"], string> = { ok: "OK", warn: "Check", todo: "To do" };
@@ -42,6 +42,11 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
   const switchWordEl = $("admin-test-word");
   const msgBtn = $<HTMLButtonElement>("admin-msg");
   const resultEl = $("admin-result");
+  const offlineEl = $<HTMLInputElement>("admin-offline");
+  const offlineSave = $<HTMLButtonElement>("admin-offline-save");
+  const pairBox = $("admin-pair");
+  const pairBtn = $<HTMLButtonElement>("admin-pair-new");
+  const pairCodeEl = $("admin-pair-code");
   let timer = 0;
   let accepting = true;
 
@@ -134,6 +139,10 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
       `Last real event: ${ago(d.last_real_ago)}. Last test event: ${ago(d.last_test_ago)}.` +
       (d.battery === null ? "" : ` Battery ${d.battery}%.`);
 
+    // do not overwrite a number the person is typing
+    if (document.activeElement !== offlineEl) offlineEl.value = String(ov.settings.offline_after_sec);
+    pairBox.hidden = !ov.me.owner;
+
     accepting = ov.settings.accept_mock_events;
     switchEl.setAttribute("aria-checked", String(accepting));
     switchWordEl.textContent = accepting ? "On" : "Off";
@@ -149,6 +158,8 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
 
   function close(): void {
     dialog.hidden = true;
+    pairCodeEl.hidden = true;
+    pairCodeEl.textContent = "";
     window.clearInterval(timer);
     document.removeEventListener("keydown", onKey);
   }
@@ -175,6 +186,34 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
       say((e as Error).message);
     }
     msgBtn.disabled = false;
+  });
+  offlineSave.addEventListener("click", async () => {
+    const n = Number(offlineEl.value);
+    if (!Number.isInteger(n) || n < 30 || n > 3600) {
+      say("Enter a whole number of seconds from 30 to 3600.");
+      return;
+    }
+    offlineSave.disabled = true;
+    try {
+      await http.adminSetOffline(n);
+      say(`Caregivers are told the band is offline after ${n} seconds without a signal.`);
+      await refresh();
+    } catch (e) {
+      say((e as Error).message);
+    }
+    offlineSave.disabled = false;
+  });
+  pairBtn.addEventListener("click", async () => {
+    pairBtn.disabled = true;
+    try {
+      const r = await http.adminNewPairCode();
+      pairCodeEl.textContent = r.code;
+      pairCodeEl.hidden = false;
+      say("This is the new pair code. It is shown once; the old one no longer works for new caregivers.");
+    } catch (e) {
+      say((e as Error).message);
+    }
+    pairBtn.disabled = false;
   });
   closeBtn.addEventListener("click", close);
 

@@ -24,7 +24,7 @@ Update this file at the end of every work session: overwrite "Now", and move fin
 
 ## Now
 
-All automated checks pass (totals in [[RUN-AND-TEST]], "Checks at a glance"): 51 bot tests, 20 helper tests, 5 app tests, a 63-check browser flow, a 20-check test of the Windows app connector, and a real-tunnel check. Firmware R-01 to R-04 and R-06 compile (Arduino CLI 1.6.0, ESP32 core 4.0.0, 84% flash) but have **not run on the band**. Socket cleanup warnings are REFACTOR A-04.
+All automated checks pass (totals in [[RUN-AND-TEST]], "Checks at a glance"): 53 bot tests, 20 helper tests, 5 app tests, a 69-check browser flow, a 20-check test of the Windows app connector, and a real-tunnel check. Firmware R-01 to R-04 and R-06 compile (Arduino CLI 1.6.0, ESP32 core 4.0.0, 84% flash) but have **not run on the band**. Socket cleanup warnings are REFACTOR A-04.
 
 | Item | State | Notes |
 |---|---|---|

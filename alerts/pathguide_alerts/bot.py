@@ -451,22 +451,67 @@ class AlertBot:
             data = json.loads(self.settings_path.read_text(encoding="utf-8"))
             if isinstance(data.get("accept_mock_events"), bool):
                 self.cfg["accept_mock_events"] = data["accept_mock_events"]
+            if self.valid_offline_after(data.get("offline_after_sec")):
+                self.cfg["offline_after_sec"] = data["offline_after_sec"]
+            if self.valid_pair_code(data.get("pair_code")):
+                self.cfg["pair_code"] = data["pair_code"]
         except FileNotFoundError:
             pass
         except (ValueError, AttributeError, OSError) as e:
             log(f"can't read {self.settings_path}: {e}; using the values from .env and config.json")
 
+    @staticmethod
+    def valid_offline_after(value):
+        return isinstance(value, int) and not isinstance(value, bool) and 30 <= value <= 3600
+
+    @staticmethod
+    def valid_pair_code(value):
+        return (isinstance(value, str) and 6 <= len(value) <= 32 and value.isascii() and value.isalnum()
+                and value != PLACEHOLDERS["pair_code"])
+
+    def _save_settings(self, what, **changes):
+        """Merge the changes into settings.json (call with the lock held), so they last across restarts."""
+        try:
+            try:
+                current = json.loads(self.settings_path.read_text(encoding="utf-8"))
+            except (FileNotFoundError, ValueError):
+                current = {}
+            if not isinstance(current, dict):
+                current = {}
+            current.update(changes)
+            tmp = self.settings_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(current, indent=2), encoding="utf-8")
+            os.replace(tmp, self.settings_path)
+        except OSError as e:
+            log(f"can't save {self.settings_path}: {e} ({what} lasts until the bot restarts)")
+
     def set_accept_mock(self, value):
         """Turn acceptance of test data (source "mock") on or off, and keep the choice across restarts."""
         with self.lock:
             self.cfg["accept_mock_events"] = bool(value)
-            try:
-                tmp = self.settings_path.with_suffix(".tmp")
-                tmp.write_text(json.dumps({"accept_mock_events": bool(value)}, indent=2), encoding="utf-8")
-                os.replace(tmp, self.settings_path)
-            except OSError as e:
-                log(f"can't save {self.settings_path}: {e} (the choice lasts until the bot restarts)")
+            self._save_settings("the choice", accept_mock_events=bool(value))
             log(f"test data from the fake device is now {'accepted' if value else 'refused'}")
+
+    def set_offline_after(self, seconds):
+        """How long without any event before caregivers are told the device is offline (30 to 3600 s)."""
+        with self.lock:
+            self.cfg["offline_after_sec"] = int(seconds)
+            self._save_settings("the choice", offline_after_sec=int(seconds))
+            log(f"the device now counts as offline after {int(seconds)} s without an event")
+
+    def set_pair_code(self, code=None):
+        """Replace the pair code (a new 6-digit one when none is given). Caregivers already paired stay paired.
+        Returns the new code. The code is never logged."""
+        with self.lock:
+            code = code or f"{secrets.randbelow(10 ** 6):06d}"
+            self.cfg["pair_code"] = code
+            self._save_settings("the new pair code", pair_code=code)
+            log("the pair code was changed on the Admin page")
+            return code
+
+    def admin_settings(self):
+        return {"accept_mock_events": bool(self.cfg.get("accept_mock_events")),
+                "offline_after_sec": int(self.cfg.get("offline_after_sec", 90))}
 
     # ---------- admin page (docs/PROTOCOL.md section 6.6) ----------
     def is_admin(self, chat_id):
@@ -574,7 +619,7 @@ class AlertBot:
                 "device": {"online": bool(self.last_seen and not self.offline_alerted),
                            "last_event_ago": ago(self.last_seen), "last_real_ago": ago(self.seen.get("gps")),
                            "last_test_ago": ago(self.seen.get("mock")), "battery": self.battery},
-                "settings": {"accept_mock_events": bool(self.cfg.get("accept_mock_events"))},
+                "settings": self.admin_settings(),
             }
 
     def send_test_message(self):

@@ -97,6 +97,25 @@
         </div>
         <p class="hint">Turn this off for real use, so the fake device cannot send alerts to caregivers.</p>
 
+        <h3>Offline warning</h3>
+        <div class="field-row">
+          <label for="admin-offline">Tell caregivers the band is offline after</label>
+          <input id="admin-offline" type="number" inputmode="numeric" min="30" max="3600" step="10" />
+          <span>seconds</span>
+          <button id="admin-offline-save" class="ghost" type="button">Save</button>
+        </div>
+        <p class="hint">With no signal from the band for this long, caregivers get an offline alert. From 30 to 3600; the default is 90.</p>
+
+        <div id="admin-pair" hidden>
+          <h3>Pair code</h3>
+          <button id="admin-pair-new" class="ghost" type="button">Make a new pair code</button>
+          <p id="admin-pair-code" class="shown-code" role="status" hidden></p>
+          <p class="hint">New caregivers send the bot <code>/start</code> and this code. Caregivers who are already paired stay paired. Only the owner sees this.</p>
+        </div>
+
+        <h3>Set in the .env file</h3>
+        <p class="hint">The sign-in mode, the address the bot listens on, the Telegram token and the device key are not changed here. Change them in <code>.env</code> and restart the bot; the Setup list above shows how they are now.</p>
+
         <h3>Check alerts</h3>
         <button id="admin-msg" class="ghost" type="button">Send a test message to Telegram</button>
         <p id="admin-result" class="hint" role="status"></p>
