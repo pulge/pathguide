@@ -27,6 +27,7 @@ class AlertBot:
         self.stop_event = threading.Event()
         data_file = Path(cfg["data_file"])
         self.data_path = data_file if data_file.is_absolute() else HERE / data_file
+        self.admins = set()        # chat ids of admins; the first caregiver who pairs is one
         self.caregivers = self._load_caregivers()   # chat_id(str) -> first name
         self.fix = None            # (lat, lon, ts)
         self.last_seen = None
@@ -36,7 +37,11 @@ class AlertBot:
         self.source = None         # "gps" or "mock", from the latest event
         self.hazard_last = {}      # hazard kind -> time of the last caregiver message
         self.fix_accuracy = None   # accuracy_m of the latest fix, if the sender gave one
+        self.seen = {}             # source (gps or mock) -> time of the last event from it
         self.events = EventLog()   # feed for the guardian app (in memory only)
+        settings = Path(cfg["settings_file"])
+        self.settings_path = settings if settings.is_absolute() else HERE / settings
+        self._load_settings()
         guardians = Path(cfg["guardians_file"])
         self.pairing = AppPairing(guardians if guardians.is_absolute() else HERE / guardians)
         self.pair_fails = {}       # chat_id -> [wrong /start codes, blocked until]
@@ -47,9 +52,11 @@ class AlertBot:
     # ---------- persistence ----------
     def _load_caregivers(self):
         try:
-            caregivers = json.loads(self.data_path.read_text(encoding="utf-8")).get("caregivers", {})
+            data = json.loads(self.data_path.read_text(encoding="utf-8"))
+            caregivers = data.get("caregivers", {})
             if not isinstance(caregivers, dict):
                 raise ValueError("'caregivers' must be an object")
+            self.admins = {str(a) for a in data.get("admins", []) if str(a) in caregivers}
             return caregivers
         except FileNotFoundError:
             return {}
@@ -65,7 +72,8 @@ class AlertBot:
     def _save_caregivers(self):
         try:
             tmp = self.data_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"caregivers": self.caregivers}, indent=2), encoding="utf-8")
+            tmp.write_text(json.dumps({"caregivers": self.caregivers, "admins": sorted(self.admins)}, indent=2),
+                           encoding="utf-8")
             os.replace(tmp, self.data_path)
         except OSError as e:
             log(f"can't save {self.data_path}: {e} (pairings are kept in memory only)")
@@ -147,6 +155,7 @@ class AlertBot:
 
         with self.lock:
             self.last_seen = time.time()
+            self.seen[source] = self.last_seen
             if self.offline_alerted:
                 self.offline_alerted = False
                 log("device back online")
@@ -313,9 +322,15 @@ class AlertBot:
                 return self.send(chat_id, TEXT["bad_code"])
             self.pair_fails.pop(chat_id, None)
             self.caregivers[chat_id] = name
+            first = not self.admins
+            if first:
+                self.admins.add(chat_id)
+                log(f"{name} ({chat_id}) is the first caregiver to pair, so they are the admin")
             self._save_caregivers()
             log(f"paired {name} ({chat_id})")
             self.send(chat_id, TEXT["paired"].format(name=name, help=TEXT["help"]))
+            if first:
+                self.send(chat_id, TEXT["admin_made"])
             self.broadcast(TEXT["joined"].format(name=name), exclude=chat_id)
             return
         if not paired:
@@ -366,6 +381,7 @@ class AlertBot:
             if self.pairing.revoke_chat(chat_id):
                 log(f"signed out the guardian app phones of {name} ({chat_id})")
             self.caregivers.pop(chat_id, None)
+            self.admins.discard(chat_id)
             self.tracking.pop(chat_id, None)
             self._save_caregivers()
             log(f"unpaired {name} ({chat_id})")
@@ -410,6 +426,82 @@ class AlertBot:
     def _mark_acked(self, sos_event, name):
         sos_event["ack"] = {"by": name, "ts": int(time.time() * 1000)}
         self._log_event("sos_ack", {"by": name, "sos_id": sos_event["id"]})
+
+    # ---------- settings changed on the admin page ----------
+    def _load_settings(self):
+        try:
+            data = json.loads(self.settings_path.read_text(encoding="utf-8"))
+            if isinstance(data.get("accept_mock_events"), bool):
+                self.cfg["accept_mock_events"] = data["accept_mock_events"]
+        except FileNotFoundError:
+            pass
+        except (ValueError, AttributeError, OSError) as e:
+            log(f"can't read {self.settings_path}: {e}; using config.json values")
+
+    def set_accept_mock(self, value):
+        """Turn acceptance of test data (source "mock") on or off, and keep the choice across restarts."""
+        with self.lock:
+            self.cfg["accept_mock_events"] = bool(value)
+            try:
+                tmp = self.settings_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps({"accept_mock_events": bool(value)}, indent=2), encoding="utf-8")
+                os.replace(tmp, self.settings_path)
+            except OSError as e:
+                log(f"can't save {self.settings_path}: {e} (the choice lasts until the bot restarts)")
+            log(f"test data from the fake device is now {'accepted' if value else 'refused'}")
+
+    # ---------- admin page (docs/PROTOCOL.md section 6.6) ----------
+    def is_admin(self, chat_id):
+        configured = {str(c) for c in self.cfg.get("admin_chat_ids", [])}
+        return chat_id in self.caregivers and (chat_id in self.admins or chat_id in configured)
+
+    def setup_checks(self, app_served):
+        """What still needs doing before real use. Each item: id, state (ok, warn, todo), label, detail. No secrets."""
+        cfg, now = self.cfg, time.time()
+        real = self.seen.get("gps")
+        host = cfg["listen_host"]
+        checks = [
+            ("telegram", "ok" if cfg.get("bot_token") else "todo", "Telegram bot",
+             "The bot token is set." if cfg.get("bot_token") else "Set bot_token in alerts/config.json."),
+            ("caregivers", "ok" if self.caregivers else "todo", "Caregivers",
+             f"{len(self.caregivers)} paired." if self.caregivers else "Nobody is paired. Send /start and the pair code to the bot in Telegram."),
+            ("pair_code", "ok" if len(cfg.get("pair_code", "")) >= 6 else "warn", "Pair code",
+             "Long enough." if len(cfg.get("pair_code", "")) >= 6 else "Under 6 characters. Anyone who finds the bot could guess it. Use a longer pair_code."),
+            ("device_key", "ok" if cfg.get("device_key") else "warn", "Device key",
+             "Set. The PathGuide server must send it as X-Device-Key." if cfg.get("device_key") else "Not set: any device on the network can post events. Set device_key."),
+            ("network", "ok" if host in ("127.0.0.1", "localhost", "::1") else "warn", "Who can reach the bot",
+             "Only this computer (a tunnel connects locally)." if host in ("127.0.0.1", "localhost", "::1") else f"It listens on {host}: anyone on the same Wi-Fi can reach it."),
+            ("app", "ok" if app_served else "warn", "Guardian app",
+             "Built and served by the bot." if app_served else "mobile/dist is missing. Run npm run build in mobile/."),
+            ("real_events", "ok" if real and now - real < 600 else "todo", "Events from the real device",
+             f"Last one {int(now - real)} s ago." if real else "None yet. Point the PathGuide server at this bot (see alerts/README.md)."),
+            ("test_data", "warn" if cfg.get("accept_mock_events") else "ok", "Test data",
+             "Test data from the fake device is accepted. Turn it off for real use." if cfg.get("accept_mock_events") else "Refused: only real events are accepted."),
+        ]
+        return [{"id": i, "state": st, "label": lb, "detail": d} for i, st, lb, d in checks]
+
+    def admin_overview(self, current_session_id, app_served):
+        with self.lock:
+            now = time.time()
+            ago = lambda ts: int(now - ts) if ts else None
+            phones = [dict(p, admin=self.is_admin(p["chat_id"]), current=(p["id"] == current_session_id))
+                      for p in self.pairing.list_sessions()]
+            return {
+                "v": 1,
+                "checks": self.setup_checks(app_served),
+                "phones": phones,
+                "caregivers": [{"name": n, "admin": self.is_admin(c)} for c, n in self.caregivers.items()],
+                "device": {"online": bool(self.last_seen and not self.offline_alerted),
+                           "last_event_ago": ago(self.last_seen), "last_real_ago": ago(self.seen.get("gps")),
+                           "last_test_ago": ago(self.seen.get("mock")), "battery": self.battery},
+                "settings": {"accept_mock_events": bool(self.cfg.get("accept_mock_events"))},
+            }
+
+    def send_test_message(self):
+        """A plain message to every paired caregiver, to prove that caregiver alerts reach Telegram."""
+        with self.lock:
+            delivered = self.broadcast(TEXT["admin_test"])
+            return {"sent": len(delivered), "caregivers": len(self.caregivers)}
 
     # ---------- guardian app (docs/PROTOCOL.md section 6) ----------
     def _log_event(self, etype, detail=None):

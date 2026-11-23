@@ -105,6 +105,7 @@ class AlertBotTest(unittest.TestCase):
                    listen_port=0, telegram_api=self.tg.url, poll_timeout_sec=1,
                    offline_after_sec=2, sos_repeat_sec=1, sos_max_repeats=2,
                    guardians_file=str(Path(self.tmp.name) / "guardians.json"), app_dir=str(self.app_dir),
+                   settings_file=str(Path(self.tmp.name) / "settings.json"),
                    data_file=str(Path(self.tmp.name) / "caregivers.json"))
         self.bot, self.server = alert_bot.start(cfg)
         self.events = f"http://127.0.0.1:{self.server.server_port}/event"
@@ -336,6 +337,91 @@ class AlertBotTest(unittest.TestCase):
         self.assertEqual(self.api("GET", "/api/state")[0], 200)  # Gia's phone is still signed in
         self.assertEqual(self.api("POST", "/api/signout", token=other, body={})[0], 401)  # already signed out
         self.assertIsNone(AppPairing(self.bot.pairing.path).check(other))  # and it stays signed out after a restart
+
+    def test_first_caregiver_is_admin_and_admin_calls_are_admins_only(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
+        self.assertEqual(self.api("GET", "/api/state", token=ana)[1]["me"], {"name": "Ana", "admin": True})
+        self.assertEqual(self.api("GET", "/api/state", token=ben)[1]["me"], {"name": "Ben", "admin": False})
+        self.assertEqual(self.api("GET", "/api/state")[1]["me"], {"name": "Gia", "admin": False})  # not paired in Telegram
+        self.assertTrue(wait_for(lambda: any("PathGuide admin" in t for t in self.tg.texts(1))))
+        self.assertFalse(any("PathGuide admin" in t for t in self.tg.texts(2)))
+        self.assertEqual(self.api("GET", "/api/admin/overview", token=None)[0], 401)
+        self.assertEqual(self.api("GET", "/api/admin/overview", token=ben)[0], 403)
+        for method, path, body in [("POST", "/api/admin/test-message", {}), ("POST", "/api/admin/settings", {"accept_mock_events": False}),
+                                   ("POST", "/api/admin/sessions/0123456789/revoke", {})]:
+            self.assertEqual(self.api(method, path, token=ben, body=body)[0], 403, path)
+        self.assertTrue(self.bot.cfg["accept_mock_events"])  # nothing changed
+        self.assertEqual(self.api("GET", "/api/admin/overview", token=ana)[0], 200)
+        saved = json.loads(Path(self.bot.data_path).read_text())
+        self.assertEqual(saved["admins"], ["1"])
+        self.assertEqual(self.bot.__class__(self.bot.cfg).admins, {"1"})  # the admin survives a restart
+
+    def test_admin_overview_has_the_setup_checks_and_no_secrets(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        self.post({"type": "heartbeat", "lat": 14.597, "lon": 121.0338, "battery": 50, "source": "mock"})
+        status, ov = self.api("GET", "/api/admin/overview", token=ana)
+        self.assertEqual(status, 200)
+        checks = {c["id"]: c for c in ov["checks"]}
+        self.assertEqual({k: checks[k]["state"] for k in ("telegram", "caregivers", "pair_code", "device_key", "network", "app", "real_events", "test_data")},
+                         {"telegram": "ok", "caregivers": "ok", "pair_code": "warn",  # the test pair code is 4 characters
+                          "device_key": "ok", "network": "ok", "app": "ok", "real_events": "todo", "test_data": "warn"})
+        self.assertEqual(sorted((p["name"], p["admin"], p["current"]) for p in ov["phones"]), [("Ana", True, True), ("Gia", False, False)])  # order within one second is not meaningful
+        self.assertEqual(ov["caregivers"], [{"name": "Ana", "admin": True}])
+        self.assertIsNone(ov["device"]["last_real_ago"])
+        self.assertLess(ov["device"]["last_test_ago"], 5)
+        self.assertTrue(ov["settings"]["accept_mock_events"])
+        blob = json.dumps(ov)
+        for secret in (TOKEN, "4821", "k3y", ana, self.token):  # bot token, pair code, device key, session tokens
+            self.assertNotIn(secret, blob)
+        self.post({"type": "heartbeat", "source": "gps", "lat": 14.597, "lon": 121.0338})
+        again = {c["id"]: c["state"] for c in self.api("GET", "/api/admin/overview", token=ana)[1]["checks"]}
+        self.assertEqual(again["real_events"], "ok")  # a real event has now been seen
+
+    def test_admin_can_sign_out_another_phone(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        phones = self.api("GET", "/api/admin/overview", token=ana)[1]["phones"]
+        gia = next(p for p in phones if p["name"] == "Gia")
+        self.assertEqual(self.api("POST", f"/api/admin/sessions/{gia['id']}/revoke", token=ana, body={})[0], 200)
+        self.assertEqual(self.api("GET", "/api/state")[0], 401)  # Gia's phone is out
+        self.assertEqual(self.api("GET", "/api/state", token=ana)[0], 200)
+        self.assertEqual(self.api("POST", f"/api/admin/sessions/{gia['id']}/revoke", token=ana, body={})[0], 404)  # already gone
+        self.assertEqual(self.api("POST", "/api/admin/sessions/zz/revoke", token=ana, body={})[0], 404)
+
+    def test_admin_can_turn_test_data_off_and_it_stays_off(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        self.assertEqual(self.post({"type": "heartbeat", "source": "mock"}), 200)
+        self.assertEqual(self.api("POST", "/api/admin/settings", token=ana, body={"accept_mock_events": "no"})[0], 400)
+        self.assertEqual(self.api("POST", "/api/admin/settings", token=ana, body={"accept_mock_events": False})[0], 200)
+        self.assertEqual(self.post({"type": "heartbeat", "source": "mock"}), 400)
+        self.assertFalse(self.api("GET", "/api/admin/overview", token=ana)[1]["settings"]["accept_mock_events"])
+        self.bot.cfg["accept_mock_events"] = True  # as if the bot restarted with config.json saying true
+        self.bot._load_settings()
+        self.assertFalse(self.bot.cfg["accept_mock_events"])  # the admin's choice wins over config.json
+
+    def test_admin_test_message_reaches_every_caregiver(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        ana = self.sign_in("1", "Ana")
+        status, body = self.api("POST", "/api/admin/test-message", token=ana, body={})
+        self.assertEqual((status, body["sent"], body["caregivers"]), (200, 2, 2))
+        for chat in (1, 2):
+            self.assertTrue(wait_for(lambda c=chat: any("Test message from the PathGuide admin page" in t for t in self.tg.texts(c))))
+
+    def test_admin_list_in_config_and_unpair_removes_admin(self):
+        self.bot.cfg["admin_chat_ids"] = ["2"]
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
+        self.assertEqual(self.api("GET", "/api/admin/overview", token=ben)[0], 200)  # admin by config, not first
+        self.tg.text(1, "/unpair")
+        self.assertTrue(wait_for(lambda: "1" not in self.bot.caregivers))
+        self.assertNotIn("1", self.bot.admins)
+        self.assertEqual(self.api("GET", "/api/admin/overview", token=ana)[0], 401)  # Ana's phones were signed out too
 
     def test_mock_events_can_be_turned_off(self):
         self.assertEqual(self.post({"type": "heartbeat", "source": "mock"}), 200)

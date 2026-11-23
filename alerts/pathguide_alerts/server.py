@@ -13,6 +13,7 @@ from .bot import AlertBot
 from .util import HERE, log
 
 ACK_PATH = re.compile(r"^/api/events/([0-9]{13}-[0-9]{6})/ack$")
+REVOKE_PATH = re.compile(r"^/api/admin/sessions/([0-9a-f]{10})/revoke$")
 CONTENT_TYPES = {".webmanifest": "application/manifest+json", ".js": "text/javascript",
                  ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8", ".css": "text/css"}
 
@@ -62,6 +63,16 @@ def make_handler(bot):
                 self._reply(401, {"ok": False, "error": "not signed in: get a code with /appcode in Telegram"})
             return session
 
+        def _admin(self):
+            """The signed-in admin. Otherwise sends 401 (not signed in) or 403 (not an admin) and returns None."""
+            session = self._guardian()
+            if session is None:
+                return None
+            if not bot.is_admin(session["chat_id"]):
+                self._reply(403, {"ok": False, "error": "admins only"})
+                return None
+            return session
+
         def _static(self, path):
             if root is None:
                 return self._reply(404, {"ok": False, "error": "not found"})
@@ -82,8 +93,16 @@ def make_handler(bot):
                 # Location only for a signed-in guardian: this address may be reachable from the internet.
                 return self._reply(200, bot.status_json() if self._session() else {"ok": True})
             if url.path == "/api/state":
-                if self._guardian():
-                    self._reply(200, bot.app_state())
+                session = self._guardian()
+                if session:
+                    state = bot.app_state()
+                    state["me"] = {"name": session["name"], "admin": bot.is_admin(session["chat_id"])}
+                    self._reply(200, state)
+                return
+            if url.path == "/api/admin/overview":
+                session = self._admin()
+                if session:
+                    self._reply(200, bot.admin_overview(session["id"], root is not None))
                 return
             if url.path == "/api/events":
                 if self._guardian():
@@ -112,6 +131,8 @@ def make_handler(bot):
             path = urlsplit(self.path).path
             if path == "/api/pair":
                 return self._post_pair(raw, length)
+            if path.startswith("/api/admin/"):
+                return self._post_admin(path, raw, length)
             if path == "/api/signout":
                 if self._guardian() is not None:  # signs out only the phone that asked
                     bot.pairing.revoke_token(self.headers.get("Authorization", "")[7:])
@@ -154,6 +175,29 @@ def make_handler(bot):
             token, name = result
             self._send(200, "application/json", json.dumps({"ok": True, "token": token, "name": name}).encode(),
                        {"Cache-Control": "no-store"})
+
+        def _post_admin(self, path, raw, length):
+            session = self._admin()
+            if session is None:
+                return
+            revoke = REVOKE_PATH.match(path)
+            if revoke:
+                if not bot.pairing.revoke_id(revoke.group(1)):
+                    return self._reply(404, {"ok": False, "error": "no such phone"})
+                log(f"admin {session['name']} signed out phone {revoke.group(1)}")
+                return self._reply(200, {"ok": True})
+            if path == "/api/admin/test-message":
+                return self._reply(200, dict(bot.send_test_message(), ok=True))
+            if path == "/api/admin/settings":
+                try:
+                    body = json.loads(raw) if 0 < length <= 4096 else None
+                except ValueError:
+                    body = None
+                if not isinstance(body, dict) or not isinstance(body.get("accept_mock_events"), bool):
+                    return self._reply(400, {"ok": False, "error": 'send {"accept_mock_events": true or false}'})
+                bot.set_accept_mock(body["accept_mock_events"])
+                return self._reply(200, {"ok": True, "settings": {"accept_mock_events": body["accept_mock_events"]}})
+            self._reply(404, {"ok": False, "error": "not found"})
 
         def _post_ack(self, event_id):
             session = self._guardian()

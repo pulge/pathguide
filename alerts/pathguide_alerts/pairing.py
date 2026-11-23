@@ -35,6 +35,7 @@ class AppPairing:
         self.lock = threading.Lock()
         self.codes = {}      # code -> {"chat_id", "name", "expires"}
         self.wrong = 0
+        self.last_seen = {}   # sha256(token) -> time of the last request (memory only)
         self.sessions = self._load()   # sha256(token) -> {"chat_id", "name", "created"}
 
     # ---------- persistence (hashes only, never the tokens themselves) ----------
@@ -114,8 +115,31 @@ class AppPairing:
         if not token:
             return None
         with self.lock:
-            session = self.sessions.get(_hash(token))
-            return dict(session) if session else None
+            h = _hash(token)
+            session = self.sessions.get(h)
+            if not session:
+                return None
+            self.last_seen[h] = time.time()
+            return dict(session, id=h[:10])
+
+    def list_sessions(self):
+        """Every signed-in phone, newest sign-in first, for the admin page. Ids are short and not secret-bearing."""
+        with self.lock:
+            rows = [{"id": h[:10], "chat_id": s["chat_id"], "name": s["name"], "created": s["created"],
+                     "last_seen_ago": (int(time.time() - self.last_seen[h]) if h in self.last_seen else None)}
+                    for h, s in self.sessions.items()]
+            return sorted(rows, key=lambda r: -r["created"])
+
+    def revoke_id(self, session_id):
+        """Sign out one phone by its short id (admin page). Returns True if it was signed in."""
+        with self.lock:
+            hits = [h for h in self.sessions if h[:10] == session_id]
+            if len(session_id) != 10 or len(hits) != 1:
+                return False
+            del self.sessions[hits[0]]
+            self.last_seen.pop(hits[0], None)
+            self._save()
+            return True
 
     def revoke_token(self, token):
         """Sign out one phone. Returns True if that token was signed in."""

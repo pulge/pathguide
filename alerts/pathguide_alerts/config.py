@@ -17,6 +17,8 @@ DEFAULTS = {
     "live_period_sec": 3600,    # /track live-location duration
     "low_battery_pct": 20,
     "hazard_repeat_sec": 60,    # same hazard kind is sent to caregivers at most this often
+    "admin_chat_ids": [],        # Telegram chat ids that are admins besides the first caregiver who paired
+    "settings_file": "settings.json",  # settings changed on the admin page (gitignored)
     "accept_mock_events": True,  # set false for real use: events marked source "mock" (fake device, tests) are refused
     "guardians_file": "guardians.json",  # signed-in guardian phones (hashes only), next to caregivers.json
     "app_dir": "../mobile/dist",  # built guardian app served at /, relative to alerts/ (empty = off)

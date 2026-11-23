@@ -34,6 +34,8 @@ TEXT = {
     "low_batt": "🔋 PathGuide battery is low ({pct}%).",
     "hazard_obstacle_close": "⚠️ Obstacle warning: PathGuide alerted the wearer to something {near}.",
     "mock_tag": "[TEST] ",
+    "admin_test": "✅ Test message from the PathGuide admin page. If you can read this, caregiver alerts work.",
+    "admin_made": "You are the PathGuide admin: the first caregiver to pair is the admin.",
     "track_start": "Live location started for {mins} minutes. Use /stoptrack to stop.",
     "track_stop": "Live location stopped.",
     "track_none": "Live location isn't running.",
