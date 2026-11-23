@@ -317,6 +317,7 @@ class AlertBotTest(unittest.TestCase):
     def test_appcode_needs_pairing_and_unpair_signs_phones_out(self):
         self.tg.text(7, "/appcode")
         self.assertTrue(wait_for(lambda: any("not paired" in t for t in self.tg.texts(7))))
+        self.pair(5, "Owner")  # the first caregiver is the owner and cannot unpair; Ana is a regular caregiver
         self.pair(1, "Ana")
         token = self.sign_in("1", "Ana")
         self.assertEqual(self.api("GET", "/api/state", token=token)[0], 200)
@@ -342,11 +343,11 @@ class AlertBotTest(unittest.TestCase):
         self.pair(1, "Ana")
         self.pair(2, "Ben")
         ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
-        self.assertEqual(self.api("GET", "/api/state", token=ana)[1]["me"], {"name": "Ana", "admin": True})
-        self.assertEqual(self.api("GET", "/api/state", token=ben)[1]["me"], {"name": "Ben", "admin": False})
-        self.assertEqual(self.api("GET", "/api/state")[1]["me"], {"name": "Gia", "admin": False})  # not paired in Telegram
-        self.assertTrue(wait_for(lambda: any("PathGuide admin" in t for t in self.tg.texts(1))))
-        self.assertFalse(any("PathGuide admin" in t for t in self.tg.texts(2)))
+        self.assertEqual(self.api("GET", "/api/state", token=ana)[1]["me"], {"name": "Ana", "admin": True, "owner": True})
+        self.assertEqual(self.api("GET", "/api/state", token=ben)[1]["me"], {"name": "Ben", "admin": False, "owner": False})
+        self.assertEqual(self.api("GET", "/api/state")[1]["me"], {"name": "Gia", "admin": False, "owner": False})  # not paired in Telegram
+        self.assertTrue(wait_for(lambda: any("PathGuide owner" in t for t in self.tg.texts(1))))
+        self.assertFalse(any("PathGuide owner" in t for t in self.tg.texts(2)))
         self.assertEqual(self.api("GET", "/api/admin/overview", token=None)[0], 401)
         self.assertEqual(self.api("GET", "/api/admin/overview", token=ben)[0], 403)
         for method, path, body in [("POST", "/api/admin/test-message", {}), ("POST", "/api/admin/settings", {"accept_mock_events": False}),
@@ -355,8 +356,9 @@ class AlertBotTest(unittest.TestCase):
         self.assertTrue(self.bot.cfg["accept_mock_events"])  # nothing changed
         self.assertEqual(self.api("GET", "/api/admin/overview", token=ana)[0], 200)
         saved = json.loads(Path(self.bot.data_path).read_text())
-        self.assertEqual(saved["admins"], ["1"])
-        self.assertEqual(self.bot.__class__(self.bot.cfg).admins, {"1"})  # the admin survives a restart
+        self.assertEqual((saved["owner"], saved["admins"]), ("1", ["1"]))
+        again = self.bot.__class__(self.bot.cfg)
+        self.assertEqual((again.owner, again.admins), ("1", {"1"}))  # the owner survives a restart
 
     def test_admin_overview_has_the_setup_checks_and_no_secrets(self):
         self.pair(1, "Ana")
@@ -369,13 +371,15 @@ class AlertBotTest(unittest.TestCase):
                          {"telegram": "ok", "caregivers": "ok", "pair_code": "warn",  # the test pair code is 4 characters
                           "device_key": "ok", "network": "ok", "app": "ok", "real_events": "todo", "test_data": "warn"})
         self.assertEqual(sorted((p["name"], p["admin"], p["current"]) for p in ov["phones"]), [("Ana", True, True), ("Gia", False, False)])  # order within one second is not meaningful
-        self.assertEqual(ov["caregivers"], [{"name": "Ana", "admin": True}])
+        self.assertEqual([(c["name"], c["role"]) for c in ov["caregivers"]], [("Ana", "owner")])
+        self.assertEqual(ov["me"], {"owner": True})
         self.assertIsNone(ov["device"]["last_real_ago"])
         self.assertLess(ov["device"]["last_test_ago"], 5)
         self.assertTrue(ov["settings"]["accept_mock_events"])
         blob = json.dumps(ov)
         for secret in (TOKEN, "4821", "k3y", ana, self.token):  # bot token, pair code, device key, session tokens
             self.assertNotIn(secret, blob)
+        self.assertNotIn("chat_id", blob)  # Telegram ids stay on the server
         self.post({"type": "heartbeat", "source": "gps", "lat": 14.597, "lon": 121.0338})
         again = {c["id"]: c["state"] for c in self.api("GET", "/api/admin/overview", token=ana)[1]["checks"]}
         self.assertEqual(again["real_events"], "ok")  # a real event has now been seen
@@ -423,16 +427,83 @@ class AlertBotTest(unittest.TestCase):
         for chat in (1, 2):
             self.assertTrue(wait_for(lambda c=chat: any("Test message from the PathGuide admin page" in t for t in self.tg.texts(c))))
 
-    def test_admin_list_in_config_and_unpair_removes_admin(self):
+    def caregiver_ids(self, token):
+        ov = self.api("GET", "/api/admin/overview", token=token)[1]
+        return {c["name"]: c["id"] for c in ov["caregivers"]}
+
+    def test_the_owner_cannot_unpair_or_be_changed(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        ana = self.sign_in("1", "Ana")
+        self.tg.text(1, "/unpair")
+        self.assertTrue(wait_for(lambda: any("cannot unpair yourself" in t for t in self.tg.texts(1))))
+        self.assertIn("1", self.bot.caregivers)
+        self.assertEqual(self.api("GET", "/api/admin/overview", token=ana)[0], 200)  # still signed in and still an admin
+        ids = self.caregiver_ids(ana)
+        status, body = self.api("POST", f"/api/admin/caregivers/{ids['Ana']}/admin", token=ana, body={"admin": False})
+        self.assertEqual(status, 403)  # not even the owner can remove the owner
+        self.assertIn("always an admin", body["error"])
+        self.assertTrue(self.bot.is_admin("1"))
+
+    def test_admins_can_add_admins_but_only_the_owner_can_remove_one(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        self.pair(3, "Cy")
+        ana, ben, cy = self.sign_in("1", "Ana"), self.sign_in("2", "Ben"), self.sign_in("3", "Cy")
+        ids = self.caregiver_ids(ana)
+        grant = lambda token, who, on: self.api("POST", f"/api/admin/caregivers/{ids[who]}/admin", token=token, body={"admin": on})
+        self.assertEqual(self.api("GET", "/api/admin/overview", token=ben)[0], 403)
+        self.assertEqual(grant(ben, "Cy", True)[0], 403)  # a regular guardian cannot make admins
+        self.assertEqual(grant(ana, "Ben", True)[0], 200)  # the owner makes Ben an admin
+        self.assertTrue(wait_for(lambda: any("now a PathGuide admin" in t for t in self.tg.texts(2))))
+        self.assertEqual(self.api("GET", "/api/state", token=ben)[1]["me"], {"name": "Ben", "admin": True, "owner": False})
+        self.assertEqual(self.api("GET", "/api/admin/overview", token=ben)[1]["me"], {"owner": False})
+        self.assertEqual(grant(ben, "Cy", True)[0], 200)  # an admin can add another admin
+        self.assertEqual(grant(ben, "Cy", False)[0], 403)  # but cannot remove one
+        self.assertIn("only the owner", grant(ben, "Cy", False)[1]["error"])
+        self.assertEqual(grant(ben, "Ana", False)[0], 403)  # and certainly not the owner
+        saved = json.loads(Path(self.bot.data_path).read_text())
+        self.assertEqual((saved["owner"], saved["admins"]), ("1", ["1", "2", "3"]))
+        self.assertEqual(grant(ana, "Cy", False)[0], 200)  # the owner removes Cy
+        self.assertTrue(wait_for(lambda: any("no longer a PathGuide admin" in t for t in self.tg.texts(3))))
+        self.assertEqual(self.api("GET", "/api/admin/overview", token=cy)[0], 403)
+        self.assertEqual(grant(ana, "Cy", False)[0], 200)  # removing someone who is not an admin is harmless
+        roles = {c["name"]: c["role"] for c in self.api("GET", "/api/admin/overview", token=ana)[1]["caregivers"]}
+        self.assertEqual(roles, {"Ana": "owner", "Ben": "admin", "Cy": "guardian"})
+        again = self.bot.__class__(self.bot.cfg)
+        self.assertEqual((again.owner, again.admins), ("1", {"1", "2"}))  # all of it survives a restart
+
+    def test_admin_requests_are_checked(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        self.assertEqual(self.api("POST", "/api/admin/caregivers/0123456789/admin", token=ana, body={"admin": True})[0], 404)
+        ids = self.caregiver_ids(ana)
+        self.assertEqual(self.api("POST", f"/api/admin/caregivers/{ids['Ana']}/admin", token=ana, body={"admin": "yes"})[0], 400)
+        self.assertEqual(self.api("POST", f"/api/admin/caregivers/{ids['Ana']}/admin", token=None, body={"admin": True})[0], 401)
+
+    def test_an_admin_set_in_config_is_changed_there_not_in_the_app(self):
         self.bot.cfg["admin_chat_ids"] = ["2"]
         self.pair(1, "Ana")
         self.pair(2, "Ben")
         ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
         self.assertEqual(self.api("GET", "/api/admin/overview", token=ben)[0], 200)  # admin by config, not first
-        self.tg.text(1, "/unpair")
-        self.assertTrue(wait_for(lambda: "1" not in self.bot.caregivers))
-        self.assertNotIn("1", self.bot.admins)
-        self.assertEqual(self.api("GET", "/api/admin/overview", token=ana)[0], 401)  # Ana's phones were signed out too
+        ids = self.caregiver_ids(ana)
+        status, body = self.api("POST", f"/api/admin/caregivers/{ids['Ben']}/admin", token=ana, body={"admin": False})
+        self.assertEqual(status, 400)
+        self.assertIn("config.json", body["error"])
+        ov = self.api("GET", "/api/admin/overview", token=ana)[1]
+        self.assertTrue(next(c for c in ov["caregivers"] if c["name"] == "Ben")["via_config"])
+
+    def test_unpairing_a_promoted_admin_removes_their_rights_and_phones(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
+        self.api("POST", f"/api/admin/caregivers/{self.caregiver_ids(ana)['Ben']}/admin", token=ana, body={"admin": True})
+        self.assertEqual(self.api("GET", "/api/admin/overview", token=ben)[0], 200)
+        self.tg.text(2, "/unpair")
+        self.assertTrue(wait_for(lambda: "2" not in self.bot.caregivers))
+        self.assertNotIn("2", self.bot.admins)
+        self.assertEqual(self.api("GET", "/api/admin/overview", token=ben)[0], 401)  # Ben's phone was signed out too
 
     def test_an_install_from_before_roles_gets_an_admin(self):
         old = Path(self.tmp.name) / "old-caregivers.json"

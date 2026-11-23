@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- The first caregiver to pair is the **owner**: always an admin, cannot be removed, cannot unpair. Admins can make other paired caregivers admins from a new Caregivers list in the Admin dialog; only the owner can remove an admin. An older `caregivers.json` gets an owner automatically. The admin page no longer receives Telegram ids.
 - `python tools/pathguide.py setup|check|start|send`: one script that sets up (config with generated keys, app install and build), checks what is running (and spots an old bot), starts the bot with an optional simulated wearer and phone link, and sends demo events. The public example pair code and device key are now treated as unset and replaced, and the admin checklist flags them.
 - An install that was paired before roles existed now gets an admin automatically: the first caregiver in `caregivers.json`.
 - Guardian app login first: a loading screen and an opaque login page before any map, with the PathGuide mark. The first caregiver to pair in Telegram is the admin, and sees an **Admin** button with a setup checklist, the phones signed in (with Sign out for each), a switch for test data, and a Telegram test message. A browser test (`tools/e2e/guardian_flow.py`) covers the whole flow.

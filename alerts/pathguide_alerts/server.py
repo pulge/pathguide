@@ -14,6 +14,7 @@ from .util import HERE, log
 
 ACK_PATH = re.compile(r"^/api/events/([0-9]{13}-[0-9]{6})/ack$")
 REVOKE_PATH = re.compile(r"^/api/admin/sessions/([0-9a-f]{10})/revoke$")
+ADMIN_PATH = re.compile(r"^/api/admin/caregivers/([0-9a-f]{10})/admin$")
 CONTENT_TYPES = {".webmanifest": "application/manifest+json", ".js": "text/javascript",
                  ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8", ".css": "text/css"}
 
@@ -96,13 +97,13 @@ def make_handler(bot):
                 session = self._guardian()
                 if session:
                     state = bot.app_state()
-                    state["me"] = {"name": session["name"], "admin": bot.is_admin(session["chat_id"])}
+                    state["me"] = {"name": session["name"], "admin": bot.is_admin(session["chat_id"]), "owner": session["chat_id"] == bot.owner}
                     self._reply(200, state)
                 return
             if url.path == "/api/admin/overview":
                 session = self._admin()
                 if session:
-                    self._reply(200, bot.admin_overview(session["id"], root is not None))
+                    self._reply(200, bot.admin_overview(session, root is not None))
                 return
             if url.path == "/api/events":
                 if self._guardian():
@@ -188,6 +189,16 @@ def make_handler(bot):
                     return self._reply(404, {"ok": False, "error": "no such phone"})
                 log(f"admin {session['name']} signed out phone {revoke.group(1)}")
                 return self._reply(200, {"ok": True})
+            promote = ADMIN_PATH.match(path)
+            if promote:
+                try:
+                    body = json.loads(raw) if 0 < length <= 4096 else None
+                except ValueError:
+                    body = None
+                if not isinstance(body, dict) or not isinstance(body.get("admin"), bool):
+                    return self._reply(400, {"ok": False, "error": 'send {"admin": true or false}'})
+                status, message = bot.set_admin(session["chat_id"], promote.group(1), body["admin"])
+                return self._reply(status, {"ok": status == 200, "message": message} if status == 200 else {"ok": False, "error": message})
             if path == "/api/admin/test-message":
                 return self._reply(200, dict(bot.send_test_message(), ok=True))
             if path == "/api/admin/settings":

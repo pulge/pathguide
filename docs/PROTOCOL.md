@@ -197,11 +197,14 @@ Guards: 5 wrong guesses while a code is waiting cancel every waiting code, so a 
 
 ### 6.6 Roles and admin calls (CURRENT in the alert bot)
 
-`GET /api/state` also returns `"me": { "name": "Ana", "admin": true }` for the signed-in guardian. The first caregiver who pairs in Telegram is the admin (stored in `caregivers.json` as `admins`); the config list `admin_chat_ids` adds more. `/unpair` removes admin rights. Every call below needs a signed-in admin: 401 if not signed in, 403 if not an admin.
+`GET /api/state` also returns `"me": { "name": "Ana", "admin": true, "owner": true }` for the signed-in guardian.
+
+**Roles.** The first caregiver who pairs in Telegram is the **owner** (stored in `caregivers.json` as `owner`): always an admin, and nobody can change that, including the owner. The owner cannot `/unpair`. Any admin can make another paired caregiver an admin; **only the owner can remove an admin**. An admin listed in `admin_chat_ids` in `config.json` is changed there, not in the app. `/unpair` by an admin removes their admin rights and signs out their phones. To hand the owner role to someone else, edit `owner` in `caregivers.json` and restart the bot. Every call below needs a signed-in admin: 401 if not signed in, 403 if not an admin.
 
 | Call | What it does |
 |---|---|
-| `GET /api/admin/overview` | `{ "v": 1, "checks": [{id, state: "ok"/"warn"/"todo", label, detail}], "phones": [{id, name, admin, current, last_seen_ago}], "caregivers": [{name, admin}], "device": {online, last_event_ago, last_real_ago, last_test_ago, battery}, "settings": {accept_mock_events} }`. Ages are seconds on the bot's clock. It never contains the bot token, pair code, device key or any session token. |
+| `GET /api/admin/overview` | `{ "v": 1, "checks": [{id, state: "ok"/"warn"/"todo", label, detail}], "phones": [{id, name, admin, role, current, last_seen_ago}], "me": {owner}, "caregivers": [{id, name, role: "owner"/"admin"/"guardian", admin, via_config}], "device": {online, last_event_ago, last_real_ago, last_test_ago, battery}, "settings": {accept_mock_events} }`. Ages are seconds on the bot's clock. It never contains the bot token, pair code, device key or any session token. |
 | `POST /api/admin/sessions/<id>/revoke` | Signs out one phone by its short id. 404 if it is not signed in. |
+| `POST /api/admin/caregivers/<id>/admin` with `{ "admin": true or false }` | Make a paired caregiver an admin, or remove them. `<id>` is a short hash, never a Telegram id. 403 if the target is the owner, or if a non-owner tries to remove an admin; 400 for an admin set in `config.json`; 404 for an unknown id. The caregiver gets a Telegram message. |
 | `POST /api/admin/settings` with `{ "accept_mock_events": true or false }` | Accept or refuse events marked `source: "mock"`. Saved in `settings.json` (gitignored), which wins over `config.json` after a restart. |
 | `POST /api/admin/test-message` | Sends a plain test message to every paired caregiver in Telegram. Returns `{ "sent": n, "caregivers": n }`. |

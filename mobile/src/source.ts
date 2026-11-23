@@ -16,7 +16,7 @@ export interface Snapshot {
   ageAtReceiptMs: number | null;
   receivedAt: number;
   /** Who is signed in and whether they are an admin (live data only). */
-  me: { name: string; admin: boolean } | null;
+  me: { name: string; admin: boolean; owner: boolean } | null;
 }
 
 export interface Handlers {

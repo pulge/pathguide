@@ -64,6 +64,7 @@ def main():
     try:
         # two caregivers paired in Telegram: Ana first (so Ana is the admin), then Ben
         bot.caregivers.update({"1": "Ana", "2": "Ben"})
+        bot.owner = "1"
         bot.admins.add("1")
         route = json.loads((REPO / "tools" / "mock-route" / "route.json").read_text())["points"]
         req = urllib.request.Request(
@@ -88,6 +89,8 @@ def main():
             ("test data switched off and on again leaves it on", bot.cfg["accept_mock_events"] is True),
             ("the admin test message reached both caregivers in Telegram",
              all(any("Test message from the PathGuide admin page" in t for t in tg.texts(c)) for c in (1, 2))),
+            ("the owner is still the owner and an admin; the second guardian ended as a plain caregiver",
+             bot.owner == "1" and bot.is_admin("1") and not bot.is_admin("2")),
             ("only the second guardian's phone is still signed in", [p["name"] for p in bot.pairing.list_sessions()] == ["Ben"]),
             ("no session token was written to disk in the clear",
              all(len(h) == 64 for h in json.loads((tmp / "guardians.json").read_text())["sessions"])),

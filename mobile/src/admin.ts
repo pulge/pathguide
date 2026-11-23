@@ -4,8 +4,11 @@ import type { HttpSource } from "./http-source";
 
 interface Check { id: string; state: "ok" | "warn" | "todo"; label: string; detail: string }
 interface Phone { id: string; name: string; admin: boolean; current: boolean; last_seen_ago: number | null }
+interface Caregiver { id: string; name: string; role: "owner" | "admin" | "guardian"; via_config: boolean }
 interface Overview {
   checks: Check[];
+  me: { owner: boolean };
+  caregivers: Caregiver[];
   phones: Phone[];
   device: { online: boolean; last_event_ago: number | null; last_real_ago: number | null; last_test_ago: number | null; battery: number | null };
   settings: { accept_mock_events: boolean };
@@ -33,6 +36,7 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
   const closeBtn = $<HTMLButtonElement>("admin-close");
   const checksEl = $("admin-checks");
   const phonesEl = $("admin-phones");
+  const caregiversEl = $("admin-caregivers");
   const deviceEl = $("admin-device");
   const switchEl = $<HTMLButtonElement>("admin-test");
   const switchWordEl = $("admin-test-word");
@@ -82,6 +86,47 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
       }),
     );
     if (ov.phones.length === 0) phonesEl.replaceChildren(el("li", "", "No phones are signed in."));
+
+    caregiversEl.replaceChildren(
+      ...ov.caregivers.map((c) => {
+        const li = el("li");
+        const label = c.role === "owner" ? "Owner" : c.role === "admin" ? "Admin" : "Caregiver";
+        const note =
+          c.role === "owner"
+            ? "Always an admin. Cannot be removed."
+            : c.role === "admin"
+              ? c.via_config
+                ? "Admin set in config.json: change it there."
+                : ov.me.owner
+                  ? "Can open this Admin page."
+                  : "Only the owner can remove an admin."
+              : "Sees the wearer and can acknowledge an SOS.";
+        const text = el("div", "grow");
+        text.append(el("strong", "", `${c.name}  (${label})`), el("small", "", note));
+        li.append(text);
+
+        // anyone on this page can add an admin; only the owner can remove one; the owner is fixed
+        const grant = c.role === "guardian";
+        const revoke = c.role === "admin" && ov.me.owner && !c.via_config;
+        if (grant || revoke) {
+          const btn = el("button", "ghost", grant ? "Make admin" : "Remove admin");
+          btn.type = "button";
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            try {
+              await http.adminSetAdmin(c.id, grant);
+              say(grant ? `${c.name} is now an admin.` : `${c.name} is no longer an admin.`);
+              await refresh();
+            } catch (e) {
+              say((e as Error).message);
+              btn.disabled = false;
+            }
+          });
+          li.append(btn);
+        }
+        return li;
+      }),
+    );
 
     const d = ov.device;
     deviceEl.textContent =

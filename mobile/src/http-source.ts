@@ -141,13 +141,17 @@ export class HttpSource implements Source {
       this.dropSession("You were signed out. Send /appcode in Telegram for a new code.");
       throw new Error("signed out");
     }
-    if (r.status === 403) throw new Error("Only an admin can do this.");
-    if (!r.ok) throw new Error(`The server answered ${r.status}.`);
+    if (!r.ok) {
+      const why = await r.json().then((j: { error?: string }) => j.error, () => undefined);
+      throw new Error(why ? why.charAt(0).toUpperCase() + why.slice(1) + "." : `The server answered ${r.status}.`);
+    }
     return r.json();
   }
   adminOverview = (): Promise<any> => this.adminCall("api/admin/overview");
   adminRevoke = (id: string): Promise<any> => this.adminCall(`api/admin/sessions/${encodeURIComponent(id)}/revoke`, "POST", {});
   adminSetTestData = (on: boolean): Promise<any> => this.adminCall("api/admin/settings", "POST", { accept_mock_events: on });
+  adminSetAdmin = (caregiverId: string, on: boolean): Promise<any> =>
+    this.adminCall(`api/admin/caregivers/${encodeURIComponent(caregiverId)}/admin`, "POST", { admin: on });
   adminTestMessage = (): Promise<any> => this.adminCall("api/admin/test-message", "POST", {});
 
   async ack(eventId: string): Promise<void> {

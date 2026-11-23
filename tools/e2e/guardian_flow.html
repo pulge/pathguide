@@ -89,6 +89,14 @@ async function enterCode(code) {
   const states = [...$("admin-checks").querySelectorAll(".pill")].map((e) => e.textContent);
   check("each check says OK, Check or To do in words", states.length > 0 && states.every((s) => ["OK", "Check", "To do"].includes(s)), states.join(","));
   check("the phones list marks this phone", /This phone/.test($("admin-phones").textContent), $("admin-phones").textContent.slice(0, 80));
+  const row = (name) => [...$("admin-caregivers").querySelectorAll("li")].find((li) => li.textContent.includes(name));
+  await until(() => row("Ben"));
+  check("the owner is labelled Owner and has no buttons", !!row("Ana") && /Owner/.test(row("Ana").textContent) && !row("Ana").querySelector("button"), row("Ana") && row("Ana").textContent.slice(0, 60));
+  check("another caregiver can be made an admin", !!row("Ben").querySelector("button") && row("Ben").querySelector("button").textContent === "Make admin");
+  row("Ben").querySelector("button").click();
+  check("after Make admin the row says Admin and offers Remove admin (the owner is looking)", !!(await until(() => row("Ben") && /\(Admin\)/.test(row("Ben").textContent) && row("Ben").querySelector("button") && row("Ben").querySelector("button").textContent === "Remove admin")));
+  row("Ben").querySelector("button").click();
+  check("Remove admin puts them back to Caregiver", !!(await until(() => row("Ben") && /\(Caregiver\)/.test(row("Ben").textContent) && row("Ben").querySelector("button").textContent === "Make admin")));
   check("the test data switch starts On", $("admin-test").getAttribute("aria-checked") === "true");
   $("admin-test").click();
   check("switching test data off flips the switch and its word", !!(await until(() => $("admin-test").getAttribute("aria-checked") === "false" && $("admin-test-word").textContent === "Off")));

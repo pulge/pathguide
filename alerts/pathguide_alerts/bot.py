@@ -1,5 +1,6 @@
 """AlertBot: device events, SOS, offline watchdog, and caregiver commands."""
 
+import hashlib
 import hmac
 import json
 import os
@@ -28,7 +29,8 @@ class AlertBot:
         self.stop_event = threading.Event()
         data_file = Path(cfg["data_file"])
         self.data_path = data_file if data_file.is_absolute() else HERE / data_file
-        self.admins = set()        # chat ids of admins; the first caregiver who pairs is one
+        self.owner = None          # chat id of the first caregiver who paired: always an admin, can never be removed
+        self.admins = set()        # chat ids of admins (always includes the owner)
         self.caregivers = self._load_caregivers()   # chat_id(str) -> first name
         self.fix = None            # (lat, lon, ts)
         self.last_seen = None
@@ -58,11 +60,16 @@ class AlertBot:
             if not isinstance(caregivers, dict):
                 raise ValueError("'caregivers' must be an object")
             self.admins = {str(a) for a in data.get("admins", []) if str(a) in caregivers}
-            if caregivers and not self.admins:
-                # a file from before roles existed: whoever paired first (first in the file) is the admin
-                first = next(iter(caregivers))
-                self.admins = {first}
-                log(f"{caregivers[first]} ({first}) paired first, so they are now the admin")
+            owner = str(data.get("owner", ""))
+            if owner not in caregivers:
+                # a file from before owners existed: the first saved admin, else whoever paired first, is the owner
+                saved = [str(a) for a in data.get("admins", []) if str(a) in caregivers]
+                owner = saved[0] if saved else (next(iter(caregivers)) if caregivers else "")
+                if owner:
+                    log(f"{caregivers[owner]} ({owner}) paired first, so they are the owner and an admin")
+            self.owner = owner or None
+            if self.owner:
+                self.admins.add(self.owner)
             return caregivers
         except FileNotFoundError:
             return {}
@@ -78,7 +85,7 @@ class AlertBot:
     def _save_caregivers(self):
         try:
             tmp = self.data_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"caregivers": self.caregivers, "admins": sorted(self.admins)}, indent=2),
+            tmp.write_text(json.dumps({"caregivers": self.caregivers, "owner": self.owner, "admins": sorted(self.admins)}, indent=2),
                            encoding="utf-8")
             os.replace(tmp, self.data_path)
         except OSError as e:
@@ -328,10 +335,11 @@ class AlertBot:
                 return self.send(chat_id, TEXT["bad_code"])
             self.pair_fails.pop(chat_id, None)
             self.caregivers[chat_id] = name
-            first = not self.admins
+            first = self.owner is None
             if first:
+                self.owner = chat_id
                 self.admins.add(chat_id)
-                log(f"{name} ({chat_id}) is the first caregiver to pair, so they are the admin")
+                log(f"{name} ({chat_id}) is the first caregiver to pair, so they are the owner and an admin")
             self._save_caregivers()
             log(f"paired {name} ({chat_id})")
             self.send(chat_id, TEXT["paired"].format(name=name, help=TEXT["help"]))
@@ -384,6 +392,8 @@ class AlertBot:
             code = self.pairing.issue(chat_id, name)
             self.send(chat_id, TEXT["app_code"].format(code=f"PG-{code}", mins=CODE_TTL_SEC // 60))
         elif cmd == "/unpair":
+            if chat_id == self.owner:
+                return self.send(chat_id, TEXT["owner_cannot_unpair"])
             if self.pairing.revoke_chat(chat_id):
                 log(f"signed out the guardian app phones of {name} ({chat_id})")
             self.caregivers.pop(chat_id, None)
@@ -459,7 +469,48 @@ class AlertBot:
     # ---------- admin page (docs/PROTOCOL.md section 6.6) ----------
     def is_admin(self, chat_id):
         configured = {str(c) for c in self.cfg.get("admin_chat_ids", [])}
-        return chat_id in self.caregivers and (chat_id in self.admins or chat_id in configured)
+        return chat_id in self.caregivers and (chat_id == self.owner or chat_id in self.admins or chat_id in configured)
+
+    @staticmethod
+    def caregiver_id(chat_id):
+        """A short id for the admin page, so Telegram chat ids never reach the app."""
+        return hashlib.sha256(("pathguide-caregiver:" + chat_id).encode()).hexdigest()[:10]
+
+    def role_of(self, chat_id):
+        if chat_id == self.owner:
+            return "owner"
+        return "admin" if self.is_admin(chat_id) else "guardian"
+
+    def set_admin(self, actor_chat_id, caregiver_id, make_admin):
+        """Make a paired caregiver an admin, or take it away. Returns (http status, message).
+
+        Any admin can add an admin. Only the owner can remove one, the owner can never be changed, and
+        an admin who comes from admin_chat_ids in config.json is changed there, not here."""
+        with self.lock:
+            target = next((c for c in self.caregivers if self.caregiver_id(c) == caregiver_id), None)
+            if target is None:
+                return 404, "no such caregiver"
+            if target == self.owner:
+                return 403, "the owner is always an admin and cannot be changed"
+            if make_admin:
+                if self.is_admin(target):
+                    return 200, "already an admin"
+                self.admins.add(target)
+                self._save_caregivers()
+                log(f"{self.caregivers[actor_chat_id]} made {self.caregivers[target]} an admin")
+                self.send(target, TEXT["you_are_admin"].format(by=self.caregivers.get(actor_chat_id, "an admin")))
+                return 200, "now an admin"
+            if actor_chat_id != self.owner:
+                return 403, "only the owner can remove an admin"
+            if str(target) in {str(c) for c in self.cfg.get("admin_chat_ids", [])}:
+                return 400, "this admin is set in config.json (admin_chat_ids); remove it there"
+            if target not in self.admins:
+                return 200, "was not an admin"
+            self.admins.discard(target)
+            self._save_caregivers()
+            log(f"{self.caregivers[actor_chat_id]} removed {self.caregivers[target]} as an admin")
+            self.send(target, TEXT["you_not_admin"])
+            return 200, "no longer an admin"
 
     def setup_checks(self, app_served):
         """What still needs doing before real use. Each item: id, state (ok, warn, todo), label, detail. No secrets."""
@@ -490,17 +541,21 @@ class AlertBot:
         ]
         return [{"id": i, "state": st, "label": lb, "detail": d} for i, st, lb, d in checks]
 
-    def admin_overview(self, current_session_id, app_served):
+    def admin_overview(self, session, app_served):
         with self.lock:
             now = time.time()
             ago = lambda ts: int(now - ts) if ts else None
-            phones = [dict(p, admin=self.is_admin(p["chat_id"]), current=(p["id"] == current_session_id))
+            phones = [{**{k: v for k, v in p.items() if k != "chat_id"}, "admin": self.is_admin(p["chat_id"]),
+                       "role": self.role_of(p["chat_id"]), "current": p["id"] == session["id"]}
                       for p in self.pairing.list_sessions()]
+            configured = {str(c) for c in self.cfg.get("admin_chat_ids", [])}
             return {
                 "v": 1,
                 "checks": self.setup_checks(app_served),
                 "phones": phones,
-                "caregivers": [{"name": n, "admin": self.is_admin(c)} for c, n in self.caregivers.items()],
+                "me": {"owner": session["chat_id"] == self.owner},
+                "caregivers": [{"id": self.caregiver_id(c), "name": n, "role": self.role_of(c), "admin": self.is_admin(c),
+                                "via_config": c in configured} for c, n in self.caregivers.items()],
                 "device": {"online": bool(self.last_seen and not self.offline_alerted),
                            "last_event_ago": ago(self.last_seen), "last_real_ago": ago(self.seen.get("gps")),
                            "last_test_ago": ago(self.seen.get("mock")), "battery": self.battery},
