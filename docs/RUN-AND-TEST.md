@@ -160,6 +160,8 @@ The panel (a bottom sheet on a phone: tap the handle to open the alerts; a float
 - **Drop signal** for 6 seconds turns the chip amber ("No signal") and the pin hollow with a dashed ring; after 12 seconds it adds "Device offline". **Restore signal** adds "back online". (The real offline time is 90 s; the mock is shortened for demos.)
 - Tapping an alert that has a position centers the map on it.
 
+Other controls to try in the demo (and in live mode): the **theme button** under the zoom buttons cycles System, Light and Dark and remembers the choice. On a phone, tap or drag the grey handle at the top of the panel: it goes minimized (header only), summary, and full alerts, and an open SOS stays visible in all three. On a laptop, the chevron in the panel header minimizes and restores it.
+
 Run the feed tests with `npm test` in `mobile/` (Node 24, no extra packages).
 
 Checked 2026-11-23: the first screen was confirmed on an iPhone (map, pin, stale label). For the feed, `npm run build` and `npm test` (5 tests: repeat suppression, one acknowledgement per SOS, newest-first order) pass. The first screen was later rebuilt to [[GUARDIAN-DESIGN]]; see the check below.
