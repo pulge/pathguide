@@ -56,6 +56,7 @@ docs/                   spec, architecture, protocol, hardware, model, testing, 
 | `docs/TESTING.md` | before saying anything is "done" |
 | `docs/REFACTOR.md` | before cleaning up code |
 | `docs/decisions/` | before reversing an earlier choice |
+| `docs/ORCA-WORKFLOW.md` | before starting parallel work: Orca worktrees, rules for workers, model and effort per task |
 
 ## Commands
 

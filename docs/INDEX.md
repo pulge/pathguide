@@ -41,3 +41,4 @@ Start with [[STATUS]]. Open the graph view to see how everything connects.
 
 ## For agents
 - [[AGENTS]]: rules, commands, conventions
+- [[ORCA-WORKFLOW]]: parallel work with Orca worktrees, and which model and effort per worker
