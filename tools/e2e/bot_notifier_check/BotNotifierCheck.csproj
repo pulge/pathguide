@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A small console program that exercises server/Pathguide/BotNotifier.cs on its own, with the same
+       language settings as the desktop app, so it can be tested without the app's missing files. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\server\Pathguide\BotNotifier.cs" Link="BotNotifier.cs" />
+  </ItemGroup>
+</Project>

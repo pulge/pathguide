@@ -47,6 +47,10 @@ The server finds the device by UDP broadcast, then opens three TCP connections *
                                            └───────────────────────────────┘
 ```
 
+## What the desktop app does (read from the code)
+
+The "server" is a WinUI 3 desktop program (`server/Pathguide/`, .NET 8, Windows). It runs the model on the laptop and uses no internet. It analyzes the newest frame every few seconds (default 3 s), and speaks "Obstacle very close... Stop" when LiDAR reads 120 cm or less, with a 10 s pause between those warnings. Its window code sends no vibration or flashlight commands, and has no GPS, SOS or caregiver link. The link to caregivers is added by one outbound call to the alert bot: see [[INTEGRATION]].
+
 ## Alert paths (fastest first)
 
 1. **On-device (R-02, FR-1; compiled, not device-tested).** LiDAR is below the threshold, so the motor vibrates right away. There's no network involved, so it keeps working when Wi-Fi drops or was never up: since [[REFACTOR]] R-03 the LiDAR task starts before Wi-Fi.

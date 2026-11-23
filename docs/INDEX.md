@@ -46,5 +46,6 @@ To run the project, follow [[RUN-AND-TEST|Run and test PathGuide on Windows]].
 
 ## For agents
 - [[AGENTS]]: rules, commands, conventions
+- [[INTEGRATION]]: connecting the Windows desktop app to the alert bot and the guardian app
 - [[GUARDIAN-DESIGN]]: the guardian app screen design (adopted), with notes on the real build
 - [[ORCA-WORKFLOW]]: parallel work with Orca worktrees, and which model and effort per worker

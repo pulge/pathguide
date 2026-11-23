@@ -1,0 +1,45 @@
+diff --git a/server/Pathguide/MainWindow.xaml.cs b/server/Pathguide/MainWindow.xaml.cs
+index 8fb6a8d..54a65dd 100644
+--- a/server/Pathguide/MainWindow.xaml.cs
++++ b/server/Pathguide/MainWindow.xaml.cs
+@@ -20,6 +20,8 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
+     private readonly SmolVlmServer _server = new();
+     private SmolVlmClient? _client;
+     private readonly VoiceAnnouncer _voice = new();
++    // Caregiver alerts (docs/INTEGRATION.md). Null, and so inert, unless alert-bot.json is set up.
++    private readonly BotNotifier? _bot;
+     private readonly CancellationTokenSource _windowCts = new();
+     private StreamClient? _streamClient;
+     private Esp32AudioClient? _audioClient;
+@@ -132,6 +134,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
+             if (args.WindowActivationState != WindowActivationState.Deactivated && !_server.IsRunning)
+                 await StartAiAsync();
+         };
++        _bot = BotNotifier.FromConfig(message => Dispatch(() => SetStatus(message)));
+         Closed += (_, _) => Shutdown();
+     }
+ 
+@@ -392,6 +395,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
+     private void OnLidarReading(LidarReading reading)
+     {
+         Volatile.Write(ref _latestLidarDistanceCm, reading.IsValid ? reading.DistanceCm : 0);
++        _bot?.Heartbeat();   // the LiDAR link is up: tell the alert bot the wearable is alive (posts at most every 5 s)
+         Dispatch(() =>
+         {
+             string primary = reading.IsValid ? FormatLidarDistance(reading.DistanceCm) : "No target";
+@@ -417,6 +421,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
+         DateTime now = DateTime.UtcNow;
+         if (now - _lastProximityAnalysis < TimeSpan.FromSeconds(10)) return;
+         _lastProximityAnalysis = now;
++        _bot?.Hazard("obstacle_close", distanceCm);   // tell caregivers; never waits, never affects the voice warning below
+ 
+         string distance = FormatLidarDistance(distanceCm);
+         string conversion = $"{distanceCm / 100d:F2} m • {distanceCm / 30.48d:F1} ft • {FormatWalkingSteps(distanceCm)}";
+@@ -1050,6 +1055,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
+         _client?.Dispose();
+         _server.Dispose();
+         _voice.Dispose();
++        _bot?.Dispose();
+         _windowCts.Dispose();
+     }
+ }

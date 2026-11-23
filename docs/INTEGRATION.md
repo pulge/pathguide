@@ -1,0 +1,95 @@
+---
+title: "Integrating the Windows desktop app with the alert bot and guardian app"
+type: guide
+tags: [pathguide, integration, server, alerts]
+created: 2026-11-23
+updated: 2026-11-23
+related:
+  - "[[ARCHITECTURE]]"
+  - "[[PROTOCOL]]"
+  - "[[0007-deployment-and-device-integration]]"
+  - "[[RUN-AND-TEST]]"
+  - "[[STATUS]]"
+---
+
+# Integrating the Windows desktop app with the alert bot and guardian app
+
+## What the desktop app is
+
+Read from `server/Pathguide/MainWindow.xaml.cs`, `Pathguide.csproj` and `UserPreferences.cs`:
+
+- A WinUI 3 desktop program on .NET 8 for 64-bit Windows. It runs the AI model on the laptop and uses no internet itself.
+- It connects to the band over TCP (camera, LiDAR, optional audio) after finding it, and to a separate stoplight device (its saved default port is 10002).
+- Every `AnalysisIntervalSeconds` (default 3 s) it analyzes the newest frame. When a valid LiDAR reading is at or below `LidarSafeDistanceCm` (default 120 cm) it speaks "Obstacle very close... Stop" and forces an analysis, then stays quiet about proximity for 10 s.
+- Its window code sends no `MOTOR` or `FLASH` command. (The missing `Esp32LidarClient` and the other `BADGEv3` files might.)
+- It has no GPS, no SOS and no phone or caregiver link. That is what this integration adds.
+
+Not confirmed, because the `BADGEv3` files are missing: which AI runtime sits behind `SmolVlmServer` (a local llama.cpp server is a good guess), and the exact hotspot setup.
+
+## How it connects
+
+```
+ band (ESP32)                 Windows laptop                                     caregivers
+ camera, LiDAR  --Wi-Fi/TCP-->  Pathguide.exe (the desktop app)
+ speaker       <--TCP---------  ├─ model, voice, LiDAR rule (unchanged, all local)
+                                └─ BotNotifier  --HTTP POST /event-->  alert bot  ──>  Telegram
+                                      (outbound only, never waits)         │
+                                                                           └──>  guardian app (login, map, alerts, Admin)
+```
+
+The integration is **one outbound HTTP call**: `POST <bot address>/event` with the header `X-Device-Key` and a small JSON body ([[PROTOCOL]] sections 5 and 6.1). No port is opened on the laptop, so it works through the phone hotspot. The bot can be on the same laptop (`http://127.0.0.1:8787`) or in the cloud ([[0007-deployment-and-device-integration|ADR-0007]]); only the address changes.
+
+`server/Pathguide/BotNotifier.cs` is the whole client. It is inert unless a device key is configured, never throws, never waits for the bot, drops events if the bot is down, and reports a problem once a minute. The wearer's voice and obstacle warnings do not depend on it ([[AGENTS]] rule 1).
+
+## What is sent today, and what is not
+
+| Event | Sent when | State |
+|---|---|---|
+| `heartbeat` | on every LiDAR reading, at most every 5 s | **ready**. It means "the band is alive and the laptop link is up". It carries no position yet |
+| `hazard` `obstacle_close` with the distance | when the app speaks its "very close" warning | **ready**. Repeats inside 60 s are held back by the bot |
+| position, battery | needs firmware to send `GPS,...` and `BATT,...` lines | **not yet**: firmware and the missing `Esp32LidarClient` must carry them. Then call `_bot?.Heartbeat(lat, lon, battery)` |
+| `sos` | needs firmware to send `SOS` when the button is pressed | **not yet**: same. Then call `_bot?.Sos(lat, lon, battery)` |
+
+The AI answer, the stoplight state and the camera are not sent. Which hazards caregivers should hear about is an open client question (Q11).
+
+## Set it up
+
+1. In `alerts/config.json`, make sure `device_key` is set (`python tools/pathguide.py setup` generates one). Start the bot.
+2. On the laptop that runs `Pathguide.exe`, create `%LOCALAPPDATA%\Pathguide\alert-bot.json`:
+
+   ```json
+   { "url": "http://127.0.0.1:8787", "deviceKey": "the device_key from alerts/config.json" }
+   ```
+
+   (Or set the environment variables `PATHGUIDE_BOT_URL` and `PATHGUIDE_DEVICE_KEY`.) If the bot runs on another computer, use its address.
+3. Add the hooks to the window code. They are five small additions, saved as a patch that has been checked to apply cleanly:
+
+   ```powershell
+   git apply server/Pathguide/alert-bot-hooks.patch
+   ```
+
+   They add a field, one line in the constructor, one in the LiDAR callback, one in the proximity response, and one in `Shutdown`.
+4. Build and run the app (this needs the missing `BADGEv3`, assets and model files, see [[RUN-AND-TEST]] section 5). Connect the band.
+5. Check it: sign in to the guardian app as the owner, open **Admin**. The row **Events from the real device** changes from To do to OK, and the device line shows the time of the last real event. Walk the LiDAR toward an object: a Telegram message "Obstacle warning" arrives (without a `[TEST]` tag).
+6. For real use, turn off **Accept test data** on the Admin page, so the simulated wearer cannot raise alerts.
+
+## What has been tested
+
+- `python tools/e2e/notifier_check.py` compiles the same `BotNotifier.cs` for .NET 8 (warnings are errors), runs it against the **real bot** with a fake Telegram, and checks both sides. Result on 2026-11-23: 20 of 20 pass. It proves: events and positions arrive; a second heartbeat inside 5 s is skipped; the bot treats them as a real device; the Admin check turns OK; the caregiver gets the obstacle and SOS messages; posting returns in milliseconds; 50 events to a dead bot return at once and are reported once; a wrong key is reported once and the key is never logged; the notifier is off without a key.
+- `git apply --check` passes for the patch against `MainWindow.xaml.cs` as received.
+
+**Not tested:** the patch inside a real build of the app (the build is blocked on the missing files), and anything with the physical band. The first real run with the team's files is the first test of the three hooks in place.
+
+## If something does not work
+
+| You see | Meaning |
+|---|---|
+| The app's status line says "Caregiver alerts: the alert bot answered 401 ... bad device key" | `deviceKey` in `alert-bot.json` is not the bot's `device_key`. [[RUN-AND-TEST]] Troubleshooting T5 |
+| "... the alert bot is not reachable" | the bot is not running, or the address is wrong. Troubleshooting T4 and T7 |
+| "... answered 400 ... mock events are turned off" | something is sending `source: "mock"`. The desktop app never does; check for a simulated wearer |
+| Nothing shows and no message | no `alert-bot.json` and no environment variables, so the notifier is off on purpose |
+| Admin still says "To do" for real events | no heartbeat has arrived in 10 minutes: is the band connected to the app? |
+
+## Other ways in, if the team's source cannot be rebuilt
+
+The band could post `heartbeat` and `sos` to the bot over HTTPS by itself. That is a firmware change and a flash, and it removes the laptop link as the "alive" signal. Treat it as the fallback, not the plan.

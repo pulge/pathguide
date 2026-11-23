@@ -207,6 +207,14 @@ python tools/pathguide.py send sos                       # also: hazard, battery
 
 Only **`http://localhost:8787/`**, the alert bot, which serves both the app and its data. The other address in these notes, `http://localhost:4173/`, is Vite's `npm run preview` file server. It serves the same built app but has no bot behind it, so it can only show the `?mock=1` demo (and "Cannot reach the guardian server" otherwise). It is not needed for real use; the Mock mode demo is also available at `http://localhost:8787/?mock=1`.
 
+### Test the desktop-app connector (automatic)
+
+```powershell
+python tools/e2e/notifier_check.py
+```
+
+Needs the .NET SDK. It compiles `server/Pathguide/BotNotifier.cs` (the connector for the Windows desktop app) for .NET 8, runs it against the real bot with a fake Telegram, and checks what the bot received. Expected last line: `20 passed, 0 failed`. How to hook it into the app: [[INTEGRATION]].
+
 ### Test the sign-in and admin flow (automatic)
 
 ```powershell
