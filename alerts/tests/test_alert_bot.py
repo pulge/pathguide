@@ -430,6 +430,11 @@ class AlertBotTest(unittest.TestCase):
                    settings_file=str(Path(self.tmp.name) / "s2.json"))
         self.assertEqual(self.bot.__class__(cfg).admins, {"7"})  # the one who paired first
 
+    def test_opening_the_event_address_in_a_browser_points_to_the_app(self):
+        status, body = self.api("GET", "/event", token=None)
+        self.assertEqual(status, 405)
+        self.assertIn("guardian app is at /", body["error"])
+
     def test_mock_events_can_be_turned_off(self):
         self.assertEqual(self.post({"type": "heartbeat", "source": "mock"}), 200)
         self.bot.cfg["accept_mock_events"] = False

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from pathguide_alerts.bot import AlertBot  # noqa: F401  (re-exported for tests and callers)
 from pathguide_alerts.config import DEFAULTS, load_config
-from pathguide_alerts.server import make_handler, start  # noqa: F401
+from pathguide_alerts.server import app_root, make_handler, start  # noqa: F401
 from pathguide_alerts.telegram import Telegram, TelegramError  # noqa: F401
 from pathguide_alerts.texts import TEXT  # noqa: F401
 from pathguide_alerts.util import HERE, ago, log, maps_link, now_str  # noqa: F401
@@ -37,7 +37,12 @@ def main():
         log(f"Bot @{me['username']} is running")
     except (TelegramError, OSError) as e:
         log(f"WARNING: can't reach Telegram yet ({e}); will keep retrying")
-    log(f"Listening for device events on http://{cfg['listen_host']}:{cfg['listen_port']}/event")
+    base = f"http://{cfg['listen_host']}:{cfg['listen_port']}/"
+    log(f"The PathGuide server posts device events to {base}event (POST only; not a page to open)")
+    if app_root(cfg):
+        log(f"Guardian app: open {base} in a browser. Send /appcode to this bot in Telegram for the sign-in code.")
+    else:
+        log(f"Guardian app is not built, so {base} shows nothing. Run: cd mobile && npm run build")
     log(f"Caregivers pair by sending:  /start {cfg['pair_code']}")
     log(f"{len(bot.caregivers)} caregiver(s) already paired. Ctrl+C to stop.")
     try:

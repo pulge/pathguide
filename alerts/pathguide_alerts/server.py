@@ -109,6 +109,8 @@ def make_handler(bot):
                     since = parse_qs(url.query).get("since", [""])[0]
                     self._reply(200, bot.app_events(since[:32]))
                 return
+            if url.path == "/event":
+                return self._reply(405, {"ok": False, "error": "this address takes POST from the PathGuide device or server. The guardian app is at /"})
             if url.path.startswith("/api/"):
                 return self._reply(404, {"ok": False, "error": "not found"})
             self._static(url.path)
