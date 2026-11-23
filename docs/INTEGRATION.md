@@ -99,3 +99,28 @@ The AI answer, the stoplight state and the camera are not sent. Which hazards ca
 ## Other ways in, if the team's source cannot be rebuilt
 
 The band could post `heartbeat` and `sos` to the bot over HTTPS by itself. That is a firmware change and a flash, and it removes the laptop link as the "alive" signal. Treat it as the fallback, not the plan.
+
+## Handoff confidence and the checks still to run (2026-11-24)
+
+**What is solid.** The alert bot, the guardian app, the Windows app connector (20 checks against the real bot) and the wearer's phone logic (against a fake Telegram) pass their automated tests. Real Telegram was confirmed on a phone for pairing, SOS acknowledgement, offline and back online.
+
+**What depends on the team.** The connection from the band to the bot goes through their desktop app. The connector and its five hook lines are tested, but have never been built into their app, because BADGEv3, the assets and the models were not delivered. Until it is built, the real band cannot make the bot show "connected", send an obstacle alert, or report anything to caregivers.
+
+**What has never run on a real phone.** The wearer's location (ADR-0008). The main unknown is whether it keeps updating **with the screen locked**, on both an Android phone and an iPhone. Nothing here proves that: the tests use a fake Telegram.
+
+| Check | How | Pass |
+|---|---|---|
+| Wearer's phone pairs | Admin > Caregivers > Wearer's phone > Make a wearer code. On the wearer's phone send the bot `/wearer` and the code | The phone is told it is paired; Admin names it |
+| Location appears | In that chat, Attach > Location > **Share My Live Location**; allow precise and background location | The pin shows in the app and `/where` in Telegram gives the same place |
+| **Locked screen, Android and iPhone** | Lock the screen and walk about 5 minutes | The pin keeps moving. If it does not, the Telegram route fails and a dedicated wearer app is needed (ADR-0008) |
+| Standing still | Stop for 3 minutes | Note how often updates arrive; the app marks the pin old after 120 s |
+| Share ends | Let a short share run out | The pin goes old and shows its age; a new share restores it |
+| Battery | One hour of sharing | Note the percentage used |
+| Stopping | `/stoplocation`, `/unwearer`, and **Remove the wearer's phone** in Admin | Each stops or clears the position |
+| `/sos` from the wearer's phone | Send `/sos` | Every caregiver gets the SOS with the phone's position; **I'm responding** works |
+| Band connection (needs their app) | Build their app with the hooks, connect the band | Admin row **Events from the real device** turns OK |
+| Obstacle alert (needs their app) | Walk the LiDAR toward an object | "Obstacle warning" reaches Telegram and the app |
+| Offline and recovery (needs their app) | Stop band telemetry, then restore it | The offline alert after the timeout, then back online |
+| Local warning without the bot | Stop the bot with the band running | The band's vibration and the app's voice still work (hard rule 1) |
+
+The same steps are in the private review checklist; this table is the shared copy for the team.

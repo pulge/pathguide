@@ -290,5 +290,36 @@ class DocsForPowerShellTest(unittest.TestCase):
         self.assertEqual(bad, [], "these lines use bash-only syntax and fail in PowerShell 5.1 (use ';' or separate lines)")
 
 
+class DemoKitLinesTest(unittest.TestCase):
+    """docs/DEMO-KIT.md tells a person which file and line to open when blocked. Those lines must still be the headings it names."""
+
+    EXPECTED = [  # (file, line, the text that line must start with)
+        ("docs/RUN-AND-TEST.md", 28, "## Start here"), ("docs/RUN-AND-TEST.md", 63, "### Checks at a glance"),
+        ("docs/RUN-AND-TEST.md", 101, "### The helper script"), ("docs/RUN-AND-TEST.md", 134, "## 2. "),
+        ("docs/RUN-AND-TEST.md", 153, "   **Whose location is on the map?**"), ("docs/RUN-AND-TEST.md", 169, "## 3. "),
+        ("docs/RUN-AND-TEST.md", 200, "## 4. "), ("docs/RUN-AND-TEST.md", 207, "## 5. "), ("docs/RUN-AND-TEST.md", 229, "## 6. "),
+        ("docs/RUN-AND-TEST.md", 258, "### 6.3 "), ("docs/RUN-AND-TEST.md", 314, "### How do I know Telegram is set up?"),
+        ("docs/RUN-AND-TEST.md", 323, "### T1 "), ("docs/RUN-AND-TEST.md", 328, "### T2 "), ("docs/RUN-AND-TEST.md", 333, "### T3 "),
+        ("docs/RUN-AND-TEST.md", 343, "### T4 "), ("docs/RUN-AND-TEST.md", 352, "### T5 "), ("docs/RUN-AND-TEST.md", 357, "### T6 "),
+        ("docs/RUN-AND-TEST.md", 362, "### T7 "), ("docs/RUN-AND-TEST.md", 367, "### T8 "), ("docs/RUN-AND-TEST.md", 372, "### T9 "),
+        ("docs/RUN-AND-TEST.md", 377, "### T10 "),
+        (".env.example", 16, "# ====="), ("docs/INTEGRATION.md", 55, "## Set it up"), ("docs/TESTING.md", 74, "## 5. Pre-demo"),
+        ("docs/STATUS.md", 48, "## Blocked on the team"), ("docs/STATUS.md", 63, "## Next steps"),
+        ("AGENTS.md", 101, "5. **Keep a known-good build"), ("alerts/README.md", 35, "1. In Telegram, open **@BotFather**"),
+    ]
+
+    def test_every_line_the_kit_names_is_still_the_heading_it_names(self):
+        repo = Path(__file__).resolve().parents[1]
+        kit = (repo / "docs" / "DEMO-KIT.md").read_text(encoding="utf-8")
+        moved = []
+        for name, line, start in self.EXPECTED:
+            lines = (repo / name).read_text(encoding="utf-8").splitlines()
+            got = lines[line - 1] if line <= len(lines) else ""
+            if not got.startswith(start):
+                moved.append(f"{name} line {line}: expected '{start}', found '{got[:60]}'")
+            self.assertIn(str(line), kit, f"{name} line {line} is not in docs/DEMO-KIT.md")
+        self.assertEqual(moved, [], "a line named in docs/DEMO-KIT.md moved: update the kit and this list")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

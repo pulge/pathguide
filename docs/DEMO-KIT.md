@@ -1,0 +1,108 @@
+---
+title: "PathGuide Web App Demo Kit"
+type: guide
+tags: [pathguide, demo, setup]
+created: 2026-11-24
+updated: 2026-11-24
+related:
+  - "[[RUN-AND-TEST]]"
+  - "[[STATUS]]"
+  - "[[INTEGRATION]]"
+  - "[[TESTING]]"
+---
+
+# PathGuide Web App Demo Kit
+
+Run the PathGuide alert bot and guardian app on one Windows PC in about ten minutes, with a simulated wearer, and show a test SOS arriving on a phone. Each step names the repository file and line to open if you get blocked. The real band and the Windows desktop app are not connected in this demo.
+
+This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]]. The same kit is shared as a document for exporting to PDF; if the two differ, this file in the repository wins. Line numbers are as of 2026-11-24: if a file was edited since, search for the heading instead.
+
+## What you need
+
+- A Windows PC with **Python 3.9+** and **Node.js 20+**, plus internet.
+- A phone with **Telegram**.
+- The PathGuide repository folder. Every command below runs from its top folder, in PowerShell.
+- Optional, only for the phone view: `cloudflared` (a free tunnel tool).
+
+## Set up
+
+1. **Create the bot.** In Telegram, message **@BotFather**, send `/newbot`, follow the prompts, and keep the token it gives you.
+    - Blocked? `alerts/README.md` line 35.
+2. **Run setup.** Paste the token when asked (typing is hidden). It creates `.env` with a generated pair code and device key, then builds the guardian app.
+
+    `python tools/pathguide.py setup`
+
+    - Blocked? `docs/RUN-AND-TEST.md` line 101 (the helper script), or line 328 if the token is rejected.
+3. **Start the bot with a simulated wearer.** Wait for the summary box to show Telegram connected.
+
+    `python tools/pathguide.py start --fake-device`
+
+    - Blocked? `docs/RUN-AND-TEST.md` line 323 (cannot reach Telegram), 333 (same token used elsewhere), 343 (port 8787 busy or an old bot running).
+4. **Pair your phone.** Open your bot in Telegram and send `/start` followed by the pair code. The bot prints the code while nobody is paired; it is also `PATHGUIDE_PAIR_CODE` in `.env`.
+    - Blocked? `docs/RUN-AND-TEST.md` line 134 (section 2, a test SOS on a phone).
+5. **Open the app** on this PC at `http://127.0.0.1:8787/`. It goes straight to the map with no sign-in, shown as **This computer**.
+    - Blocked? `docs/RUN-AND-TEST.md` line 362 (page missing) or 377 (sign-in prompt when it should not appear).
+6. **Trigger an alert.** In a second window run `python tools/pathguide.py send sos` (also `hazard` and `battery`). Telegram shows the alert with a map pin; tap **I'm responding**.
+    - Blocked? `docs/RUN-AND-TEST.md` line 357 (nobody receives alerts).
+7. **Optional, see it on a phone.** Add `--tunnel` to the command in step 3, open the https address it prints, send `/appcode` to the bot, and type the 4 digits. Stop the tunnel when you finish: the link is public while it runs.
+    - Blocked? `docs/RUN-AND-TEST.md` line 372 (phone link) or 367 (code does not work).
+
+Stop everything with **Ctrl+C**.
+
+**Optional: the wearer's location.** The band has no GPS, so the real location comes from the wearer's own phone through Telegram Live Location. In the app: Admin, Caregivers, Wearer's phone, Make a wearer code. On the wearer's phone, send the bot `/wearer` and that code, then share Live Location in the same chat. From that phone, `/sos` also raises an SOS, because the band has no SOS button yet. Without the wearer's phone the map shows no position, or the simulated walk during the demo. This has not been tried on a real phone yet. Blocked? `docs/RUN-AND-TEST.md` line 153.
+
+## The one settings file
+
+Everything lives in `.env` at the top of the repository. For a local demo you supply one value; setup fills the rest. Never share or screenshot this file.
+
+| Setting | Demo value | Who sets it |
+|---|---|---|
+| `PATHGUIDE_BOT_TOKEN` | the token from @BotFather | you |
+| `PATHGUIDE_PAIR_CODE` | 6 digits | setup generates it |
+| `PATHGUIDE_DEVICE_KEY` | long random string | setup generates it |
+| `PATHGUIDE_AUTH_MODE` | `auto` (this PC needs no code, phones do) | default, leave it |
+| `PATHGUIDE_ACCEPT_MOCK_EVENTS` | `true` (simulated wearer allowed) | default, set `false` with the real band |
+
+All other settings can stay blank or at their defaults. The offline timeout, the pair code (owner only) and test data can also be changed on the Admin page while the bot runs; the token, device key, sign-in mode and address stay in `.env`. The table of what lives where is in `docs/RUN-AND-TEST.md` at line 258. Open `.env.example` line 16 for the full list with comments.
+
+## It worked if
+
+- The start-up summary shows Telegram connected and your phone counted as a paired caregiver.
+- The test SOS reaches your phone with a map pin, and the app shows a red SOS block you can acknowledge.
+- `python tools/pathguide.py check` reports what is ready and what is running, any time you are unsure.
+- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 59 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
+
+## If you are blocked
+
+The bot's own messages print the same T-numbers. Open `docs/RUN-AND-TEST.md` at the line shown.
+
+| What you see | Open | Line |
+|---|---|---|
+| Not sure Telegram is set up | `docs/RUN-AND-TEST.md` | 314 |
+| T1 Cannot reach Telegram | `docs/RUN-AND-TEST.md` | 323 |
+| T2 Token missing or rejected | `docs/RUN-AND-TEST.md` | 328 |
+| T3 Same token used by another program | `docs/RUN-AND-TEST.md` | 333 |
+| T4 Port 8787 busy, or an old bot still running | `docs/RUN-AND-TEST.md` | 343 |
+| T5 Config or data file problem | `docs/RUN-AND-TEST.md` | 352 |
+| T6 Nobody receives alerts | `docs/RUN-AND-TEST.md` | 357 |
+| T7 App page missing, or cannot reach the server | `docs/RUN-AND-TEST.md` | 362 |
+| T8 Sign-in code does not work | `docs/RUN-AND-TEST.md` | 367 |
+| T9 Phone link (tunnel) problems | `docs/RUN-AND-TEST.md` | 372 |
+| T10 Asked to sign in when you should not be, or the reverse | `docs/RUN-AND-TEST.md` | 377 |
+
+An old bot left running answers with old behaviour or `not found`: run `python tools/pathguide.py check` first.
+
+## More in the repository
+
+| File | Open it for | Line |
+|---|---|---|
+| `docs/RUN-AND-TEST.md` | Full start guide, all checks, firmware compile (section 3), band bench test (section 4), Windows server (section 5), guardian app (section 6) | 28, 63, 169, 200, 207, 229 |
+| `.env.example` | Every setting with comments | 16 |
+| `docs/INTEGRATION.md` | Connecting the Windows desktop app to the bot | 55 |
+| `docs/TESTING.md` | Pre-demo checklist | 74 |
+| `docs/STATUS.md` | What is built, blocked, and next | 48, 63 |
+| `AGENTS.md` | Project rules, including tagging a known-good build before a demo | 101 |
+
+## Keep this kit current
+
+A test keeps these line numbers honest: `python tools/test_pathguide.py` fails if a heading or line named here has moved. When you edit one of the files above, run it and update the numbers.
