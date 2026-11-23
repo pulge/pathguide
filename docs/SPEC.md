@@ -18,7 +18,7 @@ related:
 
 # PathGuide software spec
 
-Status: **draft v0.4, 2026-11-23**. The Status columns show what is built as of that date; "not tested on a device" means it compiles or passes offline tests only. Owner: project developer (software). Client: PathGuide research team.
+Status: **draft v0.4, 2026-11-23**. The Status columns show what is built as of that date; "not tested on a device" means it compiles or passes offline tests only. Owner: the project developer (software). Client: PathGuide research team.
 This is the scope agreement for the software work. Anything not listed under "In scope" is out of scope
 until this file is changed and both sides agree. Commercial terms (price, payment) are kept separately.
 

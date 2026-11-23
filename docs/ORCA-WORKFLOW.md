@@ -19,7 +19,7 @@ the `orca` CLI, not raw `git worktree`.
 
 ## Setup facts (this machine)
 
-- CLI: `orca` (`C:\Users\MARK IBM\AppData\Local\Programs\orca\resources\bin\orca.exe`). `ORCA_CLI_COMMAND` and `ORCA_DEV_REPO_ROOT` are unset, so plain `orca`.
+- CLI: `orca` (`C:\Users\First Last\AppData\Local\Programs\orca\resources\bin\orca.exe`). `ORCA_CLI_COMMAND` and `ORCA_DEV_REPO_ROOT` are unset, so plain `orca`.
 - Always pass `--json`. Version-matched guide: `orca skills get orca-cli` (details for browser/plugins via `--reference`).
 - A worktree id is the whole `<repoId>::<worktreePath>` string from `orca worktree create --json`, not the repo id alone.
 - Don't run `orca open` or restart Orca if a call fails with `runtime_access_denied`; re-run with permission instead.

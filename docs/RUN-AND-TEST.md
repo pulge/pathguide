@@ -17,7 +17,7 @@ related:
 
 ## 1. Run the first test on your PC
 
-The path between `PS` and `>` in PowerShell is the current folder. If your prompt shows `PS C:\Users\MARK IBM\Documents\Projects\pathguide>`, run the test directly below. If you opened a new window elsewhere, first run `Set-Location -LiteralPath 'C:\Users\MARK IBM\Documents\Projects\pathguide'` (use your own project path on another PC). If you chose the separate `pathguide-test` clone, use that folder throughout the demo. Each copy has its own local bot configuration.
+The path between `PS` and `>` in PowerShell is the current folder. If your prompt shows `PS C:\Users\First Last\Documents\Projects\pathguide>`, run the test directly below. If you opened a new window elsewhere, first run `Set-Location -LiteralPath 'C:\Users\First Last\Documents\Projects\pathguide'` (use your own project path on another PC). If you chose the separate `pathguide-test` clone, use that folder throughout the demo. Each copy has its own local bot configuration.
 
 ```powershell
 Get-Location

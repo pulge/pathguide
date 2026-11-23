@@ -76,7 +76,7 @@ cd alerts && python fake_device.py --key <key>   # fake device: s=SOS o=offline 
 
 # Firmware (Arduino CLI; board: ESP32S3 Dev Module, PSRAM: OPI, USB CDC on boot)
 arduino-cli compile --fqbn "esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc" --build-path C:/ard-build firmware/pathguide
-# Windows: a space in the user name (C:\Users\MARK IBM) breaks the ESP32 core's link step. Keep the Arduino
+# Windows: a space in the user name (C:\Users\First Last) breaks the ESP32 core's link step. Keep the Arduino
 # data dir (directories.data in %LOCALAPPDATA%\Arduino15\arduino-cli.yaml = C:\arduino-data) and --build-path
 # on space-free paths. Tested with ESP32 core 4.0.0, arduino-cli 1.6.0.
 # Agents can't flash hardware: mark firmware changes "compiled, not tested on device" in docs/STATUS.md.
