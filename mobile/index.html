@@ -14,9 +14,10 @@
       <span id="mode" class="badge">Mock mode</span>
     </header>
     <form id="connect" class="connect" hidden>
-      <label for="token">Guardian token</label>
-      <input id="token" type="password" autocomplete="off" required />
+      <label for="token">Code from Telegram</label>
+      <input id="token" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="PG-1234" required />
       <button type="submit">Connect</button>
+      <small>Send <b>/appcode</b> to the PathGuide bot in Telegram to get a code.</small>
       <p id="connect-msg" role="alert"></p>
     </form>
     <div id="map" role="application" aria-label="Wearer location map"></div>

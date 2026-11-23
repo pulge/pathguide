@@ -41,14 +41,28 @@ export class HttpSource implements Source {
     setInterval(() => void this.poll(), POLL_MS);
   }
 
-  setToken(token: string): void {
-    this.token = token.trim();
+  /** Swap the short code from Telegram /appcode for a session token. Returns an error message, or "" on success. */
+  async pair(code: string): Promise<string> {
+    if (code.replace(/\D/g, "").length < 4) return "Type the 4 digits from Telegram.";
     try {
-      localStorage.setItem(TOKEN_KEY, this.token);
+      const r = await fetch(url("api/pair"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      if (r.status === 401) return "That code did not work. Send /appcode in Telegram for a new one.";
+      if (!r.ok) return "The server could not pair this phone. Try again.";
+      this.token = (await r.json()).token as string;
+      try {
+        localStorage.setItem(TOKEN_KEY, this.token);
+      } catch {
+        /* not saved: this phone signs in again next time */
+      }
+      void this.poll();
+      return "";
     } catch {
-      /* not saved; fine */
+      return "Cannot reach the server.";
     }
-    void this.poll();
   }
 
   private signOut(message: string): void {
@@ -76,7 +90,7 @@ export class HttpSource implements Source {
       // The newest 50 events every time, so an SOS acknowledged elsewhere (Telegram, another phone) shows up too.
       const [stateRes, eventsRes] = await Promise.all([this.get("api/state"), this.get("api/events")]);
       if (stateRes.status === 401 || eventsRes.status === 401) {
-        this.signOut("That token was not accepted.");
+        this.signOut("You were signed out. Send /appcode in Telegram for a new code.");
         return;
       }
       if (!stateRes.ok || !eventsRes.ok) throw new Error(`server answered ${stateRes.status} and ${eventsRes.status}`);
@@ -104,9 +118,8 @@ export class HttpSource implements Source {
   async ack(eventId: string): Promise<void> {
     const r = await fetch(url(`api/events/${encodeURIComponent(eventId)}/ack`), {
       method: "POST",
-      headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ by: "Guardian" }),
-    });
+      headers: { Authorization: `Bearer ${this.token}` },
+    }); // who acknowledged comes from the sign-in, so there is no name to send
     if (!r.ok) throw new Error(`acknowledge failed (${r.status})`);
     void this.poll();
   }

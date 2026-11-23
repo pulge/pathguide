@@ -19,6 +19,8 @@ body {
 .connect { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .connect input { flex: 1; min-width: 10rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; }
 .connect p { flex-basis: 100%; margin: 0; color: var(--warn-fg); }
+.connect p:empty { display: none; }
+.connect small { flex-basis: 100%; color: var(--muted); }
 #map { flex: 1; min-height: 30vh; }
 .feed { max-height: 38vh; overflow-y: auto; border-top: 1px solid var(--line); }
 .sim { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 16px; color: var(--muted); font-size: .85rem; }

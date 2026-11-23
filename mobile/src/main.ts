@@ -120,11 +120,12 @@ async function main(): Promise<void> {
     );
   }
 
-  connectEl.addEventListener("submit", (e) => {
+  connectEl.addEventListener("submit", async (e) => {
     e.preventDefault();
-    connectMsgEl.textContent = "";
-    httpSource?.setToken(tokenEl.value);
-    tokenEl.value = "";
+    connectMsgEl.textContent = "Checking...";
+    const problem = (await httpSource?.pair(tokenEl.value)) ?? "";
+    connectMsgEl.textContent = problem;
+    if (!problem) tokenEl.value = "";
   });
 
   source.start({
@@ -136,7 +137,7 @@ async function main(): Promise<void> {
     onAuthNeeded: (message) => {
       authNeeded = true;
       connectEl.hidden = false;
-      connectMsgEl.textContent = message ?? "";
+      if (message) connectMsgEl.textContent = message; // the 4 s poll must not wipe an error being read
     },
     onConnection: (ok, message) => {
       connected = ok;
