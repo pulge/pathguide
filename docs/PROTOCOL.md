@@ -81,8 +81,9 @@ Sent right after the `MOTOR` line, **only when the device vibrated on its own** 
 | `MOTOR,<ms>` | one vibration pulse, clamped to 50–2000 ms |
 | `CFG,OBSTACLE_CM,<cm>` | sets the on-device obstacle warning threshold, clamped to 30–400 cm. Resets to 150 on reboot. |
 
-Commands longer than 32 characters are thrown away. Commands are currently read only once per 100 ms
-telemetry cycle, so they can wait up to 100 ms. (PROPOSED fix: [[REFACTOR]] R-04.)
+Commands longer than 32 characters are thrown away. Commands are read every 5 ms (R-04), so a command waits
+about 5 ms, not up to 100 ms as in the baseline. Telemetry is still sent every 100 ms (the LiDAR is sampled at 10 Hz;
+the on-device obstacle warning counts readings at that rate, see [[REFACTOR]] R-02).
 
 ### PROPOSED additions (backward compatible)
 

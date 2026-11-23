@@ -37,6 +37,7 @@ const char* WIFI_PASS = SECRET_WIFI_PASS;
 #define LIDAR_SCL_PIN  2
 #define LIDAR_ADDRESS  0x10
 #define LIDAR_RATE_MS  100
+#define COMMAND_POLL_MS 5   // how often server commands are read (R-04)
 
 // On-device obstacle warning (FR-1, ADR-0003). Runs inside lidarTask with no network,
 // server or AI involved, so it keeps working when Wi-Fi drops.
@@ -520,6 +521,7 @@ bool readLidar(uint16_t& distanceCm, uint16_t& strength, float& temperatureC) {
 
 void lidarTask(void* parameter) {
   WiFiClient client;
+  unsigned long nextSampleAt = 0;
   while (true) {
     if (!client || !client.connected()) {
       client = lidarServer ? lidarServer->accept() : WiFiClient();
@@ -530,24 +532,33 @@ void lidarTask(void* parameter) {
       }
     }
 
-    uint16_t distanceCm = 0;
-    uint16_t strength = 0;
-    float temperatureC = 0;
-    bool valid = readLidar(distanceCm, strength, temperatureC);
-    // Fast path first: this must never wait for, or depend on, the network.
-    bool localWarning = checkLocalObstacle(valid, distanceCm);
-    if (client && client.connected()) {
-      handleTelemetryCommands(client);
-      // One newline-delimited sample: LIDAR,distance_cm,strength,temp_c,valid
-      client.printf("LIDAR,%u,%u,%.1f,%u\n", distanceCm, strength,
-                    temperatureC, valid ? 1 : 0);
-      client.printf("FLASH,%u\n", flashlightOn ? 1 : 0);
-      client.printf("MOTOR,%u\n", vibrationMotorOn ? 1 : 0);
-      // Tell the server the device already warned, so it can add a voice alert
-      // without sending a duplicate vibration.
-      if (localWarning) client.printf("LOCAL,OBSTACLE,%u\n", distanceCm);
+    // R-04: server commands (FLASH, MOTOR, CFG) are read every COMMAND_POLL_MS instead of
+    // once per telemetry cycle, so they wait about 5 ms instead of up to 100 ms.
+    bool connected = client && client.connected();
+    if (connected) handleTelemetryCommands(client);
+
+    // The LiDAR is still sampled every LIDAR_RATE_MS. R-02's debounce counts readings and
+    // assumes this 10 Hz rate: don't change one without the other.
+    if ((long)(millis() - nextSampleAt) >= 0) {
+      nextSampleAt = millis() + LIDAR_RATE_MS;  // from now, so a stall never causes a burst of reads
+      uint16_t distanceCm = 0;
+      uint16_t strength = 0;
+      float temperatureC = 0;
+      bool valid = readLidar(distanceCm, strength, temperatureC);
+      // Fast path first: this must never wait for, or depend on, the network.
+      bool localWarning = checkLocalObstacle(valid, distanceCm);
+      if (connected) {
+        // One newline-delimited sample: LIDAR,distance_cm,strength,temp_c,valid
+        client.printf("LIDAR,%u,%u,%.1f,%u\n", distanceCm, strength,
+                      temperatureC, valid ? 1 : 0);
+        client.printf("FLASH,%u\n", flashlightOn ? 1 : 0);
+        client.printf("MOTOR,%u\n", vibrationMotorOn ? 1 : 0);
+        // Tell the server the device already warned, so it can add a voice alert
+        // without sending a duplicate vibration.
+        if (localWarning) client.printf("LOCAL,OBSTACLE,%u\n", distanceCm);
+      }
     }
-    vTaskDelay(pdMS_TO_TICKS(LIDAR_RATE_MS));
+    vTaskDelay(pdMS_TO_TICKS(COMMAND_POLL_MS));
   }
 }
 
