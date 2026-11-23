@@ -1,0 +1,39 @@
+---
+title: "Changelog"
+type: log
+tags: [pathguide, changelog]
+created: 2026-11-23
+updated: 2026-11-23
+related:
+  - "[[STATUS]]"
+  - "[[SPEC]]"
+---
+
+# Changelog
+
+All notable changes to PathGuide. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+versions: [Semantic Versioning](https://semver.org/). Newest first.
+Each entry says **what changed for the user or the tester**, not how the code changed.
+
+## [Unreleased]
+
+### Added
+- Caregiver alert bot (Telegram): SOS with an "I'm responding" button and reminders, offline and
+  back-online alerts, low-battery alert, `/where`, `/track` (live location), `/status`, pairing by code.
+- Fake device script for demonstrating caregiver alerts without hardware.
+- Project docs: spec, architecture, protocol, hardware, AI model, testing, refactor plan, ADRs.
+
+### Planned for the 2026-11-25 sprint
+- Firmware: smaller camera frames, on-device LiDAR vibration warning, Wi-Fi reconnect.
+- Server: shorter, prioritized AI alert wording; "crowded" detection through the prompt.
+- BH1750 automatic flashlight (if the sensor is available).
+
+## [0.1.0-baseline] - 2026-11-23
+
+Baseline as received from the research team. No code changes by the contractor.
+`Sketch.ino` was renamed to `firmware/pathguide/pathguide.ino`, because Arduino requires the sketch name to match its folder.
+
+### Existing
+- Firmware: camera stream (TCP 9999, 1280×720 JPEG), UDP discovery (8888), audio playback through
+  the MAX98357 (TCP 10000, 12 kHz), LiDAR telemetry and flashlight/motor commands (TCP 10001).
+- Server: C# .NET with SmolVLM (code not yet received).

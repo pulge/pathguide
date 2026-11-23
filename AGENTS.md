@@ -1,0 +1,107 @@
+---
+title: "Agent guide"
+type: agent-guide
+aliases: [AGENTS]
+tags: [pathguide, agents]
+created: 2026-11-23
+updated: 2026-11-23
+related:
+  - "[[INDEX]]"
+  - "[[STATUS]]"
+  - "[[SPEC]]"
+  - "[[ARCHITECTURE]]"
+  - "[[PROTOCOL]]"
+  - "[[HARDWARE]]"
+  - "[[AI_MODEL]]"
+  - "[[TESTING]]"
+  - "[[REFACTOR]]"
+---
+
+# AGENTS.md
+
+Context for AI coding agents (Claude Code, Codex, Gemini CLI, Copilot, Cursor, IBM Bob).
+This is the **single source of truth** for agents.
+Read this file fully, then `docs/STATUS.md`, before changing anything.
+
+## Project in one paragraph
+
+PathGuide is a wearable arm-and-waist band that helps blind and visually impaired users walk safely.
+An **ESP32-S3-CAM** streams camera frames and **TF-Luna LiDAR** distances over Wi-Fi to a **C# .NET server**
+on a Windows PC. The server asks a small vision-language model (**SmolVLM**) what's in the frame,
+combines that with the LiDAR distance, and sends back **voice alerts** (PCM audio) plus **vibration** and
+**flashlight** commands. A separate **alert bot** notifies caregivers on Telegram (SOS, offline, location).
+It's a junior high school research project. The software is developed remotely by a contractor.
+
+## Repo map
+
+```
+firmware/pathguide/     ESP32-S3 Arduino sketch (pathguide.ino, Camera.h)
+firmware/baseline-20261123/  frozen as-received copy of the firmware; never edit (rollback / "before" numbers)
+server/                 C# .NET server: discovery, streams, SmolVLM, TTS, alert logic   (NOT YET RECEIVED)
+alerts/                 Telegram caregiver alert bot (Python, standard library only)
+tools/simulator/        fake ESP32 that speaks the real protocol (planned)
+docs/                   spec, architecture, protocol, hardware, model, testing, decisions
+```
+
+## Read before working
+
+| Doc | Read when |
+|---|---|
+| `docs/STATUS.md` | always: current state, blockers, next steps |
+| `docs/SPEC.md` | deciding what's in or out of scope |
+| `docs/PROTOCOL.md` | touching anything that talks between firmware, server and bot |
+| `docs/HARDWARE.md` | touching pins, sensors or wiring |
+| `docs/AI_MODEL.md` | touching prompts, the vision model or alert wording |
+| `docs/ARCHITECTURE.md` | adding a component or changing the data flow |
+| `docs/TESTING.md` | before saying anything is "done" |
+| `docs/REFACTOR.md` | before cleaning up code |
+| `docs/decisions/` | before reversing an earlier choice |
+
+## Commands
+
+```bash
+# Alert bot
+cd alerts && python alert_bot.py                 # needs config.json (copy config.example.json)
+cd alerts && python tests/test_alert_bot.py      # end-to-end tests, no internet needed
+cd alerts && python fake_device.py --key <key>   # fake device: s=SOS o=offline b=low battery
+
+# Firmware (Arduino CLI; board: ESP32S3 Dev Module, PSRAM: OPI, USB CDC on boot)
+arduino-cli compile --fqbn esp32:esp32:esp32s3 firmware/pathguide
+# Agents can't flash hardware: mark firmware changes "compiled, not tested on device" in docs/STATUS.md.
+
+# Server: TBD once the code is received. Record the build/run commands here.
+```
+
+## Hard rules
+
+1. **Safety first: obstacle alerts must never depend on the network, the AI or Telegram.** The LiDAR
+   close-obstacle warning must keep working if Wi-Fi drops or the model is slow.
+2. **Protocol strings are a contract.** `BADGEBETA_DISCOVER`, `BADGEBETA_HERE`, `BADGEBETA_START`,
+   `BADGE_AUDIO_V1`, and the telemetry lines in `docs/PROTOCOL.md` must change on **both** sides together.
+   Never rename them during a sprint.
+3. **Backward compatible commands.** `MOTOR,<ms>`, `FLASH,0` and `FLASH,1` must keep working. Add new forms; don't replace old ones.
+4. **No secrets in git.** Wi-Fi password, bot token, pair code and device key go in gitignored files
+   (`firmware/pathguide/secrets.h`, `alerts/config.json`).
+5. **Keep a known-good build.** Before a demo, tag the last working firmware and server (`git tag demo-YYYYMMDD`).
+   No new features within 12 hours of a demo, only fixes.
+6. **Don't invent facts about hardware or the server.** If something is marked UNKNOWN in the docs, ask; don't assume.
+7. **Out of scope unless `docs/SPEC.md` changes:** Raspberry Pi migration, fall detection, native app-store app.
+
+## Conventions
+
+- Notes: the repo is an Obsidian vault. Every `.md` note starts with frontmatter (`title`, `type`, `tags`, `created`, `updated`, `related`; ADRs also `status`, `deciders`). In `docs/`, link notes with `[[wikilinks]]` (in table rows write `[[Note\|alias]]`). `docs/INDEX.md` is the hub: add new notes there.
+- Commits: Conventional Commits (`feat(firmware): ...`, `fix(server): ...`, `docs: ...`). Scopes:
+  `firmware`, `server`, `alerts`, `simulator`, `docs`.
+- Firmware: keep the existing style (Arduino C++, `Serial0` for logs, FreeRTOS tasks pinned to cores).
+  Support ESP32 Arduino core 3.x first; keep the 2.x branches only where they already exist.
+- Alert bot: Python standard library only (it must run on a school PC with no pip installs). All
+  caregiver-facing text lives in the `TEXT` dict.
+- User-facing voice alerts: short, most urgent first, one alert at a time. Filipino or English per `docs/SPEC.md`.
+- Measure, don't guess: any "faster" claim needs before/after numbers in `docs/TESTING.md`.
+
+## End of every session
+
+1. Update `docs/STATUS.md` (done, in progress, blocked, next), and bump `updated:` in the frontmatter of every note you edited.
+2. Add user-visible changes to `CHANGELOG.md` under `Unreleased`.
+3. If you made a lasting choice (library, architecture, protocol change), add an ADR in `docs/decisions/`.
+4. If you found tech debt you didn't fix, add it to `docs/REFACTOR.md`.

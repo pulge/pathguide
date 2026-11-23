@@ -1,0 +1,24 @@
+# secrets
+firmware/pathguide/secrets.h
+alerts/config.json
+alerts/caregivers.json
+*.env
+
+# build / runtime
+build/
+bin/
+obj/
+.vs/
+__pycache__/
+*.tmp
+*.log
+
+# Obsidian (keep app.json, ignore per-user workspace state)
+.obsidian/workspace*.json
+.obsidian/cache
+
+# models (large files, download separately)
+*.gguf
+*.onnx
+*.safetensors
+models/

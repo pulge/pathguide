@@ -1,0 +1,111 @@
+---
+title: "Vision model"
+type: design
+tags: [pathguide, ai, server]
+created: 2026-11-23
+updated: 2026-11-23
+related:
+  - "[[ARCHITECTURE]]"
+  - "[[SPEC]]"
+  - "[[TESTING]]"
+  - "[[REFACTOR]]"
+---
+
+# Vision model
+
+How PathGuide uses a vision-language model, and how to **swap models without rewriting the server**.
+
+## Current (from the research plan)
+
+| Item | Value |
+|---|---|
+| Model | SmolVLM (Hugging Face), pre-trained, no fine-tuning, no dataset |
+| Variant | **UNKNOWN**. The family includes small (~256M, ~500M) and larger (~2B) versions, plus SmolVLM2 |
+| Runtime | **UNKNOWN** (Python transformers? llama.cpp? Ollama? ONNX in .NET?) |
+| Hardware | Windows PC; GPU **UNKNOWN** |
+| Input | camera JPEG + a fixed text prompt |
+| Output | free text (**UNKNOWN**), combined with the LiDAR distance by the server |
+| Retry | if the answer can't be understood, the server asks for another frame |
+
+Record the real values here once the server code is received.
+
+## Design goal: the model is a plug-in
+
+The server talks to the model through one interface, so the variant, the runtime, or even the vendor can change
+by editing config instead of code:
+
+```csharp
+public interface IVisionModel
+{
+    string Name { get; }                                  // e.g. "smolvlm-500m@llamacpp"
+    Task<VisionResult> AnalyzeAsync(byte[] jpeg, CancellationToken ct);
+}
+
+public sealed record VisionResult(
+    IReadOnlyList<Hazard> Hazards,   // most urgent first
+    bool Crowded,
+    TrafficLight TrafficLight,       // None, Red, Yellow, Green
+    Lighting Lighting,               // Normal, Dim, Dark
+    double LatencyMs,
+    string RawText);                 // keep the raw answer for debugging and the paper
+
+public sealed record Hazard(string Label, Position Position, Urgency Urgency);  // Left/Center/Right; High/Medium/Low
+```
+
+Implementations (pick one in config):
+
+| Backend | When to use | Notes |
+|---|---|---|
+| `LlamaCppVisionModel` | default candidate | calls a local llama.cpp server (OpenAI-compatible `/v1/chat/completions` with an image). Fast on CPU or GPU; GGUF models. Check that it supports the chosen SmolVLM variant. |
+| `OllamaVisionModel` | if they already use Ollama | the same idea over Ollama's HTTP API |
+| `PythonVisionModel` | if the current server calls Python transformers | keep it as the baseline for comparison |
+| `MockVisionModel` | tests and the simulator | returns scripted results instantly |
+| Cloud model (e.g. Gemini, Claude) | **not for the wearer's safety path** | adds internet delay and sends images off the PC. Only for experiments, and only with consent. |
+
+```jsonc
+// server config (sketch)
+"Vision": {
+  "Backend": "LlamaCpp",
+  "Endpoint": "http://127.0.0.1:8080",
+  "Model": "SmolVLM-500M-Instruct",
+  "MaxImageSide": 512,
+  "TimeoutMs": 1500
+}
+```
+
+## Prompt contract
+
+The prompt asks for **JSON only**, so parsing is cheap and the alert wording is decided by the server, not the model:
+
+```
+You are the eyes of a blind pedestrian. Look at the image and answer ONLY with JSON:
+{"hazards":[{"label":"person|car|motorcycle|bicycle|pole|stairs|hole|wet floor|other",
+"position":"left|center|right","urgency":"high|medium|low"}],
+"crowded":true|false,"traffic_light":"none|red|yellow|green","lighting":"normal|dim|dark"}
+List at most 3 hazards, the most dangerous first. No other text.
+```
+
+Rules:
+- The server turns `VisionResult` into words (FR-3). **The model never writes the spoken sentence.** This keeps the wording short, consistent, and translatable.
+- If the JSON doesn't parse, try one lenient fix (strip code fences, find the first `{...}`). If that fails, count it as "no result" and log the raw text.
+- Small models make mistakes. The LiDAR distance always wins over the model on "how close".
+- Version the prompts (`prompts/v1.txt`, `v2.txt`...) and record which version produced which test results.
+
+## Choosing a model
+
+Benchmark each candidate on the same fixed set of test images (about 50 frames from the real camera:
+people, cars, poles, stairs, traffic lights, dark scenes) and record the results:
+
+| Model | Runtime | Image side | Median latency (ms) | p95 latency (ms) | Valid JSON % | Hazard correct % | Notes |
+|---|---|---|---|---|---|---|---|
+| (baseline) | | 1280×720 | | | | | |
+| | | 512 | | | | | |
+
+Pick the smallest model whose accuracy is acceptable. Response time is the team's main goal, and for
+"is something in front of me" the speed difference usually matters more than a few accuracy points.
+
+## Frame size
+
+SmolVLM splits large images into more tiles, which means more tokens and slower answers. The firmware currently
+sends 1280×720 frames. Resizing to the model's working size (about 384–512 px on the long side) on the
+ESP32 (`FRAMESIZE_VGA` or smaller) saves both Wi-Fi time and inference time. Measure both.

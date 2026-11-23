@@ -1,0 +1,81 @@
+---
+title: "Architecture"
+type: design
+tags: [pathguide, architecture]
+created: 2026-11-23
+updated: 2026-11-23
+related:
+  - "[[SPEC]]"
+  - "[[PROTOCOL]]"
+  - "[[HARDWARE]]"
+  - "[[AI_MODEL]]"
+  - "[[TESTING]]"
+  - "[[0001-keep-esp32-pc-architecture]]"
+  - "[[0003-on-device-lidar-fast-path]]"
+  - "[[0004-alert-bot-separate-python-process]]"
+---
+
+# Architecture
+
+## Components
+
+| Component | Runs on | Language | Role |
+|---|---|---|---|
+| Firmware | ESP32-S3-CAM (wearable) | Arduino C++ / FreeRTOS | captures frames, reads LiDAR, plays audio, drives motor and flashlight |
+| Server | Windows PC | C# .NET (version **UNKNOWN**) | discovers the device, receives frames and LiDAR, runs the vision model, decides alerts, generates speech |
+| Vision model | same PC | SmolVLM (variant and runtime **UNKNOWN**) | describes hazards in a frame |
+| Alert bot | same PC | Python 3.9+, standard library | forwards SOS, offline and location events to caregivers on Telegram |
+| Simulator (planned) | developer laptop | Python | pretends to be the ESP32, so the server can be developed without hardware |
+
+## Network
+
+The PC and the ESP32 join the same Wi-Fi network, probably a phone hotspot called `Pathguide` (**UNKNOWN**).
+The server finds the device by UDP broadcast, then opens three TCP connections *to* the device
+(the ESP32 is the TCP server). Full message formats: [[PROTOCOL]].
+
+```
+ ESP32-S3 (TCP servers)                         PC
+ ┌──────────────────────┐                  ┌───────────────────────────────┐
+ │ UDP 8888  discovery  │◀── broadcast ────│ discovery                     │
+ │ TCP 9999  camera     │──── JPEG ───────▶│ frame queue ──▶ SmolVLM ──┐   │
+ │ TCP 10001 telemetry  │──── LIDAR ──────▶│ LiDAR state ──────────────┤   │
+ │                      │◀─ FLASH/MOTOR ───│                  decision ◀┘   │
+ │ TCP 10000 audio      │◀──── PCM ────────│ text-to-speech ◀── alert text  │
+ └──────────────────────┘                  │        │ events (HTTP :8787)  │
+                                           │        ▼                      │
+                                           │  alert bot ──── HTTPS ────────┼──▶ Telegram
+                                           └───────────────────────────────┘
+```
+
+## Alert paths (fastest first)
+
+1. **On-device (planned, FR-1).** LiDAR is below the threshold, so the motor vibrates right away. There's no network involved, so it keeps working when Wi-Fi is down.
+2. **Server LiDAR rule.** LiDAR plus the latest AI label give a voice alert ("obstacle ahead, 1 meter").
+3. **Server AI alert.** The frame goes to SmolVLM, the answer becomes a prioritized voice alert, and vibration may be added.
+4. **Caregiver alert.** SOS, offline or low battery go through the alert bot to Telegram. This needs internet.
+
+## Latency budget (AI voice alert)
+
+Fill in from measurements ([[TESTING]]). These stages are where time goes:
+
+| Stage | Current (ms) | Target (ms) | Lever |
+|---|---|---|---|
+| Capture + JPEG encode on the ESP32 | ? | ? | smaller frame size |
+| Wi-Fi transfer of the frame | ? | ? | 640×480 or smaller, lower JPEG quality, frame throttling |
+| Waiting in the server queue | ? | ? | always process the newest frame, drop old ones |
+| SmolVLM inference | ? | ? | smaller variant, faster runtime, shorter prompt, structured output |
+| Decision + text-to-speech | ? | ? | pre-recorded clips for common alerts |
+| Audio transfer + start of playback | ? | ? | stream the first chunk immediately; higher sample rate only if the clarity gain is worth it |
+| **Total** | ? | ? | |
+
+## Where things live
+
+- Device identity: MAC address, sent in the discovery reply. The bot ties caregivers to one device for now.
+- State: in memory only. No database (as stated in the research plan). The bot stores paired caregiver chat IDs in `alerts/caregivers.json`.
+- Configuration: firmware `#define`s plus `secrets.h`, server **UNKNOWN**, bot `alerts/config.json`.
+
+## Known architectural limits
+
+- The server and the bot run on one PC. If the PC turns off, there are no AI alerts and no offline alert to caregivers. The on-device LiDAR warning (planned) still works.
+- One device per server (as stated in the research plan).
+- The device has to be within Wi-Fi range of the PC. Outdoor tests need the laptop nearby.

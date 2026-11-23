@@ -1,0 +1,76 @@
+---
+title: "Testing"
+type: guide
+tags: [pathguide, testing]
+created: 2026-11-23
+updated: 2026-11-23
+related:
+  - "[[SPEC]]"
+  - "[[PROTOCOL]]"
+  - "[[ARCHITECTURE]]"
+  - "[[REFACTOR]]"
+  - "[[alerts/README]]"
+  - "[[0003-on-device-lidar-fast-path]]"
+---
+
+# Testing
+
+## 1. Automated
+
+| What | Command | Needs |
+|---|---|---|
+| Alert bot end-to-end (7 tests: pairing, device key, SOS acknowledgement, reminders, offline, battery, live tracking) | `cd alerts && python tests/test_alert_bot.py` | Python only, no internet |
+| Firmware compiles | `arduino-cli compile --fqbn esp32:esp32:esp32s3 firmware/pathguide` | ESP32 core 3.x |
+| Server | TBD | server code |
+| Server against the simulator (planned) | `python tools/simulator/fake_esp32.py` | laptop webcam |
+
+## 2. Measuring response time
+
+"Response time" has to mean the same thing every time. Use these definitions:
+
+| Metric | Start | End |
+|---|---|---|
+| **T_local** (on-device warning) | LiDAR reading below the threshold | motor GPIO goes high |
+| **T_ai** (AI voice alert) | frame captured on the ESP32 | first audio sample of the matching alert reaches the I2S |
+| **T_server** (server only) | complete frame received | first PCM byte sent |
+
+How:
+1. Sync the clocks: the server stamps receive times. The ESP32 logs `millis()` at capture and at first playback, and the server logs both ends of each stage. Join the logs on a frame ID (PROPOSED: add a 4-byte frame counter to the camera header).
+2. A simpler cross-check that needs no code: film the setup at 60 fps with the person or obstacle and the speaker both in frame, then count frames from "obstacle appears" to "sound starts". 1 frame ≈ 16.7 ms.
+3. Record every trial. Report the mean, standard deviation, median and p95. The research plan uses the mean and SD, ANOVA plus Tukey across distances, and chi-square/Fisher for detection.
+
+## 3. Field tests (from the research plan)
+
+| Test | Procedure | Trials |
+|---|---|---|
+| Person / non-person detection accuracy | target at 1, 3, 5, 8 m; check the detected label and the alert | 15 per distance |
+| Person detection response time | time from appearance to voice alert | 15 per distance |
+| Non-person detection response time | same, for non-person obstacles | 15 per distance |
+| Flashlight / lighting detection | normal, reduced and very low light; check the detection and the flashlight | 15 per condition |
+| Traffic light detection | red, yellow and green at 1, 3, 5, 8 m | 10 per distance |
+
+Add for the new features:
+- **On-device warning:** 1 m obstacle with Wi-Fi off, 15 trials, T_local.
+- **SOS delivery:** press SOS, then time until the caregiver's phone buzzes. 10 trials, on mobile data and on Wi-Fi.
+- **Offline alert:** turn the device off, then check the alert arrives about 90–100 s later.
+- **Reconnect:** turn the hotspot off for 30 s, then on, then time until alerts work again.
+- **Outdoor LiDAR:** count invalid LiDAR readings in direct sun against indoors (strength < 100 is dropped).
+
+## 4. Before/after log
+
+Every optimization gets a row. No row means no "faster" claim.
+
+| Date | Change | Metric | Before | After | n | Notes |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+## 5. Pre-demo checklist
+
+- [ ] Last working firmware and server tagged (`git tag demo-YYYYMMDD`), and the team knows how to switch back (under 5 min).
+- [ ] No new features in the last 12 hours, only fixes.
+- [ ] Battery fully charged; spare power bank.
+- [ ] Hotspot name and password match the firmware; the PC auto-connects.
+- [ ] Server starts and finds the device in under 30 s after power-on.
+- [ ] Alert bot running; a test SOS arrives on a caregiver phone; phone notifications on and not silenced.
+- [ ] Volume tested in a noisy room.
+- [ ] One full walk-through rehearsal: obstacle, person, traffic light, dark, SOS.

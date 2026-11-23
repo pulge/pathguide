@@ -1,0 +1,12 @@
+{
+  "bot_token": "PASTE_TOKEN_FROM_BOTFATHER",
+  "pair_code": "482193",
+  "device_key": "change-this-to-a-long-random-string",
+  "listen_host": "127.0.0.1",
+  "listen_port": 8787,
+  "offline_after_sec": 90,
+  "sos_repeat_sec": 120,
+  "sos_max_repeats": 5,
+  "live_period_sec": 3600,
+  "low_battery_pct": 20
+}

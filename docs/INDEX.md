@@ -1,0 +1,43 @@
+---
+title: "PathGuide index"
+type: index
+tags: [pathguide, index, moc]
+created: 2026-11-23
+updated: 2026-11-23
+related:
+  - "[[STATUS]]"
+  - "[[SPEC]]"
+  - "[[ARCHITECTURE]]"
+---
+
+# PathGuide: map of notes
+
+Start with [[STATUS]]. Open the graph view to see how everything connects.
+
+## Where things stand
+- [[STATUS]]: current goal, blockers, next steps
+- [[CHANGELOG]]: what changed, by version
+- [[REFACTOR]]: tech debt and cleanup plan (R-xx firmware, S-xx server, A-xx alert bot)
+
+## What we're building
+- [[SPEC]]: scope, requirements, acceptance criteria, [[SPEC#8. Assumptions and open questions|open questions]]
+- [[ARCHITECTURE]]: components, network, alert paths, latency budget
+- [[PROTOCOL]]: every message between device, server and bot
+- [[HARDWARE]]: parts and pin map
+- [[AI_MODEL]]: vision model, prompts, swapping models
+- [[TESTING]]: automated tests, response-time method, field tests, pre-demo checklist
+
+## Why it is the way it is (ADRs)
+- [[0001-keep-esp32-pc-architecture|ADR-0001]]: keep ESP32 + PC, no Raspberry Pi
+- [[0002-telegram-for-caregiver-alerts|ADR-0002]]: Telegram for caregiver alerts
+- [[0003-on-device-lidar-fast-path|ADR-0003]]: on-device LiDAR warning (proposed)
+- [[0004-alert-bot-separate-python-process|ADR-0004]]: alert bot as a separate process
+- [[0000-template|Template]] for the next one
+
+## Components
+- Alert bot: [[alerts/README]]
+- Firmware: `firmware/pathguide/` (live), [[firmware/baseline-20261123/README|baseline-20261123]] (frozen, as received)
+- Server and simulator: not received / planned yet
+
+## For agents
+- [[AGENTS]]: rules, commands, conventions

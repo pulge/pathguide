@@ -1,0 +1,62 @@
+---
+title: "Refactor plan and tech debt"
+type: backlog
+tags: [pathguide, tech-debt, firmware]
+created: 2026-11-23
+updated: 2026-11-23
+related:
+  - "[[PROTOCOL]]"
+  - "[[TESTING]]"
+  - "[[STATUS]]"
+  - "[[AGENTS]]"
+  - "[[0003-on-device-lidar-fast-path]]"
+---
+
+# Refactor plan and tech debt
+
+Findings from reviewing the baseline firmware (2026-11-23). The server will be reviewed once it's received.
+The baseline is clean and defensive: **incremental fixes, not a rewrite.**
+
+Rules:
+- Fix in priority order. P0 = affects safety, the response-time goal, or the demo.
+- One finding per commit: `refactor(firmware): R-03 ...` or `fix(firmware): R-05 ...`.
+- Never change the protocol during a sprint unless [[PROTOCOL]] and the server change in the same commit.
+- Prove behavior is unchanged (or measured to be better) with the simulator or a device test before marking a finding done.
+
+Status: `open` · `in progress` · `done (compiled)` · `done (device-tested)` · `won't fix`
+
+## Firmware
+
+| ID | Pri | Finding | Fix | Effort | Status |
+|---|---|---|---|---|---|
+| R-01 | P0 | Frames are 1280×720 (`MAX_FRAME_SIZE FRAMESIZE_HD`), more than SmolVLM needs. It slows Wi-Fi and inference. The comment calls this "low-latency", which it isn't. | default to `FRAMESIZE_VGA` (or QVGA after benchmarking); fix the comment | 0.5 h | open |
+| R-02 | P0 | Obstacle vibration needs a round trip through the server, so there's no warning when Wi-Fi or the server is slow or down. | on-device threshold check in `lidarTask` → `pulseVibrationMotor`, with a cooldown; send `LOCAL,OBSTACLE,<cm>` (PROTOCOL §4) | 2 h | open |
+| R-03 | P0 | Wi-Fi: setup blocks forever, and nothing reconnects if Wi-Fi drops mid-walk. | non-blocking connect with timeout; reconnect watchdog task; LiDAR fast path (R-02) runs regardless | 2 h | open |
+| R-04 | P1 | Server commands are read only once per 100 ms telemetry cycle, so they can wait up to 100 ms. | poll commands every ~5 ms in their own loop and keep sending telemetry at 100 ms; consider a faster LiDAR rate (TF-Luna supports much faster than 10 Hz) | 1 h | open |
+| R-05 | P1 | The camera streams as fast as possible and competes with audio and telemetry on the hotspot. | cap the frame rate (config) or capture on server request | 1–2 h | open |
+| R-06 | P1 | Wi-Fi name and password are hardcoded in `pathguide.ino` and were shared in plain text. | move them to a gitignored `secrets.h` with a `secrets.example.h`; change the hotspot password | 0.5 h | open |
+| R-07 | P1 | LiDAR readings with strength < 100 are thrown out, which may silently disable detection in sunlight. | measure outdoors; make the threshold configurable; report "LiDAR blind" to the server instead of failing silently | 1 h | open |
+| R-08 | P2 | Audio clips can't be interrupted, so an urgent alert waits behind a long one. | add a "flush" header or a priority byte (protocol change: plan it with the server) | 2–3 h | open |
+| R-09 | P2 | Only single vibration pulses are possible. | `MOTOR,<on>,<off>,<count>` patterns, keeping `MOTOR,<ms>` | 1.5 h | open |
+| R-10 | P2 | "BADGEbeta" names left over from an earlier project (protocol strings, log tags, task names). | rename log tags and task names now; protocol strings only in a coordinated release with the server | 0.5 h + coordinated | open |
+| R-11 | P2 | `diagnosticProbe()` prints hardcoded `SIOD=40/SIOC=39` (XIAO pins) while the AI-Thinker board uses 4/5. | print the actual `SIOD_GPIO_NUM`/`SIOC_GPIO_NUM` | 0.2 h | open |
+| R-12 | P3 | `activeFrameSize` is declared but never used; `printFramesize` labels any size "(max supported)". | remove or use it; fix the label | 0.2 h | open |
+| R-13 | P3 | Audio at 12 kHz may sound muffled; the team asked about changing the speaker. | try 16–22 kHz (the server's TTS must match) before buying hardware | 1 h | open |
+| R-14 | P3 | Boot logs go to both `Serial` and `Serial0`, and other logs mix the two. | one logging macro with a level | 0.5 h | open |
+
+## Server
+
+To review once received. Likely areas: frame queue (drop old frames), model call (timeouts, interface in
+[[AI_MODEL]]), text-to-speech (pre-recorded clips), alert priority, reconnect handling, configuration, logging.
+
+| ID | Pri | Finding | Fix | Effort | Status |
+|---|---|---|---|---|---|
+| S-01 | | | | | |
+
+## Alert bot
+
+| ID | Pri | Finding | Fix | Effort | Status |
+|---|---|---|---|---|---|
+| A-01 | P2 | Network calls to Telegram happen while holding the state lock, so a slow Telegram delays the HTTP response to the server. | queue outgoing messages on a worker thread (the server already sends fire-and-forget, so this is low impact) | 1 h | open |
+| A-02 | P3 | Caregiver text is English only. | Filipino `TEXT` table, chosen in config | 0.5 h | open |
+| A-03 | P3 | Runs on the same PC as the server, so the offline alert can't fire if the PC dies. | optional cloud deployment (phase 2) | 2–3 h | open |

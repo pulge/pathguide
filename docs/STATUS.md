@@ -1,0 +1,56 @@
+---
+title: "Status"
+type: status
+status: active
+tags: [pathguide, status]
+created: 2026-11-23
+updated: 2026-11-23
+related:
+  - "[[SPEC]]"
+  - "[[CHANGELOG]]"
+  - "[[REFACTOR]]"
+  - "[[TESTING]]"
+  - "[[AGENTS]]"
+---
+
+# Status
+
+**Last updated:** 2026-11-23 by Mark (with Claude)
+**Current goal:** Phase 1 sprint, due **Wed 2026-11-25** (see [[SPEC#3. Phases|SPEC §3]])
+**Next event:** 2026-11-25, type **UNKNOWN** (demo / re-defense / competition)
+
+Update this file at the end of every work session: overwrite "Now", and move finished items to [[CHANGELOG]].
+Keep it under one screen.
+
+## Now
+
+| Item | State | Notes |
+|---|---|---|
+| P1-1 Telegram caregiver alerts | done, **not yet tested on real Telegram** | 7 automated tests pass against a fake API. Next: BotFather test with a real phone. |
+| P1-2 Firmware speed fixes (R-01, R-02, R-03, R-04) | not started | needs the team to flash and test by Tue night |
+| P1-3 AI wording + crowded detection | blocked | needs the server code |
+| P1-4 BH1750 auto flashlight | blocked | is the sensor available and wired? |
+
+## Blocked on the team (see [[SPEC#8. Assumptions and open questions|SPEC §8]])
+
+- [ ] Q2 Server source code (biggest blocker)
+- [ ] Q1 What the Wednesday event is
+- [ ] Q3 Exact board and module
+- [ ] Q4 SmolVLM variant, runtime, PC GPU
+- [ ] Q5 Parts owned (BH1750, GPS, SOS button, microphone)
+- [ ] Q6 Hotspot setup
+- [ ] Q7 Voice language
+- [ ] Q8 Flashlight and motor driver wiring
+
+## Next steps
+
+1. Real Telegram test of the alert bot (5 min).
+2. Firmware: R-01 frame size → R-02 on-device LiDAR warning → R-03 Wi-Fi reconnect → R-04 command polling. Compile, send the build, team flashes Tue.
+3. When the server arrives: record the build/run commands in [[AGENTS]], fill in the "Current" table in [[AI_MODEL]], review it into [[REFACTOR]] (S-xx), then do P1-3.
+4. Tag the team's current firmware and server as `baseline-20261123` before any change.
+
+## Risks
+
+- No server code yet, so P1-3 may slip to phase 2.
+- No hardware on the developer side, so firmware changes are "compiled, not device-tested" until the team flashes them.
+- A demo on Wednesday means freezing features Tuesday night and keeping a rollback build.

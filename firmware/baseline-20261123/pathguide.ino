@@ -1,0 +1,515 @@
+#include <WiFi.h>
+#include <WiFiUdp.h>
+#include <Wire.h>
+#include "Camera.h"
+
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+#include <ESP_I2S.h>
+#else
+#include <driver/i2s.h>
+#endif
+
+const char* WIFI_SSID = "Pathguide";
+const char* WIFI_PASS = "!Pathguide001";
+
+#define DISCOVERY_PORT 8888
+#define STREAM_PORT    9999
+#define AUDIO_PORT     10000
+#define LIDAR_PORT     10001
+
+// TF-Luna I2C wiring. GPIO16/17 from common ESP32 diagrams cannot be used on
+// this camera board because they carry camera pixel data. Wire TF-Luna SDA to
+// GPIO1, SCL to GPIO2, Mode to GND, plus 5V and GND. TF-Luna power is
+// specified for 3.7-5.2V; its SDA/SCL logic level is still 3.3V.
+#define LIDAR_SDA_PIN  1
+#define LIDAR_SCL_PIN  2
+#define LIDAR_ADDRESS  0x10
+#define LIDAR_RATE_MS  100
+
+// Change this pin if your ESP32-S3 camera board uses a different white LED.
+// GPIO48 is the common onboard LED/flash output on ESP32-S3 camera boards.
+#define FLASHLIGHT_PIN         48
+#define FLASHLIGHT_ACTIVE_HIGH true
+
+// GPIO3 is a CONTROL SIGNAL ONLY for a MOSFET/transistor driver.
+// Never connect a coin vibration motor directly to this pin.
+#define VIBRATION_MOTOR_PIN         3
+#define VIBRATION_MOTOR_ACTIVE_HIGH true
+
+// MAX98357 wiring for the selected AI Thinker ESP32-S3 camera board.
+// Change these only if your board does not expose one of these unused pins.
+#define AUDIO_BCLK_PIN 14
+#define AUDIO_LRC_PIN  21
+#define AUDIO_DOUT_PIN 47
+#define AUDIO_RATE     12000
+
+static const char* PING_MAGIC  = "BADGEBETA_DISCOVER";
+static const char* HERE_PREFIX = "BADGEBETA_HERE";
+static const char* START_MAGIC = "BADGEBETA_START";
+
+WiFiUDP udp;
+WiFiServer tcpServer(STREAM_PORT);
+WiFiServer* audioServer = nullptr;
+WiFiServer* lidarServer = nullptr;
+WiFiClient streamClient;
+TwoWire* lidarWire = nullptr;
+
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+I2SClass* audioI2S = nullptr;
+#endif
+
+bool handshakeDone = false;
+String handshakeBuffer = "";
+bool flashlightOn = false;
+bool vibrationMotorOn = false;
+unsigned long vibrationMotorOffAt = 0;
+String telemetryCommand = "";
+
+bool initAudio();
+void audioTask(void* parameter);
+void cameraStreamTask(void* parameter);
+void handleDiscovery();
+void handleStreaming();
+bool readAudioExact(WiFiClient& client, uint8_t* buffer, size_t length);
+bool readAudioHandshake(WiFiClient& client);
+bool writeAudio(const uint8_t* data, size_t length);
+bool writeStreamExact(WiFiClient& client, const uint8_t* data, size_t length);
+bool isCompleteJpeg(const camera_fb_t* frame);
+bool initLidar();
+bool readLidar(uint16_t& distanceCm, uint16_t& strength, float& temperatureC);
+void lidarTask(void* parameter);
+void setFlashlight(bool enabled);
+void setVibrationMotor(bool enabled);
+void pulseVibrationMotor(unsigned long durationMs);
+void updateVibrationMotor();
+void handleTelemetryCommands(WiFiClient& client);
+void setup() {
+  Serial.begin(115200);
+  Serial0.begin(115200);
+  delay(100);
+  Serial.println("BOOT 1: setup entered");
+  Serial0.println("BOOT 1: setup entered");
+  delay(400);
+  Serial0.println("\nBADGEbeta ESP32-S3 camera streamer starting...");
+  Serial0.printf("ESP32 Arduino core: %s\n", ESP_ARDUINO_VERSION_STR);
+  ESP_LOGE("BADGEbeta", "CURRENT STREAMER BUILD %s %s", __DATE__, __TIME__);
+
+  Serial0.println("DIAG: starting camera init...");
+  if (!initCamera()) {
+    Serial0.println("FATAL: camera init failed. Check board selection and pins.");
+    while (true) { delay(1000); }
+  }
+  Serial0.println("DIAG: camera init OK");
+
+  pinMode(FLASHLIGHT_PIN, OUTPUT);
+  setFlashlight(false);
+  pinMode(VIBRATION_MOTOR_PIN, OUTPUT);
+  setVibrationMotor(false);
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  Serial0.print("Connecting to WiFi");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(400);
+    Serial0.print(".");
+  }
+  Serial0.println();
+  Serial0.print("IP:  ");
+  Serial0.println(WiFi.localIP());
+  Serial0.print("MAC: ");
+  Serial0.println(WiFi.macAddress());
+
+  udp.begin(DISCOVERY_PORT);
+  tcpServer.begin();
+  bool audioReady = initAudio();
+  if (audioReady) {
+    audioServer = new WiFiServer(AUDIO_PORT);
+    audioServer->begin();
+    xTaskCreatePinnedToCore(audioTask, "badge-audio", 6144,
+                            nullptr, 2, nullptr, 0);
+  }
+  bool lidarReady = initLidar();
+  lidarServer = new WiFiServer(LIDAR_PORT);
+  lidarServer->begin();
+  xTaskCreatePinnedToCore(lidarTask, "badge-telemetry", 4096,
+                          nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(cameraStreamTask, "badge-camera", 8192,
+                          nullptr, 4, nullptr, 1);
+  Serial0.printf("UDP discovery %d, camera TCP %d, audio TCP %d (%s), telemetry TCP %d, LiDAR %s\n",
+                 DISCOVERY_PORT, STREAM_PORT, AUDIO_PORT,
+                 audioReady ? "ready" : "disabled", LIDAR_PORT,
+                 lidarReady ? "ready" : "disabled");
+  Serial0.println("DIAG: setup complete, entering loop");
+}
+
+void loop() {
+  handleDiscovery();
+  updateVibrationMotor();
+  delay(5);
+}
+
+void cameraStreamTask(void* parameter) {
+  while (true) {
+    handleStreaming();
+    vTaskDelay(pdMS_TO_TICKS(1));
+  }
+}
+
+void handleDiscovery() {
+  int packetSize = udp.parsePacket();
+  if (packetSize <= 0) return;
+
+  char buf[64];
+  int n = udp.read(buf, sizeof(buf) - 1);
+  if (n <= 0) return;
+  buf[n] = '\0';
+
+  if (strncmp(buf, PING_MAGIC, strlen(PING_MAGIC)) == 0) {
+    String reply = String(HERE_PREFIX) + " " + WiFi.macAddress() +
+                   " " + WiFi.localIP().toString() + ":" + STREAM_PORT;
+    udp.beginPacket(udp.remoteIP(), udp.remotePort());
+    udp.print(reply);
+    udp.endPacket();
+    Serial.println("Discovery: answered");
+  }
+}
+
+void handleStreaming() {
+  if (!streamClient || !streamClient.connected()) {
+    WiFiClient newClient = tcpServer.accept();
+    if (newClient) {
+      newClient.setNoDelay(true);
+      streamClient = newClient;
+      handshakeDone = false;
+      handshakeBuffer = "";
+      Serial.printf("Stream: client connected from %s\n",
+                    newClient.remoteIP().toString().c_str());
+    }
+    return;
+  }
+
+  if (!handshakeDone) {
+    while (streamClient.available()) {
+      char c = streamClient.read();
+      handshakeBuffer += c;
+      if (handshakeBuffer.indexOf(START_MAGIC) >= 0) {
+        handshakeDone = true;
+        Serial.printf("Stream: handshake OK (len=%d), streaming\n",
+                      handshakeBuffer.length());
+        break;
+      }
+      // Keep buffer from growing unbounded (paranoia guard)
+      if (handshakeBuffer.length() > 256) {
+        handshakeBuffer = handshakeBuffer.substring(handshakeBuffer.length() - 64);
+      }
+    }
+    if (!handshakeDone) return;
+  }
+
+  camera_fb_t* fb = cameraCaptureFrame();
+  if (!fb) {
+    Serial.println("Stream: frame capture failed");
+    return;
+  }
+
+  if (!isCompleteJpeg(fb)) {
+    Serial0.printf("Stream: discarded corrupt JPEG (%u bytes)\n", fb->len);
+    cameraReturnFrame(fb);
+    return;
+  }
+
+  uint32_t len = fb->len;
+  uint8_t header[4] = {
+    (uint8_t)(len >> 24),
+    (uint8_t)(len >> 16),
+    (uint8_t)(len >> 8),
+    (uint8_t)len
+  };
+  bool sent = writeStreamExact(streamClient, header, sizeof(header)) &&
+              writeStreamExact(streamClient, fb->buf, fb->len);
+
+  cameraReturnFrame(fb);
+  if (!sent) {
+    Serial0.println("Stream: incomplete frame send; closing client to preserve framing");
+    streamClient.stop();
+  }
+}
+
+bool isCompleteJpeg(const camera_fb_t* frame) {
+  if (!frame || !frame->buf || frame->len < 4) return false;
+  if (frame->buf[0] != 0xFF || frame->buf[1] != 0xD8) return false;
+  size_t first = frame->len > 64 ? frame->len - 64 : 2;
+  for (size_t i = frame->len - 1; i > first; i--) {
+    if (frame->buf[i - 1] == 0xFF && frame->buf[i] == 0xD9) return true;
+  }
+  return false;
+}
+
+bool writeStreamExact(WiFiClient& client, const uint8_t* data, size_t length) {
+  size_t sent = 0;
+  unsigned long lastProgress = millis();
+  while (sent < length && client.connected()) {
+    size_t count = client.write(data + sent, length - sent);
+    if (count > 0) {
+      sent += count;
+      lastProgress = millis();
+    } else {
+      if (millis() - lastProgress > 1000) return false;
+      delay(1);
+    }
+  }
+  return sent == length;
+}
+
+bool initAudio() {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  // Construct optional drivers here rather than during global startup. This
+  // keeps failures visible after the BOOT marker instead of before setup().
+  audioI2S = new I2SClass();
+  audioI2S->setPins(AUDIO_BCLK_PIN, AUDIO_LRC_PIN, AUDIO_DOUT_PIN);
+  if (!audioI2S->begin(I2S_MODE_STD, AUDIO_RATE,
+                       I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO)) {
+    Serial0.println("Audio: I2S initialization failed");
+    return false;
+  }
+#else
+  i2s_config_t config = {};
+  config.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
+  config.sample_rate = AUDIO_RATE;
+  config.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
+  config.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
+  config.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+  config.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
+  config.dma_buf_count = 12;
+  config.dma_buf_len = 512;
+  config.use_apll = false;
+  config.tx_desc_auto_clear = true;
+  config.fixed_mclk = 0;
+
+  i2s_pin_config_t pins = {};
+  pins.mck_io_num = I2S_PIN_NO_CHANGE;
+  pins.bck_io_num = AUDIO_BCLK_PIN;
+  pins.ws_io_num = AUDIO_LRC_PIN;
+  pins.data_out_num = AUDIO_DOUT_PIN;
+  pins.data_in_num = I2S_PIN_NO_CHANGE;
+
+  if (i2s_driver_install(I2S_NUM_1, &config, 0, nullptr) != ESP_OK ||
+      i2s_set_pin(I2S_NUM_1, &pins) != ESP_OK) {
+    Serial0.println("Audio: I2S initialization failed");
+    return false;
+  }
+#endif
+  Serial0.printf("Audio: MAX98357 ready, BCLK=%d LRC=%d DIN=%d, %d Hz\n",
+                 AUDIO_BCLK_PIN, AUDIO_LRC_PIN, AUDIO_DOUT_PIN, AUDIO_RATE);
+  return true;
+}
+
+void audioTask(void* parameter) {
+  uint8_t mono[1024];
+  uint8_t stereo[2048];
+
+  while (true) {
+    WiFiClient client = audioServer ? audioServer->accept() : WiFiClient();
+    if (!client) {
+      vTaskDelay(pdMS_TO_TICKS(10));
+      continue;
+    }
+
+    client.setNoDelay(true);
+    Serial0.printf("Audio: client connected from %s\n",
+                   client.remoteIP().toString().c_str());
+    if (!readAudioHandshake(client)) {
+      Serial0.println("Audio: invalid or incomplete handshake");
+      client.stop();
+      continue;
+    }
+
+    while (client.connected()) {
+      uint8_t header[4];
+      if (!readAudioExact(client, header, sizeof(header))) break;
+      uint32_t remaining = ((uint32_t)header[0] << 24) |
+                           ((uint32_t)header[1] << 16) |
+                           ((uint32_t)header[2] << 8) |
+                           (uint32_t)header[3];
+      if (remaining == 0 || remaining > 2 * 1024 * 1024 || (remaining & 1)) {
+        Serial0.printf("Audio: rejected PCM length %lu\n", (unsigned long)remaining);
+        break;
+      }
+
+      while (remaining > 0 && client.connected()) {
+        size_t chunk = remaining > sizeof(mono) ? sizeof(mono) : remaining;
+        if (!readAudioExact(client, mono, chunk)) {
+          client.stop();
+          remaining = 0;
+          break;
+        }
+
+        // Duplicate mono samples into left and right I2S slots. This works
+        // with either MAX98357 channel-selection setting.
+        for (size_t source = 0, target = 0; source < chunk; source += 2) {
+          stereo[target++] = mono[source];
+          stereo[target++] = mono[source + 1];
+          stereo[target++] = mono[source];
+          stereo[target++] = mono[source + 1];
+        }
+        if (!writeAudio(stereo, chunk * 2)) {
+          client.stop();
+          remaining = 0;
+          break;
+        }
+        remaining -= chunk;
+      }
+    }
+
+    client.stop();
+    Serial0.println("Audio: client disconnected");
+  }
+}
+
+bool readAudioHandshake(WiFiClient& client) {
+  static const char expected[] = "BADGE_AUDIO_V1\n";
+  for (size_t i = 0; i < sizeof(expected) - 1; i++) {
+    uint8_t value;
+    if (!readAudioExact(client, &value, 1) || value != (uint8_t)expected[i])
+      return false;
+  }
+  return true;
+}
+
+bool readAudioExact(WiFiClient& client, uint8_t* buffer, size_t length) {
+  size_t received = 0;
+  while (received < length && client.connected()) {
+    int count = client.read(buffer + received, length - received);
+    if (count > 0) {
+      received += count;
+    } else {
+      vTaskDelay(pdMS_TO_TICKS(1));
+    }
+  }
+  return received == length;
+}
+
+bool writeAudio(const uint8_t* data, size_t length) {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  size_t written = 0;
+  while (written < length) {
+    size_t count = audioI2S->write(data + written, length - written);
+    if (count == 0) return false;
+    written += count;
+  }
+  return true;
+#else
+  size_t written = 0;
+  return i2s_write(I2S_NUM_1, data, length, &written, portMAX_DELAY) == ESP_OK &&
+         written == length;
+#endif
+}
+
+bool initLidar() {
+  // The ESP32-S3 camera driver owns hardware I2C controller 1 for SCCB.
+  // Arduino's global Wire object uses controller 0, so use it for TF-Luna.
+  lidarWire = &Wire;
+  if (!lidarWire->begin(LIDAR_SDA_PIN, LIDAR_SCL_PIN, 400000)) {
+    Serial0.println("LiDAR: I2C initialization failed");
+    return false;
+  }
+  lidarWire->beginTransmission(LIDAR_ADDRESS);
+  if (lidarWire->endTransmission() != 0) {
+    Serial0.printf("LiDAR: TF-Luna not found at 0x%02X (SDA=%d SCL=%d)\n",
+                   LIDAR_ADDRESS, LIDAR_SDA_PIN, LIDAR_SCL_PIN);
+    return false;
+  }
+  Serial0.printf("LiDAR: TF-Luna ready at 0x%02X, SDA=%d SCL=%d\n",
+                 LIDAR_ADDRESS, LIDAR_SDA_PIN, LIDAR_SCL_PIN);
+  return true;
+}
+
+bool readLidar(uint16_t& distanceCm, uint16_t& strength, float& temperatureC) {
+  // TF-Luna I2C registers 0x00..0x05: distance, amplitude, temperature.
+  if (!lidarWire) return false;
+  lidarWire->beginTransmission(LIDAR_ADDRESS);
+  lidarWire->write((uint8_t)0x00);
+  if (lidarWire->endTransmission(false) != 0 ||
+      lidarWire->requestFrom((uint8_t)LIDAR_ADDRESS, (uint8_t)6) != 6) {
+    return false;
+  }
+
+  distanceCm = lidarWire->read() | ((uint16_t)lidarWire->read() << 8);
+  strength = lidarWire->read() | ((uint16_t)lidarWire->read() << 8);
+  uint16_t rawTemperature = lidarWire->read() | ((uint16_t)lidarWire->read() << 8);
+  temperatureC = rawTemperature / 100.0f;
+  return distanceCm > 0 && distanceCm != 0xFFFF &&
+         strength >= 100 && strength != 0xFFFF;
+}
+
+void lidarTask(void* parameter) {
+  WiFiClient client;
+  while (true) {
+    if (!client || !client.connected()) {
+      client = lidarServer ? lidarServer->accept() : WiFiClient();
+      if (client) {
+        client.setNoDelay(true);
+        Serial0.printf("LiDAR: client connected from %s\n",
+                       client.remoteIP().toString().c_str());
+      }
+    }
+
+    uint16_t distanceCm = 0;
+    uint16_t strength = 0;
+    float temperatureC = 0;
+    bool valid = readLidar(distanceCm, strength, temperatureC);
+    if (client && client.connected()) {
+      handleTelemetryCommands(client);
+      // One newline-delimited sample: LIDAR,distance_cm,strength,temp_c,valid
+      client.printf("LIDAR,%u,%u,%.1f,%u\n", distanceCm, strength,
+                    temperatureC, valid ? 1 : 0);
+      client.printf("FLASH,%u\n", flashlightOn ? 1 : 0);
+      client.printf("MOTOR,%u\n", vibrationMotorOn ? 1 : 0);
+    }
+    vTaskDelay(pdMS_TO_TICKS(LIDAR_RATE_MS));
+  }
+}
+
+void setFlashlight(bool enabled) {
+  flashlightOn = enabled;
+  digitalWrite(FLASHLIGHT_PIN,
+               enabled == FLASHLIGHT_ACTIVE_HIGH ? HIGH : LOW);
+}
+
+void setVibrationMotor(bool enabled) {
+  vibrationMotorOn = enabled;
+  digitalWrite(VIBRATION_MOTOR_PIN,
+               enabled == VIBRATION_MOTOR_ACTIVE_HIGH ? HIGH : LOW);
+}
+
+void pulseVibrationMotor(unsigned long durationMs) {
+  if (durationMs < 50) durationMs = 50;
+  if (durationMs > 2000) durationMs = 2000;
+  vibrationMotorOffAt = millis() + durationMs;
+  setVibrationMotor(true);
+}
+
+void updateVibrationMotor() {
+  if (vibrationMotorOn &&
+      (long)(millis() - vibrationMotorOffAt) >= 0) {
+    setVibrationMotor(false);
+  }
+}
+
+void handleTelemetryCommands(WiFiClient& client) {
+  while (client.available()) {
+    char value = (char)client.read();
+    if (value == '\n') {
+      telemetryCommand.trim();
+      if (telemetryCommand == "FLASH,1") setFlashlight(true);
+      else if (telemetryCommand == "FLASH,0") setFlashlight(false);
+      else if (telemetryCommand.startsWith("MOTOR,"))
+        pulseVibrationMotor((unsigned long)telemetryCommand.substring(6).toInt());
+      telemetryCommand = "";
+    } else if (value != '\r') {
+      if (telemetryCommand.length() < 32) telemetryCommand += value;
+      else telemetryCommand = "";
+    }
+  }
+}
