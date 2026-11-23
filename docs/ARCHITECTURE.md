@@ -54,6 +54,12 @@ The server finds the device by UDP broadcast, then opens three TCP connections *
 3. **Server AI alert.** The frame goes to SmolVLM, the answer becomes a prioritized voice alert, and vibration may be added.
 4. **Caregiver alert.** SOS, offline or low battery go through the alert bot to Telegram. This needs internet.
 
+## Proposed guardian app data flow
+
+The wearable would send timestamped GPS fixes to the Windows server. The server would forward valid fixes and selected hazard events to an authenticated backend. Each guardian would see their paired wearer's latest position and alert feed in the mobile app. The backend would send push notifications and reuse the existing SOS acknowledgement, offline/recovery and low-battery behavior. A slow notification must never delay the local obstacle warning.
+
+The first screen can use synthetic fixes. Later, opted-in trip history would support pattern recognition on the backend. The ESP32 would collect and forward fixes. Next.js, Supabase, Vercel and an OpenStreetMap basemap are candidates. Verify hosting limits, costs and push delivery on the target phones before choosing providers. See [[SPEC#Guardian mobile app proposal]] and [[TESTING#Guardian app acceptance checks]].
+
 ## Latency budget (AI voice alert)
 
 Fill in from measurements ([[TESTING]]). These stages are where time goes:

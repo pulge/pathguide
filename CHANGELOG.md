@@ -20,13 +20,15 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- Draft guardian app scope and planned phone acceptance checks, covering the interactive map, alerts and a separately scoped route-learning add-on.
 - Windows run and test guide with an offline first test, a Telegram phone demo and a firmware bench check. The phone demo shows how to use the same project folder in both PowerShell windows.
 - Caregiver alert bot (Telegram): SOS with an "I'm responding" button and reminders, offline and
   back-online alerts, low-battery alert, `/where`, `/track` (live location), `/status`, pairing by code.
-- Fake device script for demonstrating caregiver alerts without hardware.
+- The fake device labels startup, heartbeats and SOS results with `[MOCK MODE]`. The run guide explains how to check simulated map pins against the heartbeat coordinates.
 - Project docs: spec, architecture, protocol, hardware, AI model, testing, refactor plan, ADRs.
 
 ### Changed
+- The alert-bot terminal now prints `device back online` once when contact resumes after an offline alert.
 - Firmware: camera frames are now 640×480 instead of 1280×720 (R-01). Faster Wi-Fi transfer and faster AI
   analysis; compiled, not yet tested on a device.
 

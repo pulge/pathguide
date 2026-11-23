@@ -2,7 +2,7 @@
 title: "Software spec"
 type: spec
 status: draft
-version: 0.2
+version: 0.3
 owner: project developer
 tags: [pathguide, spec, scope]
 created: 2026-11-23
@@ -18,7 +18,7 @@ related:
 
 # PathGuide software spec
 
-Status: **draft v0.2, 2026-11-23**. Owner: project developer (software). Client: PathGuide research team.
+Status: **draft v0.3, 2026-11-23**. Owner: project developer (software). Client: PathGuide research team.
 This is the scope agreement for the software work. Anything not listed under "In scope" is out of scope
 until this file is changed and both sides agree. Commercial terms (price, payment) are kept separately.
 
@@ -47,7 +47,7 @@ The team's own priority is **faster response time**, done through software.
 
 | ID | Item | Depends on |
 |---|---|---|
-| P1-1 | Telegram caregiver alerts: SOS, offline, low battery, `/where`, `/track` | nothing (done, needs a real Telegram test) |
+| P1-1 | Telegram alert prototype with simulated wearable events | Real-phone SOS acknowledgement, offline and recovery confirmed. Low-battery phone receipt pending. |
 | P1-2 | Firmware speed fixes: smaller frames, on-device LiDAR vibration, Wi-Fi reconnect, faster command handling | team flashes and tests by Tuesday night |
 | P1-3 | Shorter, prioritized AI alert wording; "crowded" detection through the prompt | complete server build and model runtime |
 | P1-4 | BH1750 automatic flashlight | team has the sensor wired |
@@ -60,19 +60,23 @@ The team's own priority is **faster response time**, done through software.
 | P2-2 | Vibration patterns (obstacle, crowded, SOS sent) |
 | P2-3 | Server speed work: model size and runtime choice, pre-recorded audio clips, frame throttling (see [[AI_MODEL]]) |
 | P2-4 | Reliability polish: reconnects, timeouts, logging, a clean shutdown |
-| P2-5 | Caregiver web app instead of, or in addition to, Telegram (optional, separately priced) |
+| P2-5 | Requested standalone guardian app. Proposed base delivery is an installable web app with a map, alert feed and push. Revised scope, platform and quote await approval. |
 | P2-6 | Noise detection (needs an INMP441 microphone; optional) |
 | P2-7 | Handover: recorded walkthrough + this documentation, so the team can explain the system |
 
-### Client revision under discussion (2026-11-23)
+### Guardian mobile app proposal
 
-The client wants a companion or guardian to see the wearer's location on a map, recognize familiar routes and receive major hazard alerts. The team still needs to agree on the following additions before scheduling them.
+The client expects a standalone phone app for the guardian. For Wednesday, November 25, propose the working Telegram alert demonstration and the firmware bench check. Telegram can remain a backup channel when the app ships. Confirm the panel’s expectation before promising a mobile delivery date.
 
-| Client request | Existing coverage | Decision needed |
+| Delivery | What the guardian can do | Dependencies and open decisions |
 |---|---|---|
-| Show the wearer on a map | FR-9 covers live location. The Telegram demo uses simulated coordinates. Real location depends on P2-1. | Will Telegram meet the deliverable, or does the panel require the optional P2-5 web app? |
-| Familiarize the app with routes | The demo follows a preset loop. The bot keeps the latest fix in memory. | Should a guardian save a named route, or should the app learn repeated trips and notify on deviations? Agree on consent, access, retention and deletion before changing NFR-4. |
-| Notify the guardian of a major hazard | FR-7 covers manual SOS. The desktop code uses vision and LiDAR for wearer feedback. | Define which detected hazards trigger a caregiver message, when to suppress repeats and what to send if GPS is stale. Keep local obstacle vibration independent of delivery. |
+| First mobile milestone | Open PathGuide on a phone, pan and zoom the map, and see the simulated wearer move along a sample route. Show **Mock mode**, the time of the last update, and a stale pin when updates stop. | Recommended format is an installable web app (PWA). Confirm target phones and whether the team requires a separately packaged Android APK. |
+| Base app | See the wearer's latest GPS fix, read an alert feed, receive push notifications and acknowledge SOS. Include offline, recovery, low battery and agreed major hazards. Suppress duplicate notifications for the same continuing hazard. | Paired guardian access, real GPS, server event forwarding, notification permission and agreed hazard examples. |
+| Familiar routes add-on | A guardian can save and name a route. With consent, the backend records walks, identifies usual paths and frequent places from repeated observations, and alerts on sustained departures. A guardian can confirm a suggested route or label a place. | Agree how many trips count as familiar and what distance and duration count as a departure. Unfamiliar-area and unusually-long-stop alerts are candidates to define and price separately if requested. |
+
+Describe learning in the research paper as **pattern-based route recognition**. Replay labeled sample walks for a demo and use separate walks to evaluate departures. GPS quality varies indoors and around buildings. The guardian map is for trip awareness. The wearable’s LiDAR provides the local obstacle warning.
+
+NFR-4 governs the current prototype. Before retaining any real trail, agree with the wearer on opt-in recording, who may see it, retention time and deletion. Synthetic tracks suffice for the first screen.
 
 ## 4. Out of scope
 
@@ -128,5 +132,7 @@ The client wants a companion or guardian to see the wearer's location on a map, 
 | Q6 | Is "Pathguide" a phone hotspot shared by the PC and the device? | UNKNOWN |
 | Q7 | Voice alert language: Filipino or English? | UNKNOWN |
 | Q8 | How are the flashlight (GPIO48) and motor (GPIO3) driven: transistor/MOSFET wiring? | UNKNOWN |
-| Q9 | Who wrote the current firmware and server? Can they still make changes? | UNKNOWN |
+| Q9 | Is the previous programmer reachable, and can they supply the missing folders and working build instructions? | The team reports that a previous programmer worked on the prototype. Contact and component ownership remain unconfirmed. |
+| Q10 | Which phones and OS versions do caregivers use, and how many caregivers need access per wearer? | Pending client confirmation |
+| Q11 | Which route behaviors and thresholds are required? Which device-detected hazards warrant a guardian push? | Pending client confirmation |
 | A1 | The current server works end to end. If it doesn't, the scope and price are reviewed again. | assumption |

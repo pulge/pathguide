@@ -58,6 +58,8 @@ Add for the new features:
 
 ## 4. Before/after log
 
+See the separate guardian app checks below for the proposed post-sprint delivery.
+
 Every optimization gets a row. No row means no "faster" claim.
 
 | Date | Change | Metric | Before | After | n | Notes |
@@ -74,3 +76,14 @@ Every optimization gets a row. No row means no "faster" claim.
 - [ ] Alert bot running; a test SOS arrives on a caregiver phone; phone notifications on and not silenced.
 - [ ] Volume tested in a noisy room.
 - [ ] One full walk-through rehearsal: obstacle, person, traffic light, dark, SOS.
+
+## Guardian app acceptance checks
+
+These are planned checks. For Wednesday, use the already runnable Telegram procedure in [[RUN-AND-TEST]] and record the physical band's Wi-Fi-off bench result separately.
+
+| Milestone | Trial | Pass condition |
+|---|---|---|
+| First screen | Open the app directly on a target phone, replay a short synthetic walk, then stop updates. | The map pans and zooms. The marker follows the sample route, shows its last update, then holds its last position with a stale label. Mock mode stays visible. |
+| Real location and access | Pair an authorized phone and try a second, unpaired account. Send valid and missing GPS fixes. | Only the paired guardian sees the wearer's data. Time and stale status distinguish a current fix from a last-known one. |
+| Alerts and push | On each agreed platform, enable push, close the app and trigger SOS, offline/recovery, low battery and an agreed major hazard twice. | The phone receives the expected notification. Opening it shows the matching feed entry. SOS can be acknowledged. Repeat hazards respect the agreed suppression interval. |
+| Route add-on | Use repeated example walks and a separately labeled test set containing a normal trip, GPS drift, a detour and a signal gap. | Named routes remain distinct from suggested ones. Record correct, missed and false deviation alerts against agreed thresholds. Check consent, access and deletion before trials with real trips. |

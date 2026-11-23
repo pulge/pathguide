@@ -37,6 +37,8 @@ The folder map is in [`AGENTS.md`](AGENTS.md); current progress is in [`docs/STA
 
 ## Quick start
 
+The next proposed delivery is a standalone guardian mobile app. Its first milestone is an interactive map using a simulated route. The planned features and client decisions are in the [guardian app proposal](docs/SPEC.md#guardian-mobile-app-proposal).
+
 Start with the [Windows run and test guide](docs/RUN-AND-TEST.md). It walks through the offline test, a test SOS on a phone, firmware compilation and a bench check with Wi-Fi off.
 
 **Alert bot:** see [`alerts/README.md`](alerts/README.md). Create a bot with @BotFather, copy

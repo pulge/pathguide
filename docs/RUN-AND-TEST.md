@@ -59,7 +59,9 @@ Use Python 3.9 or newer. If Windows recognizes `py` instead of `python`, use `py
    python .\alerts\fake_device.py --key $deviceKey
    ```
 
-5. Wait for a heartbeat ending in `ok`. Run these checks in order. Press **Enter** after each fake-device key.
+5. In the fake-device terminal, look for `[MOCK MODE] heartbeat` ending in `ok`. The label also appears at startup and when you send a test SOS. Paired phones can receive real Telegram notifications during this demo. Press **Enter** after each fake-device key.
+
+   **Whose location is on the map?** In this demo, `alerts/fake_device.py` sends coordinates from a preset walking route. The caregiver’s phone receives those coordinates. Neither the phone nor the laptop supplies its own GPS position. Compare `/where` with the latest heartbeat in the terminal. The pin should be near those coordinates, and `/track` follows the route even when everyone is sitting still. Showing the wearer’s actual location requires GPS readings from the wearable.
 
    | Where | Action | What you should see |
    |---|---|---|
@@ -68,7 +70,7 @@ Use Python 3.9 or newer. If Windows recognizes `py` instead of `python`, use `py
    | Phone | Tap **I'm responding** | A message names the responder |
    | Fake device | Type `b` | Low-battery alert after the next heartbeat |
    | Fake device | Type `o` and leave the bot running | Offline alert after roughly 90–100 seconds with the default settings |
-   | Fake device | Type `o` again | Back-online message after the next heartbeat |
+   | Fake device | Type `o` again after the offline alert arrives | The bot terminal prints `device back online` on the next heartbeat and the phone receives the back-online message |
 
 6. To finish, type `q` in the fake device and press **Ctrl+C** in the bot window. If a test phone should stop receiving future alerts, send `/unpair` while the bot is still running.
 
