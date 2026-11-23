@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- Guardian app login first: a loading screen and an opaque login page before any map, with the PathGuide mark. The first caregiver to pair in Telegram is the admin, and sees an **Admin** button with a setup checklist, the phones signed in (with Sign out for each), a switch for test data, and a Telegram test message. A browser test (`tools/e2e/guardian_flow.py`) covers the whole flow.
 - PathGuide logo and icons: browser tab icon, iPhone home-screen icon, installed-app icons, and the logo in the panel header and sign-in dialog (light and dark versions). "Preview in Mock mode" and "Exit Mock mode" are now proper buttons, and the panel's chips, facts, alerts and pin follow the design prototype.
 - Guardian app: a theme button (system, light or dark), and a panel you can minimize. On a phone the handle works by tap or drag across three positions; on a laptop a chevron minimizes the panel. An open SOS stays visible either way.
 - The privacy notice and sign-in now open as a centred dialog (confirm button, then the code box), **Sign out** sits in the panel header, and scrollbars are thin.

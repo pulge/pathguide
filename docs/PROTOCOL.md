@@ -194,3 +194,14 @@ Guards: 5 wrong guesses while a code is waiting cancel every waiting code, so a 
 - The bot also serves the built guardian app (`app_dir`, default `../mobile/dist`) at `/`, so the app and the API share one address.
 - `GET /health` without a session returns only `{ "ok": true }`. With one it returns the full state, including the last position.
 - Live updates, per-guardian accounts and push delivery are not built. The app polls every 4 s. See [[0005-guardian-app-backend|ADR-0005]].
+
+### 6.6 Roles and admin calls (CURRENT in the alert bot)
+
+`GET /api/state` also returns `"me": { "name": "Ana", "admin": true }` for the signed-in guardian. The first caregiver who pairs in Telegram is the admin (stored in `caregivers.json` as `admins`); the config list `admin_chat_ids` adds more. `/unpair` removes admin rights. Every call below needs a signed-in admin: 401 if not signed in, 403 if not an admin.
+
+| Call | What it does |
+|---|---|
+| `GET /api/admin/overview` | `{ "v": 1, "checks": [{id, state: "ok"/"warn"/"todo", label, detail}], "phones": [{id, name, admin, current, last_seen_ago}], "caregivers": [{name, admin}], "device": {online, last_event_ago, last_real_ago, last_test_ago, battery}, "settings": {accept_mock_events} }`. Ages are seconds on the bot's clock. It never contains the bot token, pair code, device key or any session token. |
+| `POST /api/admin/sessions/<id>/revoke` | Signs out one phone by its short id. 404 if it is not signed in. |
+| `POST /api/admin/settings` with `{ "accept_mock_events": true or false }` | Accept or refuse events marked `source: "mock"`. Saved in `settings.json` (gitignored), which wins over `config.json` after a restart. |
+| `POST /api/admin/test-message` | Sends a plain test message to every paired caregiver in Telegram. Returns `{ "sent": n, "caregivers": n }`. |

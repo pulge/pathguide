@@ -188,6 +188,25 @@ Checked 2026-11-23: the bot's API, short codes (expiry, single use, cancelling a
 
 Checked 2026-11-23 (design build, headless Microsoft Edge screenshots, light and dark): mock mode on a 390 px-wide phone layout (live, no signal, SOS, sheet open) and on a laptop layout; the live screen with no server (privacy notice, "Cannot reach the server"); and a full live run, where a script paired a phone with a real code, sent a position, low battery, obstacle and SOS to the real bot, and the live screens showed all of it. The app's **Acknowledge SOS** reached the bot (the SOS closed and "Ana is responding" appeared in the feed). **Not yet checked on a real phone:** touch behavior, the iPhone home-screen app, and the real-GPS case.
 
+### Test the sign-in and admin flow (automatic)
+
+```powershell
+cd mobile; npm run build; cd ..
+python tools/e2e/guardian_flow.py
+```
+
+This starts a real alert bot with a **fake** Telegram (no real caregiver is messaged), serves the built app from it, and drives the app in headless Edge or Chrome (set `PATHGUIDE_BROWSER` to use another): login page first, privacy notice, a wrong code, the right code, a reload that stays signed in, the Admin dialog (checklist, phones, test data switch, Telegram test message), Sign out, and a second guardian who is not an admin and is refused admin data. It then checks the server side. Expected last line: `39 passed, 0 failed`. A failure prints which step broke.
+
+### Set up and check a real run (admin)
+
+1. Pair your own Telegram first: you become the **admin**. Send `/appcode`, then sign in to the app with the 4 digits. The panel header now shows an **Admin** button.
+2. Open **Admin**. Work through the **Setup** list until every row says OK, except "Events from the real device", which stays To do until the PathGuide server posts real events to the bot (see `alerts/README.md`).
+3. Press **Send a test message to Telegram**: every paired caregiver should receive it. This proves caregiver alerts reach Telegram.
+4. For real use, turn **Accept test data** off so the fake device cannot raise alerts.
+5. **Phones signed in** lists each phone; **Sign out** removes one. `/unpair` in Telegram removes all of a caregiver's phones and their admin rights.
+
+Checked 2026-11-23: the bot passes 30 automated tests (roles, admin-only access, no secrets in the overview, signing out a phone, the test data switch surviving a restart, the test message), and the browser flow above passes 39 checks. Screenshots of the login page and the Admin dialog were looked at in headless Edge. **Not yet checked on a real phone.**
+
 ## Keep this guide current
 
 When a change affects setup, a command, or an expected result, update that step in the same change. Rerun it from the project root and record the date, branch/commit (including any local firmware edits), tool versions, result and remaining phone or device checks in [[STATUS]]. Keep measured results in [[TESTING]].

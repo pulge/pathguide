@@ -205,7 +205,14 @@ The panel also follows the prototype for the status chip (neutral pill with a co
 | `apple-touch-icon.png` (180 px) | `mobile/public/icons/` | iPhone home-screen icon |
 | `icon-192.png`, `icon-512.png` | `mobile/public/icons/` | installed-app icon in the manifest (plain and maskable) |
 | `icon-square.svg` | `mobile/public/icons/` | square master without rounded corners (not referenced yet) |
-| `logo.svg`, `logo-dark.svg` | `mobile/public/brand/` | wordmark in the panel header and the sign-in dialog; the dark one shows in dark mode, including when the theme button forces it |
-| `mark.svg` | `mobile/public/brand/` | the "P" pin on its own (not referenced yet) |
+| `logo.svg`, `logo-dark.svg` | `mobile/public/brand/` | the full wordmark. Not used in the app (the mark alone is), kept for the docs, slides and the research paper |
+| `mark.svg` | `mobile/public/brand/` | the "P" pin on its own: panel header, sign-in dialog and loading screen. One file for both themes (about 3.5:1 against the dark panel, above the 3:1 needed for graphics) |
 
 The SVG files carry embedded content-credentials metadata (a `c2pa:manifest` block, a few KB each). It is harmless and was left as supplied. It could be stripped to shrink the files if size ever matters.
+
+## 13. Login first, roles and the admin dialog (real build)
+
+- **Login first.** The page opens on a loading screen with the mark, then on an opaque login page (privacy notice, then the code box) when nobody is signed in. The map is never visible behind it. A signed-in phone goes straight to the map.
+- **Roles.** `guardian` and `admin`. The first caregiver who pairs in Telegram is the admin; the config list `admin_chat_ids` can add more. The server decides: the app only shows the **Admin** button when the server says so, and every admin call is refused with 403 for anyone else.
+- **Admin dialog** (the Admin button in the panel header): the setup checklist (each item says OK, Check or To do in words), the phones signed in with a Sign out for each, device and event status, a switch for accepting test data from the fake device (kept across restarts), and a button that sends a test message to every caregiver in Telegram.
+- **Checked by** `tools/e2e/guardian_flow.py` (see [[RUN-AND-TEST]] section 6).

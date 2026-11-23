@@ -68,6 +68,7 @@ docs/                   spec, architecture, protocol, hardware, model, testing, 
 # Alert bot
 cd alerts && python alert_bot.py                 # needs config.json (copy config.example.json)
 cd alerts && python tests/test_alert_bot.py      # end-to-end tests, no internet needed
+python tools/e2e/guardian_flow.py                # browser test of the guardian app sign-in and admin flow (needs mobile/dist built, and Edge or Chrome)
 cd alerts && python fake_device.py --key <key>   # fake device: s=SOS o=offline b=low battery h=hazard
 
 # Firmware (Arduino CLI; board: ESP32S3 Dev Module, PSRAM: OPI, USB CDC on boot)
