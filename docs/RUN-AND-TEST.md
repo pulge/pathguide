@@ -140,6 +140,21 @@ dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x6
 
 On a complete installation, start the local AI and check one saved image first. With the PC and band on the same hotspot, check a camera frame, a valid LiDAR reading and an audible alert from the band. Repeat after a hotspot interruption. The fake device in step 2 only supplies caregiver events. Use [[PROTOCOL]] and [[TESTING]] for the wearable checks.
 
+## 6. Run the guardian app starter (mock mode)
+
+The starter in `mobile/` is a static installable web app (Vite, TypeScript, Leaflet, OpenStreetMap tiles). It shows a simulated wearer walking the same loop as `alerts/fake_device.py`. It has no backend, no real GPS and no push yet. Needs Node.js 20 or later and an internet connection for map tiles.
+
+```powershell
+cd mobile
+npm install
+npm run build          # type-checks and builds to mobile/dist
+npm run preview        # serves on http://localhost:4173, also on the PC's LAN address
+```
+
+Expected: a **Mock mode** badge, a map you can pan and zoom, and a blue pin that moves along the dashed route every 2 seconds. "Last update Ns ago" counts up between fixes. Press **Stop updates**: after about 6 seconds the pin turns grey and the status line says "Showing last known position". **Resume updates** restores it. Opening the page from a phone on the same Wi-Fi works over `http://<PC IP>:4173`. Installing it to the home screen normally needs HTTPS, so that step is untested.
+
+Checked 2026-11-23: `npm run build` passed (TypeScript and Vite) and the preview server returned 200 for the page and service worker. The map and the stale-pin behavior were **not yet checked in a browser**.
+
 ## Keep this guide current
 
 When a change affects setup, a command, or an expected result, update that step in the same change. Rerun it from the project root and record the date, branch/commit (including any local firmware edits), tool versions, result and remaining phone or device checks in [[STATUS]]. Keep measured results in [[TESTING]].

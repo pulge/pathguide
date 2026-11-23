@@ -50,7 +50,7 @@ Start with [[RUN-AND-TEST]] for the Windows commands and expected results. On 20
 2. Firmware: send the R-01 to R-04 + R-06 build to the team to flash, with the `secrets.h` step. Ask them to change the hotspot password. Then R-05 frame-rate cap and R-07 outdoor LiDAR threshold.
 3. Restore the missing server dependencies and reproduce the team's camera-to-voice run. The ten original upload files are tagged `server-intake-20261123`. A verified working server baseline is pending.
 4. For Wednesday, propose the tested Telegram alert prototype and prioritize the Wi-Fi-off firmware bench check. Confirm what the panel expects.
-5. The next mobile milestone is a standalone PWA starter with a mock interactive map. Review [[SPEC#Guardian mobile app proposal]] before setup. The app, push and learned routes have no verified build yet. Confirm target phones, commercial scope, GPS hardware, major hazards, route rules and previous programmer availability.
+5. Guardian app: the mock-mode PWA starter is in `mobile/` and builds (see [[RUN-AND-TEST]] §6). It has **not been opened in a browser or on a phone yet**. Next: run it, check the map and stale pin, then write the fix/event JSON contract in [[PROTOCOL]]. Backend, push and route learning wait for the client to confirm target phones, scope and price, GPS hardware, major hazards, route rules and previous programmer availability. See [[SPEC#Guardian mobile app proposal]].
 
 ## Risks
 
