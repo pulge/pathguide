@@ -39,7 +39,7 @@ tests/                end-to-end test against a fake Telegram API (no internet n
    python tools/pathguide.py start
    ```
    (`python alerts/alert_bot.py` also works. The bot also serves the guardian app at `http://127.0.0.1:8787/`, see [[GUARDIAN-DESIGN]].)
-4. On each caregiver's phone, open the bot and send `/start` followed by your pair code (the bot prints it while nobody is paired; it is `PATHGUIDE_PAIR_CODE` in `.env`).
+4. On each caregiver's phone, open the bot and send `/start <pair code>`, typing your pair code in place of `<pair code>` with no brackets (the bot prints it while nobody is paired; it is `PATHGUIDE_PAIR_CODE` in `.env`).
 5. In a second terminal, run the fake device and press `s` + Enter to send an SOS:
    ```
    python tools/pathguide.py fake
@@ -48,7 +48,7 @@ tests/                end-to-end test against a fake Telegram API (no internet n
 
 ## Demo script (2 minutes)
 
-1. Caregiver phone: send `/start <code>`. It's now paired.
+1. Caregiver phone: send `/start <code>`, with your pair code in place of `<code>` (no brackets). It's now paired.
 2. Send `/track`. The pin moves as the fake device "walks".
 3. Press `s`. The phone buzzes with an SOS and a map pin. Tap **I'm responding**, and the other caregivers are told.
 4. Press `o` and wait 90 s. You get a "PathGuide offline" alert with the last location. Press `o` again for "back online".
@@ -81,7 +81,7 @@ SOS                           // once, when the SOS button is pressed (debounced
 
 ## The wearer's phone
 
-The band has no GPS, so the wearer's location comes from the wearer's own phone. The owner makes a code in the app (Admin > Caregivers > Wearer's phone) and the wearer sends the bot `/wearer <code>` from a private chat, then shares **Live Location** in that chat. The wearer can send `/stoplocation` or `/unwearer`. Details and limits: [[0008-wearer-phone-location-via-telegram]] and PROTOCOL 6.7.
+The band has no GPS, so the wearer's location comes from the wearer's own phone. The owner makes a code in the app (Admin > Caregivers > Wearer's phone) and the wearer sends the bot `/wearer <code>` from a private chat (the 6-digit number in place of `<code>`, no brackets), then shares **Live Location** in that chat. The wearer can send `/stoplocation` or `/unwearer`. Details and limits: [[0008-wearer-phone-location-via-telegram]] and PROTOCOL 6.7.
 
 ## Limits to know
 

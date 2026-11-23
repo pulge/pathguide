@@ -110,7 +110,7 @@ The band could post `heartbeat` and `sos` to the bot over HTTPS by itself. That 
 
 | Check | How | Pass |
 |---|---|---|
-| Wearer's phone pairs | Admin > Caregivers > Wearer's phone > Make a wearer code. On the wearer's phone send the bot `/wearer` and the code | The phone is told it is paired; Admin names it |
+| Wearer's phone pairs | Admin > Caregivers > Wearer's phone > Make a wearer code. On the wearer's phone send the bot `/wearer <code>` (the 6-digit number in place of `<code>`, no brackets), e.g. `/wearer 123456` | The phone is told it is paired; Admin names it |
 | Location appears | In that chat, Attach > Location > **Share My Live Location**; allow precise and background location | The pin shows in the app and `/where` in Telegram gives the same place |
 | **Locked screen, Android and iPhone** | Lock the screen and walk about 5 minutes | The pin keeps moving. If it does not, the Telegram route fails and a dedicated wearer app is needed (ADR-0008) |
 | Standing still | Stop for 3 minutes | Note how often updates arrive; the app marks the pin old after 120 s |
@@ -130,13 +130,13 @@ The same steps are in the private review checklist; this table is the shared cop
 Needs: the PC with the bot (kept awake, on the internet), and the wearer's phone (Android, then again with an iPhone). Telegram on the wearer's phone talks only to Telegram, so no tunnel and no second phone are needed: watch the app on the PC.
 
 1. **PC.** Stop Sleep (Settings > System > Power > Screen and sleep: never, while plugged in). Run `python tools/pathguide.py check`, then start the bot **without** the simulated wearer: `python tools/pathguide.py start`. Keep that window visible.
-2. **Pair a caregiver phone** (yours) so alerts and `/where` work: send the bot `/start` and the pair code.
+2. **Pair a caregiver phone** (yours) so alerts and `/where` work: send the bot `/start <pair code>` (the 6 digits in place of `<pair code>`, no brackets).
 3. **Open the app on the PC** at `http://127.0.0.1:8787/` (no sign-in on this computer). Open **Admin > Caregivers > Wearer's phone > Make a wearer code**. The code works once, for 10 minutes.
 4. **Wearer's phone, permissions** (wording varies a little by phone):
    - **Android:** Settings > Apps > Telegram > Permissions > Location: **Allow all the time**, **Use precise location** on. Settings > Apps > Telegram > Battery: **Unrestricted** (not Optimized). Location switched on.
    - **iPhone:** Settings > Privacy & Security > Location Services > Telegram: **Always**, **Precise Location** on. Settings > General > Background App Refresh: on, and on for Telegram. Low Power Mode off.
-5. **Wearer's phone, Telegram.** Open the bot's chat (a private chat, not a group). Send `/wearer 123456` (your code). It answers that the account is paired as the wearer's phone, and Admin names the phone.
-6. **Start sharing.** In the same chat tap the paperclip (Attach) > **Location** > **Share My Live Location** (not "Send My Current Location") and choose **for 1 hour** (or longer if offered). Within seconds the app shows the pin, Admin says "Sharing live location", `/where` from the caregiver phone gives the place, and the bot window prints `wearer phone location update ...` lines.
+5. **Wearer's phone, Telegram.** Open the bot's chat (a private chat, not a group). Send `/wearer <code>`, with your 6-digit code in place of `<code>` and no brackets (for example `/wearer 123456`). It answers that the account is paired as the wearer's phone, and Admin names the phone.
+6. **Start sharing.** In the same chat tap the paperclip (Attach) > **Location** > **Share My Live Location** (not "Send My Current Location") and choose **for 1 hour** (or longer if offered). Within seconds the bot replies "Live location received" (once per share), the app shows the pin, Admin says "Sharing live location", `/where` from the caregiver phone gives the place, and the bot window prints `wearer phone location update ...` lines.
 7. **Baseline, screen on.** Go outside (GPS needs sky; indoors is unreliable). Walk 2 minutes with the screen on and Telegram open. Note how often the bot prints an update.
 8. **The test, screen locked.** Press the power button so the screen is off, put the phone in a pocket, and walk about **5 minutes** in a loop of at least 300 m. Do not unlock it. Have someone watch the PC window (or check it when you return).
 9. **Read the result.** In the bot window, each `wearer phone location update` line has a time. **Pass:** updates keep arriving during the locked minutes, with gaps of about 2 minutes at most while walking, and the pin on the app follows. **Fail:** the lines stop soon after the screen locks, or arrive in one burst when you unlock. A fail means the Telegram route does not work on that phone, and the fallback is a dedicated wearer app (ADR-0008).

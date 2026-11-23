@@ -12,12 +12,19 @@ TEXT = {
                       "Pairing as wearer does not make you a caregiver or admin."),
     "wearer_sos_sent": "SOS sent. Your caregivers have been told, and they are reminded until one of them responds.",
     "wearer_sos_nobody": "SOS could not be sent: no caregiver is paired with PathGuide yet. Ask the owner to pair one.",
-    "wearer_bad_code": "That wearer code did not work. Ask the owner for a new code in Admin > Caregivers > Wearer's phone. It works once, for 10 minutes.",
+    "wearer_usage": ("To pair this phone as the wearer's, send /wearer and the 6-digit code in one message, like this:\n/wearer <code>\n"
+                     "Type the number in place of <code>, without the brackets. For example: /wearer 123456\n"
+                     "The owner makes the code in the app: Admin > Caregivers > Wearer's phone > Make a wearer code."),
+    "wearer_sharing": ("Live location received. Your caregivers can now see where you are on the map. "
+                       "Keep sharing on and keep this phone with you. Send /stoplocation to stop."),
+    "wearer_bad_code": ("That wearer code did not work. Check that you typed /wearer, a space, then all 6 digits, with no brackets. "
+                        "If it was right, the code may have expired or been used: ask the owner for a new one in Admin > Caregivers > Wearer's phone. It works once, for 10 minutes."),
     "wearer_save_failed": "The wearer setting could not be saved. Please try again or ask the owner to check the bot's data folder.",
     "wearer_live_needed": "Please choose Share My Live Location, not Send My Current Location. A single pin cannot provide ongoing tracking.",
     "wearer_stopped": "PathGuide has stopped accepting updates from this live share. Caregivers may still see the last known position and its age. Also stop sharing in Telegram. To resume, send a new Live Location message.",
     "wearer_removed": "This account is no longer the wearer's location source. The current position was cleared. Stop the Live Location share in Telegram too.",
-    "need_code": "Hi! To receive PathGuide alerts, send:\n/start <pairing code>",
+    "need_code": ("Hi! To receive PathGuide alerts, send /start and the pairing code in one message, like this:\n/start <pairing code>\n"
+                  "Type the number you were given in place of <pairing code>, without the brackets. For example: /start 123456"),
     "bad_code": "That pairing code is incorrect.",
     "paired": ("You're now paired with PathGuide, {name}. You'll get SOS, "
                "offline and low-battery alerts here.\n\n{help}"),

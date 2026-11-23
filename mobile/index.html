@@ -67,7 +67,7 @@
         <label for="token">Code from Telegram</label>
         <input id="token" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="PG-1234" required />
         <button class="primary" type="submit">Connect</button>
-        <small>Send <b>/appcode</b> to the PathGuide bot in Telegram to get a code.</small>
+        <small>Send <b>/appcode</b> to the PathGuide bot in Telegram (nothing after it). It replies with a code like PG-1140: type that here.</small>
         <p id="connect-msg" class="problem" role="alert"></p>
       </form>
       </div>
@@ -106,7 +106,7 @@
           <h3>Pair code</h3>
           <button id="admin-pair-new" class="ghost" type="button">Make a new pair code</button>
           <p id="admin-pair-code" class="shown-code" role="status" hidden></p>
-          <p class="hint">New caregivers send the bot <code>/start</code> and this code. Caregivers who are already paired stay paired. Only the owner sees this.</p>
+          <p class="hint">New caregivers send the bot <code>/start &lt;code&gt;</code>, typing this number in place of <code>&lt;code&gt;</code> without the brackets. Caregivers who are already paired stay paired. Only the owner sees this.</p>
         </div>
 
         <div id="admin-wearer" hidden>
@@ -115,7 +115,7 @@
           <button id="admin-wearer-new" class="ghost" type="button">Make a wearer code</button>
           <p id="admin-wearer-code" class="shown-code" role="status" hidden></p>
           <button id="admin-wearer-remove" class="ghost" type="button" hidden>Remove the wearer's phone</button>
-          <p class="hint">The band has no GPS, so the wearer's location comes from their own phone through Telegram Live Location. On the wearer's phone, send the bot <code>/wearer</code> and this code, then share Live Location in that chat. The code works once, for 10 minutes. Only the owner sees this.</p>
+          <p class="hint">The band has no GPS, so the wearer's location comes from their own phone through Telegram Live Location. On the wearer's phone, send the bot <code>/wearer &lt;code&gt;</code> in one message, typing the 6-digit number from above in place of <code>&lt;code&gt;</code> without the brackets (for example <code>/wearer 123456</code>), then share Live Location in that chat. The code works once, for 10 minutes. Only the owner sees this.</p>
         </div>
         </section>
 

@@ -38,18 +38,18 @@ This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]
     `python tools/pathguide.py start --fake-device`
 
     - Blocked? `docs/RUN-AND-TEST.md` line 323 (cannot reach Telegram), 333 (same token used elsewhere), 343 (port 8787 busy or an old bot running).
-4. **Pair your phone.** Open your bot in Telegram and send `/start` followed by the pair code. The bot prints the code while nobody is paired; it is also `PATHGUIDE_PAIR_CODE` in `.env`.
+4. **Pair your phone.** Open your bot in Telegram and send `/start <pair code>`, typing your 6 digits in place of `<pair code>` with no brackets (for example `/start 123456`). The bot prints the code while nobody is paired; it is also `PATHGUIDE_PAIR_CODE` in `.env`.
     - Blocked? `docs/RUN-AND-TEST.md` line 134 (section 2, a test SOS on a phone).
 5. **Open the app** on this PC at `http://127.0.0.1:8787/`. It goes straight to the map with no sign-in, shown as **This computer**.
     - Blocked? `docs/RUN-AND-TEST.md` line 362 (page missing) or 377 (sign-in prompt when it should not appear).
 6. **Trigger an alert.** In a second window run `python tools/pathguide.py send sos` (also `hazard` and `battery`). Telegram shows the alert with a map pin; tap **I'm responding**.
     - Blocked? `docs/RUN-AND-TEST.md` line 357 (nobody receives alerts).
-7. **Optional, see it on a phone.** Add `--tunnel` to the command in step 3, open the https address it prints, send `/appcode` to the bot, and type the 4 digits. Stop the tunnel when you finish: the link is public while it runs.
+7. **Optional, see it on a phone.** Add `--tunnel` to the command in step 3, open the https address it prints, send `/appcode` to the bot (nothing after it), and type the code it replies with, such as `PG-1140`, into the app. Stop the tunnel when you finish: the link is public while it runs.
     - Blocked? `docs/RUN-AND-TEST.md` line 372 (phone link) or 367 (code does not work).
 
 Stop everything with **Ctrl+C**.
 
-**Optional: the wearer's location.** The band has no GPS, so the real location comes from the wearer's own phone through Telegram Live Location. In the app: Admin, Caregivers, Wearer's phone, Make a wearer code. On the wearer's phone, send the bot `/wearer` and that code, then share Live Location in the same chat. From that phone, `/sos` also raises an SOS, because the band has no SOS button yet. Without the wearer's phone the map shows no position, or the simulated walk during the demo. This has not been tried on a real phone yet. Blocked? `docs/RUN-AND-TEST.md` line 153.
+**Optional: the wearer's location.** The band has no GPS, so the real location comes from the wearer's own phone through Telegram Live Location. In the app: Admin, Caregivers, Wearer's phone, Make a wearer code. On the wearer's phone, send the bot `/wearer <code>`, typing the 6-digit number from Admin in place of `<code>` with no brackets (for example `/wearer 123456`), then share Live Location in the same chat. From that phone, `/sos` also raises an SOS, because the band has no SOS button yet. Without the wearer's phone the map shows no position, or the simulated walk during the demo. This has not been tried on a real phone yet. Blocked? `docs/RUN-AND-TEST.md` line 153.
 
 ## Optional: test the wearer's location with the screen locked
 
@@ -57,7 +57,7 @@ Needs the bot running **without** the simulated wearer (`python tools/pathguide.
 
 1. On the PC, open the app and go to Admin, Caregivers, Wearer's phone, Make a wearer code.
 2. On the wearer's phone, allow Telegram's location: **Always** (iPhone) or **Allow all the time** with battery set to **Unrestricted** (Android).
-3. In the bot's chat, send `/wearer` and the code.
+3. In the bot's chat, send `/wearer <code>`, typing the 6-digit number from Admin in place of `<code>` with no brackets, for example `/wearer 123456`.
 4. Paperclip, Location, **Share My Live Location**, for 1 hour. Not "Send My Current Location".
 5. Go outside, lock the screen, and walk about 5 minutes (at least 300 m) without unlocking.
 6. Read the bot window. Each update prints `wearer phone location update`. **Pass:** gaps of about 2 minutes at most while locked, and the pin follows. **Fail:** the lines stop after the screen locks. Then Telegram does not work on that phone and a dedicated wearer app is needed.

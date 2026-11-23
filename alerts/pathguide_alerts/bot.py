@@ -334,6 +334,11 @@ class AlertBot:
         paired = chat_id in self.caregivers
 
         if cmd == "/wearer":
+            if not arg.strip():
+                # a bare /wearer is a question, not a guess: it must not use up one of the code's five tries
+                if self.wearer.private_sender(msg):
+                    self.send(chat_id, TEXT["wearer_usage"])
+                return
             try:
                 accepted = self.wearer.pair(msg, arg.strip(), self._save_settings)
             except OSError:
@@ -456,8 +461,12 @@ class AlertBot:
     def handle_phone_location(self, msg):
         # Called only from Telegram updates, never from the device HTTP endpoint.
         with self.lock:
+            before = self.wearer.message_id
             fix = self.wearer.location(msg)
             if fix:
+                if self.wearer.message_id != before:
+                    # the first accepted update of a new share: tell the wearer it worked, once (not on every update)
+                    self.send(str(msg["chat"]["id"]), TEXT["wearer_sharing"])
                 self.fix = (fix["lat"], fix["lon"], fix["ts"])
                 self.fix_accuracy, self.fix_source = fix["accuracy_m"], "phone"
                 # a timestamped record of when updates arrive, for the locked-screen test (no coordinates are printed)

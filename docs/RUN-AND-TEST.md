@@ -42,7 +42,7 @@ You need Windows with **Python 3.9+** and **Node.js 20+**, internet (for Telegra
    python tools/pathguide.py start --fake-device
    ```
 
-4. Pair your phone: open your bot in Telegram and send `/start` followed by the pair code. The bot prints the code while nobody is paired, and it is in `.env` as `PATHGUIDE_PAIR_CODE`.
+4. Pair your phone: open your bot in Telegram and send `/start <pair code>`, typing the 6 digits in place of `<pair code>` with no brackets (for example `/start 123456`). The bot prints the code while nobody is paired, and it is in `.env` as `PATHGUIDE_PAIR_CODE`.
 5. Open **`http://127.0.0.1:8787/`** on this PC. In the default sign-in mode the computer that runs the bot goes straight to the map (see "Do I have to sign in?" below). To see it on a phone, add `--tunnel` to the command in step 3, open the address it prints, send `/appcode` to the bot and type the 4 digits.
 6. Make something happen from a second window: `python tools/pathguide.py send sos` (also `hazard` and `battery`), or `python tools/pathguide.py fake` for the keyboard version of the simulated wearer.
 7. Stop everything with **Ctrl+C**.
@@ -140,7 +140,7 @@ Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). T
    python tools/pathguide.py start
    ```
 
-   Look for the summary box: **Telegram connected**, and the line `Nobody is paired yet`. On the phone, open your bot and send `/start` and the pair code. Wait for the pairing confirmation. The first person to pair becomes the **owner** (always an admin).
+   Look for the summary box: **Telegram connected**, and the line `Nobody is paired yet`. On the phone, open your bot and send `/start <pair code>` (the 6 digits in place of `<pair code>`, no brackets). Wait for the pairing confirmation. The first person to pair becomes the **owner** (always an admin).
 
 3. Open a second PowerShell window in the same folder (check with `Get-Location`). Start the simulated wearer there:
 
@@ -150,7 +150,7 @@ Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). T
 
 4. In the fake-device window, look for `[MOCK MODE] heartbeat` lines ending in `ok`. Paired phones can receive real Telegram notifications during this demo. Press **Enter** after each key.
 
-   **Whose location is on the map?** In this demo, `alerts/fake_device.py` sends coordinates from a preset walking route along real streets. The caregiver's phone receives those coordinates. Neither the phone nor the laptop supplies its own GPS position, so `/track` follows the route even when everyone is sitting still. **For a real wearer the location comes from the wearer's own phone, through Telegram Live Location, because the band has no GPS.** The owner opens **Admin > Caregivers > Wearer's phone > Make a wearer code**. On the wearer's phone, open the bot in Telegram and send `/wearer 123456` (their code), then in the same chat tap Attach > Location > **Share My Live Location** (not "Send My Current Location", which is one pin) and allow precise and background location in the phone's settings. The map then follows that phone, the pin says so, and the band's connection is shown separately, so a moving phone never hides a disconnected band. `/sos` from that phone raises an SOS (the band has no SOS button yet), `/stoplocation` stops the sharing, `/unwearer` disconnects the phone and clears the position, and the owner can remove it from Admin. **Not yet tried on a real phone:** whether Android and iPhone keep updating with the screen locked, how often Telegram sends updates, and the battery cost. Check each on both phones before relying on it.
+   **Whose location is on the map?** In this demo, `alerts/fake_device.py` sends coordinates from a preset walking route along real streets. The caregiver's phone receives those coordinates. Neither the phone nor the laptop supplies its own GPS position, so `/track` follows the route even when everyone is sitting still. **For a real wearer the location comes from the wearer's own phone, through Telegram Live Location, because the band has no GPS.** The owner opens **Admin > Caregivers > Wearer's phone > Make a wearer code**. On the wearer's phone, open the bot in Telegram and send `/wearer <code>`, with their 6-digit number in place of `<code>` and no brackets (for example `/wearer 123456`), then in the same chat tap Attach > Location > **Share My Live Location** (not "Send My Current Location", which is one pin) and allow precise and background location in the phone's settings. The map then follows that phone, the pin says so, and the band's connection is shown separately, so a moving phone never hides a disconnected band. `/sos` from that phone raises an SOS (the band has no SOS button yet), `/stoplocation` stops the sharing, `/unwearer` disconnects the phone and clears the position, and the owner can remove it from Admin. **Not yet tried on a real phone:** whether Android and iPhone keep updating with the screen locked, how often Telegram sends updates, and the battery cost. Check each on both phones before relying on it.
 
    | Where | Action | What you should see |
    |---|---|---|

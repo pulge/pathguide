@@ -281,7 +281,7 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
       const r = await http.adminWearerCode();
       wearerCodeEl.textContent = r.code;
       wearerCodeEl.hidden = false;
-      say(`On the wearer's phone, open the bot in Telegram and send: /wearer ${r.code}. It works once, for ${Math.round(r.expires_in / 60)} minutes.`);
+      say(`On the wearer's phone, open the bot in Telegram and send: /wearer ${r.code}. Type exactly that, with the number. It works once, for ${Math.round(r.expires_in / 60)} minutes.`);
     } catch (e) {
       fail(e);
     }

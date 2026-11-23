@@ -511,6 +511,10 @@ class AlertBotTest(unittest.TestCase):
         code = body["code"]
         self.assertEqual((status, len(code), code.isdigit(), body["expires_in"]), (200, 6, True, 600))
         self.assertNotIn(code, json.dumps(self.api("GET", "/api/admin/overview", token=ana)[1]))  # never listed
+        # a bare /wearer explains how to type it, and never uses up the code's five tries
+        for _ in range(6):
+            self.wsay(53, "/wearer")
+        self.assertTrue(wait_for(lambda: sum("/wearer <code>" in t and "without the brackets" in t for t in self.tg.texts(53)) == 6))
         # a wrong code, and a right code sent from a group chat, do not pair
         self.wsay(50, "/wearer 000000")
         self.assertTrue(wait_for(lambda: any("did not work" in t for t in self.tg.texts(50))))
@@ -570,6 +574,9 @@ class AlertBotTest(unittest.TestCase):
             self.wloc(50, "edited_message", **bad)
         self.wloc(50, "edited_message", mid=500, lat=14.7, lon=120.99, edit=now + 10)  # a marker that all the above were handled
         self.assertTrue(wait_for(lambda: self.phone_fix()["lat"] == 14.7))
+        # the wearer is told it worked, once for the share and not for every update
+        self.assertTrue(wait_for(lambda: any("Live location received" in t for t in self.tg.texts(50))))
+        self.assertEqual(sum("Live location received" in t for t in self.tg.texts(50)), 1)
         # the band's own coordinates never replace the phone's
         self.post({"type": "heartbeat", "lat": 10.0, "lon": 10.0, "battery": 80})
         self.assertEqual(self.phone_fix()["lat"], 14.7)
