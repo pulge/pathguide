@@ -110,3 +110,73 @@ the on-device obstacle warning counts readings at that rate, see [[REFACTOR]] R-
 - `GET /health` returns the bot state as JSON.
 
 Server mapping (PROPOSED): `GPS,...` becomes `location`; `SOS` becomes `sos`; a timer every 10 s while connected sends `heartbeat` with the last fix and battery.
+
+## 6. Guardian app: fix and event contract (PROPOSED, v1)
+
+Nothing here is implemented except the mock source in `mobile/src/mock.ts`. It is the shared shape for the Windows server, the alert bot, the future backend and the guardian app. See [[SPEC#Guardian mobile app proposal]]. It only **adds** fields to section 5, so the current bot and `alerts/fake_device.py` keep working: the bot ignores fields it doesn't know.
+
+### 6.1 Input from the server (extends section 5)
+
+Same `POST /event`, same `X-Device-Key`. New optional fields:
+
+| Field | Type | Rule |
+|---|---|---|
+| `type` | string | existing `heartbeat`, `location`, `sos`, plus `hazard` |
+| `hazard` | string | only with `type: "hazard"`. Today only `obstacle_close` exists (from `LOCAL,OBSTACLE`). More kinds wait for Q11. |
+| `distance_cm` | integer | optional, with `hazard` |
+| `accuracy_m` | number | optional GPS accuracy estimate, from the module's HDOP or `null` |
+| `source` | `"gps"` or `"mock"` | default `"gps"`. The fake device and the app's mock mode send `"mock"`. |
+
+`lat` and `lon` keep the section 5 rules: both or neither, within range, never exactly 0,0. If the GPS has no fix (`fix = 0` in `GPS,...`), send **no** `lat` or `lon`. Never send a zero or last-guess position as a fresh fix. Time comes from the receiver: any device clock value is ignored.
+
+### 6.2 Fix (what the app draws)
+
+```json
+{ "v": 1, "ts": 1764072000000, "lat": 14.5976, "lon": 121.0344,
+  "accuracy_m": 6.5, "battery": 80, "source": "mock" }
+```
+
+- `ts` is the receive time in milliseconds since the Unix epoch (UTC), set by the server, not the device.
+- `accuracy_m` and `battery` may be `null` or missing. `battery` is 0 to 100.
+- `source: "mock"` makes the app show the **Mock mode** badge. Real data never carries it.
+- TypeScript shape: `Fix` in `mobile/src/mock.ts`.
+
+### 6.3 Event (what the app lists in the feed)
+
+```json
+{ "v": 1, "id": "01JD...", "ts": 1764072030000, "type": "sos", "severity": "critical",
+  "lat": 14.5976, "lon": 121.0344, "battery": 80,
+  "detail": {}, "ack": null }
+```
+
+| `type` | `severity` | `detail` | Source today |
+|---|---|---|---|
+| `sos` | `critical` | none | bot: SOS button or `type: "sos"` |
+| `sos_ack` | `info` | `{ "by": "<guardian name>" }` | bot: "I'm responding" button |
+| `offline` | `warning` | `{ "silent_s": 90 }` | bot watchdog, 90 s without events |
+| `online` | `info` | none | bot: first event after offline |
+| `low_battery` | `warning` | `{ "pct": 18 }` | bot, config `low_battery_pct` |
+| `hazard` | `warning` | `{ "hazard": "obstacle_close", "distance_cm": 90 }` | `LOCAL,OBSTACLE` once the server forwards it |
+
+- `id` is assigned by the receiver, unique and sortable by time. `ts` is the receive time as in 6.2.
+- `lat`, `lon` and `battery` are the latest known values, or missing. They are never invented. The app shows how old the position is.
+- `ack` is `null`, or `{ "by": "...", "ts": ... }` once a guardian has acknowledged an SOS.
+- Unknown `type` or `detail` keys must be ignored by the app, not crash it.
+
+### 6.4 Behavior rules
+
+- **Stale:** a fix older than 30 s is shown as stale: grey pin, "last known position". The mock uses 6 s so it can be seen in a demo. Offline (90 s) is a separate event raised by the backend. Tune 30 s with real GPS.
+- **Repeats:** the same `hazard` kind inside 60 s is not pushed again, and it still appears once in the feed. `sos`, `offline` and `online` are never suppressed beyond the bot's existing reminder logic. Both numbers are defaults until the client answers Q11.
+- **Safety:** forwarding a hazard or SOS to the backend never gates the on-device vibration or the local voice alert (Hard rule 1). If the backend is down, drop or queue, never block.
+- **Privacy:** a fix is "latest position" only. Do not keep a trail until the wearer opts in and retention and deletion are agreed (NFR-4). Route learning needs that first.
+
+### 6.5 Read side (shape only, transport undecided)
+
+| What the app needs | Sketch |
+|---|---|
+| Latest fix, battery, online/offline | `GET /api/state` returns `{ "v": 1, "fix": Fix or null, "online": bool, "battery": int or null }` |
+| Feed | `GET /api/events?since=<id>` returns events, newest last |
+| Acknowledge SOS | `POST /api/events/<id>/ack` |
+| Live updates | server-sent events or the chosen backend's realtime channel |
+
+Every read is per paired guardian only. Authentication, hosting and push delivery are decided in an ADR when the backend is chosen.
