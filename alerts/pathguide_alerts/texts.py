@@ -7,9 +7,11 @@ TEXT = {
                       "To begin, open Attach > Location > Share My Live Location in this chat. "
                       "Allow precise and background location in your phone settings. Carry this phone with you. "
                       "A one-time location pin does not track your walk.\n\n"
-                      "You can stop sharing in Telegram, or send /stoplocation to stop PathGuide accepting updates "
+                      "To ask your caregivers for help from this phone, send /sos. You can stop sharing in Telegram, or send /stoplocation to stop PathGuide accepting updates "
                       "from this live share. Send /unwearer to disconnect this account and clear the current position. "
                       "Pairing as wearer does not make you a caregiver or admin."),
+    "wearer_sos_sent": "SOS sent. Your caregivers have been told, and they are reminded until one of them responds.",
+    "wearer_sos_nobody": "SOS could not be sent: no caregiver is paired with PathGuide yet. Ask the owner to pair one.",
     "wearer_bad_code": "That wearer code did not work. Ask the owner for a new code in Admin > Caregivers > Wearer's phone. It works once, for 10 minutes.",
     "wearer_save_failed": "The wearer setting could not be saved. Please try again or ask the owner to check the bot's data folder.",
     "wearer_live_needed": "Please choose Share My Live Location, not Send My Current Location. A single pin cannot provide ongoing tracking.",

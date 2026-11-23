@@ -36,5 +36,6 @@ Use **Telegram Live Location**. The owner pairs the wearer's Telegram account fr
 - **Unverified on real phones:** locked-screen updates on both systems, update frequency while stationary, battery use, and what happens when the share's time runs out. These must be tested before anyone relies on it.
 - The wearer needs a Telegram account and must remember to start the share. A share that ended gives no position, shown as an old position and an age.
 - Phone location never counts as the band being online, so the offline alert and obstacle alerts still come only from the band.
+- The same paired phone can raise an SOS with `/sos`, because the band has no SOS button yet. It is a typed command, so it is a stopgap and not a replacement for a physical button.
 - The bot stores the wearer's chat id and first name in `settings.json`, never a location trail.
 - If Telegram proves unreliable on locked phones, the fallback is a dedicated PathGuide wearer app. The bot's side (a position with a source, and the band's status kept apart) would not change.

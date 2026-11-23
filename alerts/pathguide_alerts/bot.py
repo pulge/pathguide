@@ -348,6 +348,12 @@ class AlertBot:
             self.handle_phone_location(msg)
             return
         if self.wearer.is_wearer(msg):
+            if cmd == "/sos":
+                # The band has no SOS button yet: the wearer's own phone can raise it. It says nothing about the band (no heartbeat, no source).
+                if not self.caregivers:
+                    return self.send(chat_id, TEXT["wearer_sos_nobody"])
+                self._trigger_sos()
+                return self.send(chat_id, TEXT["wearer_sos_sent"])
             if cmd == "/stoplocation":
                 self.wearer.stop()
                 return self.send(chat_id, TEXT["wearer_stopped"])

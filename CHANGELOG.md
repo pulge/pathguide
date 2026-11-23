@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- The wearer's paired phone can raise an SOS with `/sos` (the band has no SOS button yet). The battery shows "not reported" when the band sends none. Errors on the Admin page and the sign-in screen now say what happened and why it may have (a tooltip and a Why? button), instead of the browser's "Failed to fetch".
 - The wearer's location now comes from the wearer's phone through Telegram Live Location, because the band has no GPS. The owner pairs the wearer's Telegram account from Admin with a one-time code; the map follows that phone; and the band's connection is shown separately, so a moving phone never hides a disconnected band. Phone positions are accepted only from the paired wearer's private chat, only from a live share, and newer than the last one. `/stoplocation` and `/unwearer` end it. Not yet tried on a real Android or iPhone.
 - Fixed: a real heartbeat could keep a previous simulated position and battery and label them real; turning test data off now removes them (REFACTOR A-08).
 - Handoff guide now distinguishes the tested C# connector from the unverified full desktop integration and records that the prototype has no GPS. Demo positions are synthetic. It includes a verified restart precaution for the unresolved mock-to-real position issue (REFACTOR A-08).

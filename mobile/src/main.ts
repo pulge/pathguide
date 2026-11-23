@@ -142,7 +142,7 @@ function compute(): View {
       : { kind: "notconnected", headline: "Cannot reach the server", status: connectionMessage || "Cannot reach the server.", ...none };
   }
 
-  const battery = snapshot.battery === null ? "unknown" : `${snapshot.battery}%`;
+  const battery = snapshot.battery === null ? "not reported" : `${snapshot.battery}%`;
   const fix = snapshot.fix;
   const askPhone = snapshot.phone?.paired
     ? "The wearer's phone is paired but is not sharing its location yet."

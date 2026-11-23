@@ -217,3 +217,21 @@ The SVG files carry embedded content-credentials metadata (a `c2pa:manifest` blo
 - **Admin dialog** (the Admin button in the panel header): the setup checklist (each item says OK, Check or To do in words), the phones signed in with a Sign out for each, device and event status, a **Caregivers** list with a Make admin or Remove admin button where the rules allow it, a switch for accepting test data from the fake device (kept across restarts), a number box for the offline timeout, a **Make a new pair code** button that only the owner sees (the code is shown once), a note that the sign-in mode, address, token and device key are set in `.env`, and a button that sends a test message to every caregiver in Telegram. Which settings live on the page and which stay in `.env` is the table in [[RUN-AND-TEST]] section 6.3.
 - **Checked by** `tools/e2e/guardian_flow.py` (see [[RUN-AND-TEST]] section 6).
 - **Local mode (default).** On the computer that runs the bot, in `auto` mode, there is no login page: the app opens on the map, shows a **This computer** tag, hides Sign out, skips the privacy notice (it is part of signing in), and the person acts as the owner (or as "This computer" before anyone has paired). Phones and tunnels still get the login page. The rule for what counts as "this computer" is in [[PROTOCOL]] section 6.5 and was checked against a real tunnel.
+
+## 14. Mock mode versus a real run
+
+Every screen of the mock mode works against the real bot, because both speak the same six event types and the same fix. What differs is **what feeds each part**. Checked 2026-11-24 against the code and the automated tests.
+
+| What the mock shows | What feeds it in a real run | State |
+|---|---|---|
+| A pin walking the street loop | The wearer's phone, through Telegram Live Location ([[0008-wearer-phone-location-via-telegram\|ADR-0008]]). The band has no GPS | Built, tested with a fake Telegram. **Not tried on a real Android or iPhone** |
+| **Live** and **No signal** chip, "Device offline" and "back online" | Heartbeats from the Windows app's connector (about every 5 s). The bot says offline after `PATHGUIDE_OFFLINE_AFTER_SEC` (90 s; the mock uses 12 s so a demo shows it) | Bot side tested. The connector passes 20 checks against the real bot but is **not built into their app** (their files are missing) |
+| Obstacle warning (Obstacle button) | The app's proximity hook posts `hazard obstacle_close`; the bot holds repeats of one kind for 60 s | Same: connector tested, their app not built |
+| SOS (Trigger SOS button) | **No SOS button exists on the band or in their app.** The wearer's paired phone can raise it with `/sos` | `/sos` built and tested. A physical button needs firmware and server work |
+| Acknowledge SOS in the app | The same acknowledgement as the Telegram button; the feed says who responded | Tested, including both phones' sign-in |
+| Battery percent and the Low battery alert (Low battery button) | **Nothing reports it.** The delivered firmware and app send no battery value, so the app says "not reported" | Not available until the firmware sends a battery line and their app forwards it |
+| Drop signal / Restore signal buttons, and the simulate buttons | Mock only, by design. The real equivalents are to stop the band's telemetry, or to run `python tools/pathguide.py send sos` and `fake` | n/a |
+| "Test data" tag | Shown only for `source: "mock"`. Turning test data off removes a simulated position and battery | Tested (REFACTOR A-08 fixed) |
+| Pan, zoom, follow, theme, the sheet, the alert feed, sign-in and Admin | The browser and the bot only | Tested in a browser (84 checks) |
+
+Two thresholds differ on purpose: the pin turns stale after 6 s in the mock, 30 s for the band and **120 s for the wearer's phone**, which Telegram updates less often while the wearer stands still (tune on a real phone).

@@ -621,6 +621,31 @@ class AlertBotTest(unittest.TestCase):
         time.sleep(0.8)
         self.assertIsNone(self.phone_fix())
 
+    def test_the_wearer_can_raise_an_sos_from_their_phone_and_nobody_else_can(self):
+        self.wsay(50, "/sos")  # not paired as the wearer: nothing happens
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        self.tg.text(1, "/sos")  # a caregiver typing it gets the help text, not an alarm
+        time.sleep(0.6)
+        self.assertIsNone(self.bot.sos)
+        self.pair_wearer(ana)
+        self.wloc(50, mid=900)
+        self.assertTrue(wait_for(lambda: self.phone_fix() is not None))
+        self.wsay(50, "/sos")
+        self.assertTrue(wait_for(lambda: any("SOS sent" in t for t in self.tg.texts(50))))
+        self.assertTrue(wait_for(lambda: any("asking for help" in t for t in self.tg.texts(1))))
+        self.assertIsNotNone(self.bot.sos)
+        sos = [e for e in self.api("GET", "/api/events")[1]["events"] if e["type"] == "sos"]
+        self.assertEqual((len(sos), sos[0]["lat"]), (1, 14.5995))  # it carries the phone's position
+        self.assertIsNone(self.bot.last_seen)  # and it does not make the band look connected
+        self.assertEqual(self.api("POST", f"/api/events/{sos[0]['id']}/ack", token=ana, body={})[0], 200)  # acknowledged like any SOS
+        # with no caregiver paired, the wearer is told, rather than left thinking help is coming
+        self.bot.caregivers.clear()
+        self.bot.sos = None
+        self.wsay(50, "/sos")
+        self.assertTrue(wait_for(lambda: any("no caregiver is paired" in t for t in self.tg.texts(50))))
+        self.assertIsNone(self.bot.sos)
+
     def test_a_simulated_position_is_never_carried_into_real_use(self):
         self.post({"type": "heartbeat", "source": "mock", "lat": 14.597, "lon": 121.0338, "battery": 40})
         self.assertEqual(self.phone_fix()["source"], "mock")
