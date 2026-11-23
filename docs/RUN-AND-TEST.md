@@ -153,7 +153,16 @@ npm run preview        # serves on http://localhost:4173, also on the PC's LAN a
 
 Expected: a **Mock mode** badge, a map you can pan and zoom, and a blue pin that moves every 2 seconds along a dashed 405 m loop that follows Barcelona, P. Parada, J. Asinas and V. Cruz Streets. The loop is `tools/mock-route/route.json`, shared with `alerts/fake_device.py`. Regenerate it with `python tools/mock-route/fetch_route.py` (needs internet). "Last update Ns ago" counts up between fixes. Press **Stop updates**: after about 6 seconds the pin turns grey and the status line says "Showing last known position". **Resume updates** restores it. Opening the page from a phone on the same Wi-Fi works over `http://<PC IP>:4173`. Installing it to the home screen normally needs HTTPS, so that step is untested.
 
-Checked 2026-11-23: `npm run build` passed (TypeScript and Vite) and the preview server returned 200 for the page and service worker. The map and the stale-pin behavior were **not yet checked in a browser**.
+Below the map is an **alert feed** with a **Simulate** row (SOS, Obstacle, Low battery). Expected:
+- **SOS** adds a red entry with an **I'm responding** button. Tap it: the entry shows "Acknowledged by Guardian" and a "Guardian is responding" line is added. It works once per SOS.
+- **Obstacle** adds "about 90 cm ahead". Tapping it again within 60 s adds nothing.
+- **Low battery** adds "Battery is low (15%)" on the next fix (within 2 s), once.
+- **Stop updates** for 12 seconds adds "Device offline". **Resume updates** adds "back online". (The real offline time is 90 s; the mock is shortened for demos.)
+- Tapping an alert that has a position centers the map on it.
+
+Run the feed tests with `npm test` in `mobile/` (Node 24, no extra packages).
+
+Checked 2026-11-23: the first screen was confirmed on an iPhone (map, pin, stale label). For the feed, `npm run build` and `npm test` (5 tests: repeat suppression, one acknowledgement per SOS, newest-first order) pass. The feed screen itself has **not yet been looked at in a browser or on a phone**.
 
 ## Keep this guide current
 

@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- Guardian app mock alert feed: SOS with an "I'm responding" button, obstacle, low battery, offline and back-online entries, and tap-to-center on the map. Still simulated; no push or backend yet.
 - The mock walk in the guardian app and the fake device now follows real streets (a 405 m loop) instead of straight lines across blocks.
 - Caregiver bot accepts an obstacle-hazard event, marks test events with "[TEST]", and sends the same hazard at most once a minute. The fake device sends one with `h`.
 - Proposed backend for the guardian app recorded as ADR-0005 (not built).
