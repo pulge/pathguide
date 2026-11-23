@@ -17,10 +17,10 @@ related:
 
 ## 1. Run the first test on your PC
 
-Open PowerShell. On Mark's PC, paste the following commands. On another PC, replace the folder on the first line with your copy of PathGuide. Start each new terminal in this same folder.
+The path between `PS` and `>` in PowerShell is the current folder. If your prompt shows `PS C:\Users\MARK IBM\Documents\Projects\pathguide>`, run the test directly below. If you opened a new window elsewhere, first run `Set-Location -LiteralPath 'C:\Users\MARK IBM\Documents\Projects\pathguide'` (use your own project path on another PC). If you chose the separate `pathguide-test` clone, use that folder throughout the demo. Each copy has its own local bot configuration.
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\MARK IBM\Documents\Projects\pathguide'
+Get-Location
 git status --short --branch
 python --version
 python .\alerts\tests\test_alert_bot.py
@@ -52,7 +52,7 @@ Use Python 3.9 or newer. If Windows recognizes `py` instead of `python`, use `py
 
    Look for `Listening for device events on http://127.0.0.1:8787/event`. On the phone, open your new bot and send `/start YOUR_PAIR_CODE`, replacing the last word with your code. Wait for the pairing confirmation.
 
-4. Open a second PowerShell in the project folder and start the fake device. This reads the saved key without putting its value in your command history.
+4. Open a second PowerShell window. Use `Get-Location` to check its folder against the full path shown in the first window before you started the bot. If they differ, use `Set-Location -LiteralPath` followed by the first window's path in quotes. Then start the fake device using that copy's saved key.
 
    ```powershell
    $deviceKey = (Get-Content -Raw .\alerts\config.json | ConvertFrom-Json).device_key

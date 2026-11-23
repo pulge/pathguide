@@ -1,0 +1,340 @@
+"""AlertBot: device events, SOS, offline watchdog, and caregiver commands."""
+
+import hmac
+import json
+import os
+import secrets
+import threading
+import time
+from pathlib import Path
+
+from .telegram import Telegram, TelegramError
+from .texts import TEXT
+from .util import HERE, ago, log, maps_link, now_str
+
+
+class AlertBot:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.tg = Telegram(cfg["telegram_api"], cfg["bot_token"])
+        self.lock = threading.RLock()
+        self.stop_event = threading.Event()
+        data_file = Path(cfg["data_file"])
+        self.data_path = data_file if data_file.is_absolute() else HERE / data_file
+        self.caregivers = self._load_caregivers()   # chat_id(str) -> first name
+        self.fix = None            # (lat, lon, ts)
+        self.last_seen = None
+        self.offline_alerted = False
+        self.battery = None
+        self.low_batt_alerted = False
+        self.tracking = {}         # chat_id -> {"message_id": int, "until": ts}
+        self.sos = None            # active SOS dict
+        self.update_offset = 0
+
+    # ---------- persistence ----------
+    def _load_caregivers(self):
+        try:
+            caregivers = json.loads(self.data_path.read_text(encoding="utf-8")).get("caregivers", {})
+            if not isinstance(caregivers, dict):
+                raise ValueError("'caregivers' must be an object")
+            return caregivers
+        except FileNotFoundError:
+            return {}
+        except (ValueError, AttributeError, OSError) as e:
+            # Don't crash at startup, and don't destroy the evidence: set the bad file aside.
+            log(f"can't read {self.data_path}: {e}; starting with no caregivers")
+            try:
+                os.replace(self.data_path, self.data_path.with_suffix(".corrupt"))
+            except OSError:
+                pass
+            return {}
+
+    def _save_caregivers(self):
+        try:
+            tmp = self.data_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"caregivers": self.caregivers}, indent=2), encoding="utf-8")
+            os.replace(tmp, self.data_path)
+        except OSError as e:
+            log(f"can't save {self.data_path}: {e} (pairings are kept in memory only)")
+
+    # ---------- sending ----------
+    def send(self, chat_id, text, keyboard=None):
+        params = {"chat_id": int(chat_id), "text": text, "disable_web_page_preview": True}
+        if keyboard:
+            params["reply_markup"] = {"inline_keyboard": keyboard}
+        try:
+            return self.tg.call("sendMessage", **params)
+        except (TelegramError, OSError) as e:
+            log(f"send to {chat_id} failed: {e}")
+            return None
+
+    def send_pin(self, chat_id):
+        if not self.fix:
+            return
+        try:
+            self.tg.call("sendLocation", chat_id=int(chat_id),
+                         latitude=self.fix[0], longitude=self.fix[1])
+        except (TelegramError, OSError) as e:
+            log(f"pin to {chat_id} failed: {e}")
+
+    def broadcast(self, text, keyboard=None, pin=False, exclude=None):
+        sent = []
+        for chat_id in list(self.caregivers):
+            if chat_id == exclude:
+                continue
+            msg = self.send(chat_id, text, keyboard)
+            if isinstance(msg, dict) and "message_id" in msg:
+                sent.append((chat_id, msg["message_id"]))
+            if pin:
+                self.send_pin(chat_id)
+        return sent
+
+    def loc_text(self):
+        if not self.fix:
+            return TEXT["sos_noloc"]
+        return TEXT["sos_loc"].format(ago=ago(self.fix[2]), link=maps_link(*self.fix[:2]))
+
+    # ---------- device events ----------
+    def handle_event(self, evt):
+        # Validate everything first: a rejected event must not change any state.
+        if not isinstance(evt, dict):
+            raise ValueError("body must be a JSON object")
+        etype = str(evt.get("type", "")).lower()
+        if etype not in ("heartbeat", "location", "sos"):
+            raise ValueError("type must be heartbeat, location or sos")
+        lat, lon = evt.get("lat"), evt.get("lon")
+        if (lat is None) != (lon is None):
+            raise ValueError("send both lat and lon, or neither")
+        if lat is not None:
+            lat, lon = float(lat), float(lon)
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
+                raise ValueError("invalid coordinates")
+        battery = evt.get("battery")
+        if battery is not None:
+            battery = int(battery)  # ValueError, TypeError or OverflowError -> HTTP 400
+            if not 0 <= battery <= 100:
+                raise ValueError("battery must be 0-100")
+
+        with self.lock:
+            self.last_seen = time.time()
+            if self.offline_alerted:
+                self.offline_alerted = False
+                self.broadcast(TEXT["online"])
+            if battery is not None:
+                self._update_battery(battery)
+            if lat is not None:
+                self.fix = (lat, lon, time.time())
+                self._update_live_locations()
+            if etype == "sos":
+                self._trigger_sos()
+        return {"ok": True, "caregivers": len(self.caregivers)}
+
+    def _update_battery(self, pct):
+        self.battery = pct
+        low = self.cfg["low_battery_pct"]
+        if pct <= low and not self.low_batt_alerted:
+            self.low_batt_alerted = True
+            self.broadcast(TEXT["low_batt"].format(pct=pct))
+        elif pct >= low + 5:
+            self.low_batt_alerted = False
+
+    def _update_live_locations(self):
+        lat, lon, _ = self.fix
+        for chat_id, t in list(self.tracking.items()):
+            if time.time() > t["until"]:
+                del self.tracking[chat_id]
+                continue
+            try:
+                self.tg.call("editMessageLiveLocation", chat_id=int(chat_id),
+                             message_id=t["message_id"], latitude=lat, longitude=lon)
+            except TelegramError as e:
+                if "not modified" not in str(e):
+                    log(f"live location for {chat_id} failed: {e}")
+                    del self.tracking[chat_id]
+            except OSError as e:
+                log(f"live location for {chat_id} failed: {e}")
+
+    def _trigger_sos(self):
+        if self.sos and not self.sos["acked_by"]:
+            log("SOS pressed again while active: re-sending now")
+            self.sos["count"] = 0
+        else:
+            self.sos = {"id": secrets.token_hex(4), "started": time.time(),
+                        "acked_by": None, "count": 0, "messages": []}
+            log(f"SOS {self.sos['id']} started")
+        self._send_sos()
+
+    def _send_sos(self):
+        s = self.sos
+        s["count"] += 1
+        s["last_sent"] = time.time()
+        if s["count"] == 1:
+            text = TEXT["sos"].format(time=now_str(s["started"]), loc=self.loc_text())
+        else:
+            text = TEXT["sos_reminder"].format(n=s["count"], max=self.cfg["sos_max_repeats"],
+                                               loc=self.loc_text())
+        keyboard = [[{"text": TEXT["ack_button"], "callback_data": f"ack:{s['id']}"}]]
+        delivered = self.broadcast(text, keyboard, pin=True)
+        s["messages"] += delivered
+        if self.caregivers and not delivered:
+            log("SOS: could not reach any caregiver on Telegram (is the PC online?)")
+        if not self.caregivers:
+            log("SOS raised but NO caregivers are paired!")
+
+    # ---------- background checks ----------
+    def watchdog_loop(self):
+        while not self.stop_event.wait(self.cfg["watchdog_interval_sec"]):
+            try:
+                self._watchdog_tick()
+            except Exception as e:  # one bad pass must never stop offline alerts and SOS reminders
+                log(f"watchdog error: {e!r}")
+
+    def _watchdog_tick(self):
+        with self.lock:
+            now = time.time()
+            if (self.last_seen and not self.offline_alerted
+                    and now - self.last_seen > self.cfg["offline_after_sec"]):
+                self.offline_alerted = True
+                log("device offline")
+                loc = self.loc_text().replace("Location", "Last known location", 1)
+                self.broadcast(TEXT["offline"].format(ago=ago(self.last_seen), loc=loc),
+                               pin=True)
+            s = self.sos
+            if s and not s["acked_by"] and now - s["last_sent"] >= self.cfg["sos_repeat_sec"]:
+                if s["count"] < self.cfg["sos_max_repeats"]:
+                    self._send_sos()
+                elif not s.get("gave_up"):
+                    s["gave_up"] = True
+                    self.broadcast(TEXT["sos_unanswered"].format(n=s["count"]))
+
+    # ---------- Telegram updates ----------
+    def poll_loop(self):
+        failures = 0
+        while not self.stop_event.is_set():
+            try:
+                updates = self.tg.call(
+                    "getUpdates", http_timeout=self.cfg["poll_timeout_sec"] + 10,
+                    offset=self.update_offset, timeout=self.cfg["poll_timeout_sec"],
+                    allowed_updates=["message", "callback_query"],
+                )
+            except (TelegramError, OSError) as e:
+                failures += 1
+                delay = min(3 * failures, 30)   # back off while Telegram or the network is down
+                log(f"getUpdates failed: {e}; retrying in {delay}s")
+                self.stop_event.wait(delay)
+                continue
+            failures = 0
+            for upd in updates if isinstance(updates, list) else []:
+                try:
+                    self.update_offset = upd["update_id"] + 1
+                    with self.lock:
+                        if "message" in upd:
+                            self.handle_message(upd["message"])
+                        elif "callback_query" in upd:
+                            self.handle_callback(upd["callback_query"])
+                except Exception as e:  # never let one bad update kill the bot
+                    log(f"error handling update: {e!r}")
+
+    def handle_message(self, msg):
+        chat_id = str(msg["chat"]["id"])
+        name = msg.get("from", {}).get("first_name", "A caregiver")
+        text = (msg.get("text") or "").strip()
+        cmd, _, arg = text.partition(" ")
+        cmd = cmd.split("@")[0].lower()
+        paired = chat_id in self.caregivers
+
+        if cmd == "/start":
+            if paired:
+                return self.send(chat_id, TEXT["already"])
+            if not arg:
+                return self.send(chat_id, TEXT["need_code"])
+            if not hmac.compare_digest(arg.strip().encode(), self.cfg["pair_code"].encode()):
+                log(f"wrong pairing code from {name} ({chat_id})")
+                return self.send(chat_id, TEXT["bad_code"])
+            self.caregivers[chat_id] = name
+            self._save_caregivers()
+            log(f"paired {name} ({chat_id})")
+            self.send(chat_id, TEXT["paired"].format(name=name, help=TEXT["help"]))
+            self.broadcast(TEXT["joined"].format(name=name), exclude=chat_id)
+            return
+        if not paired:
+            return self.send(chat_id, TEXT["not_paired"])
+
+        if cmd == "/where":
+            if not self.fix:
+                return self.send(chat_id, TEXT["no_fix"])
+            self.send(chat_id, TEXT["where"].format(ago=ago(self.fix[2]), time=now_str(self.fix[2]),
+                                                    link=maps_link(*self.fix[:2])))
+            self.send_pin(chat_id)
+        elif cmd == "/track":
+            if not self.fix:
+                return self.send(chat_id, TEXT["no_fix"])
+            period = int(self.cfg["live_period_sec"])
+            try:
+                m = self.tg.call("sendLocation", chat_id=int(chat_id), latitude=self.fix[0],
+                                 longitude=self.fix[1], live_period=period)
+            except (TelegramError, OSError) as e:
+                log(f"/track failed: {e}")
+                return
+            self.tracking[chat_id] = {"message_id": m["message_id"], "until": time.time() + period}
+            self.send(chat_id, TEXT["track_start"].format(mins=period // 60))
+        elif cmd == "/stoptrack":
+            t = self.tracking.pop(chat_id, None)
+            if not t:
+                return self.send(chat_id, TEXT["track_none"])
+            try:
+                self.tg.call("stopMessageLiveLocation", chat_id=int(chat_id),
+                             message_id=t["message_id"])
+            except (TelegramError, OSError):
+                pass
+            self.send(chat_id, TEXT["track_stop"])
+        elif cmd == "/status":
+            online = self.last_seen and not self.offline_alerted
+            s = self.sos
+            self.send(chat_id, TEXT["status"].format(
+                state="online" if online else ("offline" if self.last_seen else "no signal yet"),
+                seen=ago(self.last_seen) if self.last_seen else "never",
+                batt=f"{self.battery}%" if self.battery is not None else "unknown",
+                gps=ago(self.fix[2]) if self.fix else "no fix",
+                sos=("none" if not s or s["acked_by"] else f"yes, since {now_str(s['started'])}"),
+                n=len(self.caregivers)))
+        elif cmd == "/unpair":
+            self.caregivers.pop(chat_id, None)
+            self.tracking.pop(chat_id, None)
+            self._save_caregivers()
+            log(f"unpaired {name} ({chat_id})")
+            self.send(chat_id, TEXT["unpaired"])
+        else:
+            self.send(chat_id, TEXT["help"])
+
+    def handle_callback(self, cb):
+        chat_id = str(cb["message"]["chat"]["id"]) if cb.get("message") else str(cb["from"]["id"])
+        name = cb.get("from", {}).get("first_name", "A caregiver")
+        data = cb.get("data", "")
+        reply = TEXT["ack_old"]
+        if chat_id not in self.caregivers:
+            reply = TEXT["not_paired"]
+        elif data.startswith("ack:") and self.sos and data[4:] == self.sos["id"]:
+            if self.sos["acked_by"]:
+                reply = TEXT["ack_done"].format(name=self.sos["acked_by"])
+            else:
+                self.sos["acked_by"] = name
+                log(f"SOS {self.sos['id']} acknowledged by {name}")
+                reply = TEXT["ack_thanks"]
+                for c, mid in self.sos["messages"]:   # remove buttons everywhere
+                    try:
+                        self.tg.call("editMessageReplyMarkup", chat_id=int(c), message_id=mid,
+                                     reply_markup={"inline_keyboard": []})
+                    except (TelegramError, OSError):
+                        pass
+                self.broadcast(TEXT["acked"].format(name=name, time=now_str()))
+        try:
+            self.tg.call("answerCallbackQuery", callback_query_id=cb["id"], text=reply)
+        except (TelegramError, OSError):
+            pass
+
+    def status_json(self):
+        with self.lock:
+            return {"ok": True, "caregivers": len(self.caregivers),
+                    "last_seen": self.last_seen, "fix": self.fix, "battery": self.battery,
+                    "sos_active": bool(self.sos and not self.sos["acked_by"])}

@@ -1,0 +1,32 @@
+"""Defaults and config loading (config.json, then PATHGUIDE_* environment overrides)."""
+
+import json
+import os
+
+DEFAULTS = {
+    "bot_token": "",            # from @BotFather
+    "pair_code": "",            # caregivers send /start <pair_code>
+    "device_key": "",           # shared secret the server/ESP32 sends as X-Device-Key
+    "listen_host": "127.0.0.1", # use 0.0.0.0 only if the ESP32 posts directly
+    "listen_port": 8787,
+    "telegram_api": "https://api.telegram.org",
+    "poll_timeout_sec": 25,
+    "offline_after_sec": 90,    # no event for this long -> "device offline" alert
+    "sos_repeat_sec": 120,      # re-send an unacknowledged SOS this often
+    "sos_max_repeats": 5,
+    "live_period_sec": 3600,    # /track live-location duration
+    "low_battery_pct": 20,
+    "watchdog_interval_sec": 2, # how often the offline / SOS-reminder checks run
+    "data_file": "caregivers.json",
+}
+
+
+def load_config(path):
+    cfg = dict(DEFAULTS)
+    if path.exists():
+        cfg.update(json.loads(path.read_text(encoding="utf-8")))
+    for key, default in DEFAULTS.items():  # env vars override, e.g. PATHGUIDE_BOT_TOKEN
+        val = os.environ.get("PATHGUIDE_" + key.upper())
+        if val is not None:
+            cfg[key] = type(default)(val)
+    return cfg

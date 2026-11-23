@@ -18,7 +18,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 ## [Unreleased]
 
 ### Added
-- Windows run and test guide with an offline first test, a Telegram phone demo and a firmware bench check.
+- Windows run and test guide with an offline first test, a Telegram phone demo and a firmware bench check. The phone demo shows how to use the same project folder in both PowerShell windows.
 - Caregiver alert bot (Telegram): SOS with an "I'm responding" button and reminders, offline and
   back-online alerts, low-battery alert, `/where`, `/track` (live location), `/status`, pairing by code.
 - Fake device script for demonstrating caregiver alerts without hardware.
@@ -47,6 +47,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
   `secrets.h` first.** The old password remains in git history, so change the hotspot password.
 
 ### Fixed
+- The caregiver bot starts again after correcting an unclosed string in its Python entry point.
 - Alert bot: a request with a wrong device key (or a bad body) now gets a clean `401`/`400` reply on Windows.
   Before, the server replied without reading the request, so the connection could be reset and the sender saw
   "connection aborted". This made `test_device_key_and_validation` fail on some runs.
