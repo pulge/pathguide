@@ -26,6 +26,15 @@ const char* WIFI_PASS = "!Pathguide001";
 #define LIDAR_ADDRESS  0x10
 #define LIDAR_RATE_MS  100
 
+// On-device obstacle warning (FR-1, ADR-0003). Runs inside lidarTask with no network,
+// server or AI involved, so it keeps working when Wi-Fi drops.
+#define OBSTACLE_DEFAULT_CM       150   // vibrate when a valid reading is closer than this
+#define OBSTACLE_MIN_CM           30    // CFG,OBSTACLE_CM is clamped to this range
+#define OBSTACLE_MAX_CM           400
+#define OBSTACLE_PULSE_MS         250
+#define OBSTACLE_COOLDOWN_MS      1500  // minimum time between local warnings
+#define OBSTACLE_CONFIRM_READINGS 2     // consecutive close readings (about 200 ms at 10 Hz)
+
 // Change this pin if your ESP32-S3 camera board uses a different white LED.
 // GPIO48 is the common onboard LED/flash output on ESP32-S3 camera boards.
 #define FLASHLIGHT_PIN         48
@@ -63,6 +72,7 @@ String handshakeBuffer = "";
 bool flashlightOn = false;
 bool vibrationMotorOn = false;
 unsigned long vibrationMotorOffAt = 0;
+volatile uint16_t obstacleThresholdCm = OBSTACLE_DEFAULT_CM;
 String telemetryCommand = "";
 
 bool initAudio();
@@ -78,6 +88,7 @@ bool isCompleteJpeg(const camera_fb_t* frame);
 bool initLidar();
 bool readLidar(uint16_t& distanceCm, uint16_t& strength, float& temperatureC);
 void lidarTask(void* parameter);
+bool checkLocalObstacle(bool valid, uint16_t distanceCm);
 void setFlashlight(bool enabled);
 void setVibrationMotor(bool enabled);
 void pulseVibrationMotor(unsigned long durationMs);
@@ -459,6 +470,8 @@ void lidarTask(void* parameter) {
     uint16_t strength = 0;
     float temperatureC = 0;
     bool valid = readLidar(distanceCm, strength, temperatureC);
+    // Fast path first: this must never wait for, or depend on, the network.
+    bool localWarning = checkLocalObstacle(valid, distanceCm);
     if (client && client.connected()) {
       handleTelemetryCommands(client);
       // One newline-delimited sample: LIDAR,distance_cm,strength,temp_c,valid
@@ -466,9 +479,38 @@ void lidarTask(void* parameter) {
                     temperatureC, valid ? 1 : 0);
       client.printf("FLASH,%u\n", flashlightOn ? 1 : 0);
       client.printf("MOTOR,%u\n", vibrationMotorOn ? 1 : 0);
+      // Tell the server the device already warned, so it can add a voice alert
+      // without sending a duplicate vibration.
+      if (localWarning) client.printf("LOCAL,OBSTACLE,%u\n", distanceCm);
     }
     vTaskDelay(pdMS_TO_TICKS(LIDAR_RATE_MS));
   }
+}
+
+// Vibrates by itself when a valid LiDAR reading is closer than obstacleThresholdCm.
+// Returns true on the cycle where a local warning was started. Debounced
+// (OBSTACLE_CONFIRM_READINGS) and rate-limited (OBSTACLE_COOLDOWN_MS).
+bool checkLocalObstacle(bool valid, uint16_t distanceCm) {
+  static uint8_t closeReadings = 0;
+  static bool warnedBefore = false;
+  static unsigned long lastWarnAt = 0;
+
+  if (valid && distanceCm < obstacleThresholdCm) {
+    if (closeReadings < 255) closeReadings++;
+  } else {
+    closeReadings = 0;
+  }
+
+  if (closeReadings < OBSTACLE_CONFIRM_READINGS) return false;
+  unsigned long now = millis();
+  if (warnedBefore && now - lastWarnAt < OBSTACLE_COOLDOWN_MS) return false;
+
+  warnedBefore = true;
+  lastWarnAt = now;
+  pulseVibrationMotor(OBSTACLE_PULSE_MS);
+  Serial0.printf("LiDAR: local obstacle warning at %u cm (threshold %u cm)\n",
+                 distanceCm, (unsigned)obstacleThresholdCm);
+  return true;
 }
 
 void setFlashlight(bool enabled) {
@@ -506,6 +548,13 @@ void handleTelemetryCommands(WiFiClient& client) {
       else if (telemetryCommand == "FLASH,0") setFlashlight(false);
       else if (telemetryCommand.startsWith("MOTOR,"))
         pulseVibrationMotor((unsigned long)telemetryCommand.substring(6).toInt());
+      else if (telemetryCommand.startsWith("CFG,OBSTACLE_CM,")) {
+        long cm = telemetryCommand.substring(16).toInt();
+        if (cm < OBSTACLE_MIN_CM) cm = OBSTACLE_MIN_CM;
+        if (cm > OBSTACLE_MAX_CM) cm = OBSTACLE_MAX_CM;
+        obstacleThresholdCm = (uint16_t)cm;
+        Serial0.printf("Config: obstacle threshold set to %ld cm\n", cm);
+      }
       telemetryCommand = "";
     } else if (value != '\r') {
       if (telemetryCommand.length() < 32) telemetryCommand += value;

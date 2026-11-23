@@ -27,8 +27,14 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - Firmware: camera frames are now 640×480 instead of 1280×720 (R-01). Faster Wi-Fi transfer and faster AI
   analysis; compiled, not yet tested on a device.
 
+### Added (firmware)
+- On-device obstacle warning (R-02): the band vibrates by itself when LiDAR reads closer than 150 cm,
+  without waiting for the server or Wi-Fi. Needs 2 close readings in a row, at most one warning per 1.5 s.
+  The server can change the distance with `CFG,OBSTACLE_CM,<cm>` and is told with `LOCAL,OBSTACLE,<cm>`.
+  Compiled, not yet tested on a device. Until R-03, it only works once the device has joined Wi-Fi at boot.
+
 ### Planned for the 2026-11-25 sprint
-- Firmware: on-device LiDAR vibration warning, Wi-Fi reconnect.
+- Firmware: Wi-Fi reconnect.
 - Server: shorter, prioritized AI alert wording; "crowded" detection through the prompt.
 - BH1750 automatic flashlight (if the sensor is available).
 

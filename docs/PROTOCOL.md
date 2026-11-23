@@ -65,12 +65,21 @@ MOTOR,<0|1>
 `valid = 1` when distance > 0, distance ≠ 0xFFFF, strength ≥ 100, and strength ≠ 0xFFFF.
 Note: a strength below 100 is common in strong sunlight or against dark surfaces, so the reading counts as invalid outdoors. See [[TESTING]].
 
+### Device → server, on an event
+
+```
+LOCAL,OBSTACLE,<distance_cm>
+```
+
+Sent right after the `MOTOR` line, **only when the device vibrated on its own** because a valid LiDAR reading was closer than the threshold (default 150 cm; [[0003-on-device-lidar-fast-path|ADR-0003]], FR-1). The device warns first and doesn't wait for the server, so the server should add the voice alert (what and where) **without sending another `MOTOR`**. Rules on the device: 2 consecutive close readings are needed, and warnings are at least 1.5 s apart. The vibration happens even if no server is connected; the line is only sent when one is.
+
 ### Server → device
 
 | Command | Effect |
 |---|---|
 | `FLASH,1` / `FLASH,0` | flashlight on / off |
 | `MOTOR,<ms>` | one vibration pulse, clamped to 50–2000 ms |
+| `CFG,OBSTACLE_CM,<cm>` | sets the on-device obstacle warning threshold, clamped to 30–400 cm. Resets to 150 on reboot. |
 
 Commands longer than 32 characters are thrown away. Commands are currently read only once per 100 ms
 telemetry cycle, so they can wait up to 100 ms. (PROPOSED fix: [[REFACTOR]] R-04.)
@@ -83,9 +92,7 @@ telemetry cycle, so they can wait up to 100 ms. (PROPOSED fix: [[REFACTOR]] R-04
 | device → server | `SOS` | sent once per SOS button press (debounced) |
 | device → server | `BATT,<pct>` | battery level, if a voltage divider is added |
 | device → server | `LUX,<lux>` | BH1750 reading, about 1 per second |
-| device → server | `LOCAL,OBSTACLE,<cm>` | the device has already warned on its own (FR-1), so the server can avoid a duplicate alert |
 | server → device | `MOTOR,<on_ms>,<off_ms>,<count>` | vibration pattern; the old `MOTOR,<ms>` still works |
-| server → device | `CFG,OBSTACLE_CM,<cm>` | sets the on-device warning threshold |
 | server → device | `FLASH,AUTO` | lets the BH1750 control the flashlight |
 
 ## 5. Alert bot: HTTP 8787 (CURRENT, `alerts/alert_bot.py`)
