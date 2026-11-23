@@ -35,6 +35,7 @@ To run the project, follow [[RUN-AND-TEST|Run and test PathGuide on Windows]].
 - [[0003-on-device-lidar-fast-path|ADR-0003]]: on-device LiDAR warning (proposed)
 - [[0004-alert-bot-separate-python-process|ADR-0004]]: alert bot as a separate process
 - [[0005-guardian-app-backend|ADR-0005]]: guardian app backend (proposed)
+- [[0006-bot-as-guardian-api-gateway|ADR-0006]]: the alert bot as the guardian app's gateway (interim)
 - [[0000-template|Template]] for the next one
 
 ## Components

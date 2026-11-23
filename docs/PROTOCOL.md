@@ -107,13 +107,13 @@ the on-device obstacle warning counts readings at that rate, see [[REFACTOR]] R-
 - `lat` and `lon`: send both or neither. `battery`: optional, 0–100.
 - `heartbeat`: send every 5–10 s **only while the ESP32 telemetry connection is up**. No events for 90 s means "offline".
 - Responses: `200 {"ok": true, "caregivers": n}`, `400` bad body, `401` bad key.
-- `GET /health` returns the bot state as JSON.
+- `GET /health` returns `{ "ok": true }`. With the guardian token (section 6.5) it returns the bot state, including the last position.
 
 Server mapping (PROPOSED): `GPS,...` becomes `location`; `SOS` becomes `sos`; a timer every 10 s while connected sends `heartbeat` with the last fix and battery.
 
 ## 6. Guardian app: fix and event contract (PROPOSED, v1)
 
-Implemented so far: the alert bot accepts `hazard`, `source` and `accuracy_m` (section 6.1) and holds repeated hazards for 60 s (`hazard_repeat_sec`); `alerts/fake_device.py` and `mobile/src/mock.ts` send or draw the fix with `source: "mock"`. Everything in 6.3 to 6.5 (event feed, read side, backend) is not built. It is the shared shape for the Windows server, the alert bot, the future backend and the guardian app. See [[SPEC#Guardian mobile app proposal]]. It only **adds** fields to section 5, so the current bot and `alerts/fake_device.py` keep working: the bot ignores fields it doesn't know.
+Implemented so far: the alert bot accepts `hazard`, `source` and `accuracy_m` (section 6.1) and holds repeated hazards for 60 s (`hazard_repeat_sec`); `alerts/fake_device.py` and `mobile/src/mock.ts` send or draw the fix with `source: "mock"`. The event feed and the read side (6.3 and 6.5) are built into the bot. A cloud backend and push are not. It is the shared shape for the Windows server, the alert bot, the future backend and the guardian app. See [[SPEC#Guardian mobile app proposal]]. It only **adds** fields to section 5, so the current bot and `alerts/fake_device.py` keep working: the bot ignores fields it doesn't know.
 
 ### 6.1 Input from the server (extends section 5)
 
@@ -170,13 +170,19 @@ Same `POST /event`, same `X-Device-Key`. New optional fields:
 - **Safety:** forwarding a hazard or SOS to the backend never gates the on-device vibration or the local voice alert (Hard rule 1). If the backend is down, drop or queue, never block.
 - **Privacy:** a fix is "latest position" only. Do not keep a trail until the wearer opts in and retention and deletion are agreed (NFR-4). Route learning needs that first.
 
-### 6.5 Read side (shape only, transport undecided)
+### 6.5 Read side (CURRENT in the alert bot, see [[0006-bot-as-guardian-api-gateway|ADR-0006]])
 
-| What the app needs | Sketch |
-|---|---|
-| Latest fix, battery, online/offline | `GET /api/state` returns `{ "v": 1, "fix": Fix or null, "online": bool, "battery": int or null }` |
-| Feed | `GET /api/events?since=<id>` returns events, newest last |
-| Acknowledge SOS | `POST /api/events/<id>/ack` |
-| Live updates | server-sent events or the chosen backend's realtime channel |
+All calls need `Authorization: Bearer <guardian_token>` (config `guardian_token`). With no token configured the API answers 403. A wrong or missing token gets 401.
 
-Every read is per paired guardian only. Authentication, hosting and push delivery are decided in an ADR when the backend is chosen.
+| What the app needs | Call | Answer |
+|---|---|---|
+| Latest fix, battery, online/offline | `GET /api/state` | `{ "v": 1, "server_ts": ms, "fix": Fix or null, "online": bool, "battery": int or null, "source": "gps"/"mock"/null, "sos_active": bool }` |
+| Feed | `GET /api/events?since=<id>` | `{ "v": 1, "events": [Event, ...] }`, **oldest first**, at most 50. With no `since`, the latest 50. |
+| Acknowledge SOS | `POST /api/events/<id>/ack`, optional body `{ "by": "Name" }` | `{ "ok": true, "event": Event }`. A second call changes nothing. 404 if `<id>` is not an SOS. |
+
+- Use `server_ts` and `fix.ts` (both from the bot's clock) to work out how old a fix is. Never compare `fix.ts` with the phone's own clock.
+- Event ids look like `0001764072030000-000012`: receive time in ms, then a counter. They sort as text and keep increasing after a bot restart.
+- The log keeps the newest 200 events in memory, and is empty after a restart (no database, NFR-4).
+- The bot also serves the built guardian app (`app_dir`, default `../mobile/dist`) at `/`, so the app and the API share one address.
+- `GET /health` without a token returns only `{ "ok": true }`. With the token it returns the full state, including the last position.
+- Live updates, per-guardian accounts and push delivery are not built. The app polls every 4 s. See [[0005-guardian-app-backend|ADR-0005]].

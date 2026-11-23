@@ -164,6 +164,24 @@ Run the feed tests with `npm test` in `mobile/` (Node 24, no extra packages).
 
 Checked 2026-11-23: the first screen was confirmed on an iPhone (map, pin, stale label). For the feed, `npm run build` and `npm test` (5 tests: repeat suppression, one acknowledgement per SOS, newest-first order) pass. The feed screen itself has **not yet been looked at in a browser or on a phone**.
 
+### Run the app with mock mode off (live data from the alert bot)
+
+The app switches itself: if the page is served by the alert bot, it uses the bot's data. Otherwise (for example `npm run preview`, or `?mock=1` in the address) it stays in mock mode.
+
+1. Build the app: `cd mobile && npm run build`.
+2. In `alerts/config.json` set `"guardian_token"` to a long random string. Leave `"app_dir"` at its default (`../mobile/dist`). Do not reuse `device_key` or the pair code.
+3. Start the bot as in step 2, then the fake device in a second window: `cd alerts && python fake_device.py --key <device_key>`.
+4. Open `http://localhost:8787/` on the PC. Enter the guardian token once. Expected:
+   - the badge says **Test data** (the fake device sends `source: "mock"`; real GPS data says **Live**), and the pin walks the street loop;
+   - the status line shows "Last update Ns ago" and the battery, and the Simulate row and **Stop updates** button are gone;
+   - in the fake device window, press `h`, `b` and `s` with Enter. Within about 4 seconds the feed shows the hazard, low battery and SOS entries. The same SOS also arrives on Telegram;
+   - tap **I'm responding** on the SOS: the entry shows "Acknowledged by Guardian", the reminders stop, and Telegram caregivers get the "is responding" message;
+   - pressing `o` for about 15 seconds (use `offline_after_sec` to change it; the default is 90 s) adds "Device offline", and the status line says "Device offline. Showing last known position";
+   - stop the bot: the status line says "Cannot reach the server. Showing the last update".
+5. For a phone, put an HTTPS tunnel in front of port 8787, for example `cloudflared tunnel --url http://localhost:8787`, and open the address it prints. Anyone who has that address can load the app, but only the token gets data. Stop the tunnel when you finish.
+
+Checked 2026-11-23: the bot's API, token check, acknowledgement and app hosting pass 16 automated tests, and with the bot, the fake device and the built app all running, `curl` against the bot showed the page served, a 401 without the token, and the fake device's street position with a token. The app screens in live mode have **not yet been looked at in a browser or on a phone**.
+
 ## Keep this guide current
 
 When a change affects setup, a command, or an expected result, update that step in the same change. Rerun it from the project root and record the date, branch/commit (including any local firmware edits), tool versions, result and remaining phone or device checks in [[STATUS]]. Keep measured results in [[TESTING]].
