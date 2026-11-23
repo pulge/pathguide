@@ -460,6 +460,8 @@ class AlertBot:
             if fix:
                 self.fix = (fix["lat"], fix["lon"], fix["ts"])
                 self.fix_accuracy, self.fix_source = fix["accuracy_m"], "phone"
+                # a timestamped record of when updates arrive, for the locked-screen test (no coordinates are printed)
+                log(f"wearer phone location update (accuracy {fix['accuracy_m']} m, sent {max(0, int(time.time() - fix['ts']))} s ago)")
                 self._update_live_locations()
             elif (self.wearer.is_wearer(msg) and "edit_date" not in msg
                   and not (msg.get("location") or {}).get("live_period")):
