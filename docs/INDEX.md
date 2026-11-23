@@ -37,6 +37,7 @@ To run the project, follow [[RUN-AND-TEST|Run and test PathGuide on Windows]].
 - [[0005-guardian-app-backend|ADR-0005]]: guardian app backend (proposed)
 - [[0006-bot-as-guardian-api-gateway|ADR-0006]]: the alert bot as the guardian app's gateway (interim)
 - [[0007-deployment-and-device-integration|ADR-0007]]: where the bot runs, and how the real device connects (proposed)
+- [[0008-wearer-phone-location-via-telegram|ADR-0008]]: the wearer's location comes from the wearer's phone through Telegram Live Location
 - [[0000-template|Template]] for the next one
 
 ## Components

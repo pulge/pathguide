@@ -139,6 +139,7 @@ Same `POST /event`, same `X-Device-Key`. New optional fields:
 - `ts` is the receive time in milliseconds since the Unix epoch (UTC), set by the server, not the device.
 - `accuracy_m` and `battery` may be `null` or missing. `battery` is 0 to 100.
 - `source: "mock"` makes the app show the **Mock mode** badge. Real data never carries it.
+- `source: "phone"` means the position came from the wearer's phone (section 6.7). It says nothing about whether the band is connected.
 - TypeScript shape: `Fix` in `mobile/src/mock.ts`.
 
 ### 6.3 Event (what the app lists in the feed)
@@ -185,7 +186,7 @@ Guards: 5 wrong guesses while a code is waiting cancel every waiting code, so a 
 
 | What the app needs | Call | Answer |
 |---|---|---|
-| Latest fix, battery, online/offline | `GET /api/state` | `{ "v": 1, "server_ts": ms, "fix": Fix or null, "online": bool, "battery": int or null, "source": "gps"/"mock"/null, "sos_active": bool }` |
+| Latest fix, battery, online/offline | `GET /api/state` | `{ "v": 1, "server_ts": ms, "fix": Fix or null, "online": bool, "battery": int or null, "source": "gps"/"mock"/null (the band's), "phone_location": { "paired": bool, "sharing": bool, "last_location_ago": s or null }, "sos_active": bool }` |
 | Feed | `GET /api/events?since=<id>` | `{ "v": 1, "events": [Event, ...] }`, **oldest first**, at most 50. With no `since`, the latest 50. |
 | Acknowledge SOS | `POST /api/events/<id>/ack` (no body needed) | `{ "ok": true, "event": Event }`. A second call changes nothing. 404 if `<id>` is not an SOS. |
 | Sign out this phone | `POST /api/signout` | `{ "ok": true }`. Ends only the calling phone's session. |
@@ -210,4 +211,18 @@ Guards: 5 wrong guesses while a code is waiting cancel every waiting code, so a 
 | `POST /api/admin/caregivers/<id>/admin` with `{ "admin": true or false }` | Make a paired caregiver an admin, or remove them. `<id>` is a short hash, never a Telegram id. 403 if the target is the owner, or if a non-owner tries to remove an admin; 400 for an admin set in `config.json`; 404 for an unknown id. The caregiver gets a Telegram message. |
 | `POST /api/admin/settings` with `{ "accept_mock_events": true or false }` and/or `{ "offline_after_sec": 30 to 3600 }` | Accept or refuse events marked `source: "mock"`; how long without any event before caregivers are told the device is offline. Any other key, an empty body, or a value out of range is 400. Returns `{ "ok": true, "settings": {accept_mock_events, offline_after_sec} }`. Saved in `settings.json` (gitignored), which wins over `.env` and `config.json` after a restart. |
 | `POST /api/admin/pair-code` with `{}` or `{ "code": "6 to 32 letters or digits" }` | **Owner only** (403 for other admins). Replaces the pair code, a new 6-digit one when none is given, and returns `{ "ok": true, "code": "..." }` once with `Cache-Control: no-store`. The public example code is refused (400). People already paired stay paired. The code is never returned by `/api/admin/overview` and never logged. |
+| `POST /api/admin/wearer-code` with `{}` | **Owner only.** Makes a one-time 6-digit wearer code, valid 10 minutes, 5 wrong tries cancel it. Returns `{ "ok": true, "code": "...", "expires_in": 600 }` with `Cache-Control: no-store`. Never listed in the overview. |
+| `POST /api/admin/wearer/revoke` with `{}` | **Owner only.** Removes the wearer's phone and clears the position it supplied. |
 | `POST /api/admin/test-message` | Sends a plain test message to every paired caregiver in Telegram. Returns `{ "sent": n, "caregivers": n }`. |
+
+### 6.7 The wearer's phone (CURRENT in the alert bot, [[0008-wearer-phone-location-via-telegram|ADR-0008]])
+
+The band has no GPS, so the position comes from the wearer's own phone. This is the Telegram Bot API, not the device endpoint: `/event` never accepts the wearer's location, and a position in a band heartbeat is ignored while a wearer phone is paired.
+
+1. The owner makes a wearer code (`POST /api/admin/wearer-code`). On the wearer's phone, in a **private chat** with the bot, the wearer sends `/wearer <code>`. The pairing is saved (chat id and first name only, never a location) and survives restarts. Wrong codes, group chats and forwarded messages never pair. The wearer is **not** a caregiver or an admin.
+2. The wearer chooses Attach > Location > **Share My Live Location**. Telegram sends the bot a `message` with `location.live_period`, then an `edited_message` for each update. The bot asks for `allowed_updates: ["message", "edited_message", "callback_query"]`.
+3. An update becomes the position only if all of this holds: it is from the paired wearer's private chat (sender and chat the same, not a bot, not forwarded); it was sent after the pairing; it carries `live_period` and the share has not run out; the coordinates are finite and in range and not 0,0; the accuracy, if present, is 0 to 1500 m; and it is newer than the last accepted update (older edits, replays and older messages are ignored). A one-time pin gets a reply asking for Live Location.
+4. The fix is `{ lat, lon, ts, accuracy_m, source: "phone" }` with `ts` the time Telegram stamped the update, so a delayed update is shown as old, not fresh. The app treats a phone position as old after 120 s.
+5. **The phone never touches the band's status.** `online`, the offline alert, the battery and the hazard alerts all come from the band's own events. A moving phone with a silent band is shown as "Band not connected" with the pin still moving.
+6. `/stoplocation` (from the wearer) stops accepting that share; the last position and its age stay. `/unwearer` or the Admin button removes the pairing and clears the position. A simulated (`mock`) position is never carried over, and a phone position survives the band's source changing.
+7. **Unverified on real devices:** that Android and iPhone keep sending updates with the screen locked, how often Telegram sends them while the wearer stands still, and how the share ends when its time runs out. Tests use a fake Telegram.

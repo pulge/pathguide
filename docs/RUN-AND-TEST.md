@@ -3,7 +3,7 @@ title: "Run and test PathGuide on Windows"
 type: guide
 tags: [pathguide, testing, setup]
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-11-24
 related:
   - "[[STATUS]]"
   - "[[TESTING]]"
@@ -64,10 +64,10 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 
 | Check | Command | Expected last lines | Needs |
 |---|---|---|---|
-| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 53 tests` and `OK` | Python |
+| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 58 tests` and `OK` | Python |
 | The helper script | `python tools/test_pathguide.py` | `Ran 21 tests` and `OK` | Python |
 | The guardian app's own logic | `cd mobile; npm test` | `pass 5`, `fail 0` | Node 24 |
-| Guardian app in a browser: login, admin, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `69 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
+| Guardian app in a browser: login, admin tabs, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `81 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
 | The Windows app's connector against the real bot | `python tools/e2e/notifier_check.py` | `20 passed, 0 failed` | the .NET SDK |
 | A real tunnel does not get the "this computer" rule | `python tools/e2e/tunnel_check.py` | `PASS: the tunnel is treated as another computer` | internet, `cloudflared` (optional) |
 | Firmware compiles | the `arduino-cli compile` command in section 3 | exit code `0` | Arduino CLI |
@@ -129,7 +129,7 @@ python .\alerts\tests\test_alert_bot.py
 
 Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). The tests use the standard library, a local fake Telegram and temporary data: no bot token, phone or board needed, and no internet.
 
-**Pass:** the last lines say `Ran 53 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
+**Pass:** the last lines say `Ran 58 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
 
 ## 2. Get a test SOS on a phone
 
@@ -150,7 +150,7 @@ Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). T
 
 4. In the fake-device window, look for `[MOCK MODE] heartbeat` lines ending in `ok`. Paired phones can receive real Telegram notifications during this demo. Press **Enter** after each key.
 
-   **Whose location is on the map?** In this demo, `alerts/fake_device.py` sends coordinates from a preset walking route along real streets. The caregiver's phone receives those coordinates. Neither the phone nor the laptop supplies its own GPS position, so `/track` follows the route even when everyone is sitting still. The wearer's actual location needs GPS readings from the band.
+   **Whose location is on the map?** In this demo, `alerts/fake_device.py` sends coordinates from a preset walking route along real streets. The caregiver's phone receives those coordinates. Neither the phone nor the laptop supplies its own GPS position, so `/track` follows the route even when everyone is sitting still. **For a real wearer the location comes from the wearer's own phone, through Telegram Live Location, because the band has no GPS.** The owner opens **Admin > Caregivers > Wearer's phone > Make a wearer code**. On the wearer's phone, open the bot in Telegram and send `/wearer 123456` (their code), then in the same chat tap Attach > Location > **Share My Live Location** (not "Send My Current Location", which is one pin) and allow precise and background location in the phone's settings. The map then follows that phone, the pin says so, and the band's connection is shown separately, so a moving phone never hides a disconnected band. `/stoplocation` stops it, `/unwearer` disconnects the phone and clears the position, and the owner can remove it from Admin. **Not yet tried on a real phone:** whether Android and iPhone keep updating with the screen locked, how often Telegram sends updates, and the battery cost. Check each on both phones before relying on it.
 
    | Where | Action | What you should see |
    |---|---|---|
@@ -258,12 +258,14 @@ Expected when you make things happen (`python tools/pathguide.py send hazard`, `
 ### 6.3 Admin: set up and check a real run
 
 1. Pair your own Telegram first: you become the **owner**, who is always an admin (you cannot be removed, and you cannot `/unpair`). Open the app: on the bot's own computer you are in already; on a phone, send `/appcode` and sign in. The panel header shows **Admin**.
-2. Open **Admin**. Work through the **Setup** list until every row says OK, except "Events from the real device", which stays To do until the PathGuide server posts real events to the bot ([[INTEGRATION]]). The **Sign-in** row tells you which mode is active.
-3. Press **Send a test message to Telegram**: every paired caregiver should receive it. This proves caregiver alerts reach Telegram.
-4. For real use, turn **Accept test data** off.
-5. **Phones signed in** lists each phone; **Sign out** removes one. `/unpair` in Telegram removes all of a caregiver's phones and their admin rights (not for the owner).
-6. **Offline warning** sets how many seconds without a signal before caregivers are told the band is offline (30 to 3600, default 90). **Pair code** (owner only) makes a new code for new caregivers and shows it once; people already paired stay paired. Both are saved in `settings.json` in the data folder, so they last across restarts and win over `.env` until you delete that file.
-7. **Caregivers** lists everyone paired. **Make admin** gives a caregiver the Admin button (they get a Telegram message). Only the owner sees **Remove admin**. Admins listed in `PATHGUIDE_ADMIN_CHAT_IDS` are changed in `.env`.
+2. Open **Admin**. The **Setup** tab opens first. Work through its checklist until every row says OK, except "Events from the real device", which stays To do until the PathGuide server posts real events to the bot ([[INTEGRATION]]). The **Sign-in** row tells you which mode is active. Setup also explains which settings stay in `.env`.
+3. Select **Device**, then press **Send a test message to Telegram**: every paired caregiver should receive it. This proves caregiver alerts reach Telegram.
+4. For real use, turn **Accept test data** off in **Device**.
+5. Select **Caregivers**. **Phones signed in** lists each phone; **Sign out** removes one. `/unpair` in Telegram removes all of a caregiver's phones and their admin rights (not for the owner).
+6. **Device > Offline warning** sets how many seconds without a signal before caregivers are told the band is offline (30 to 3600, default 90). **Caregivers > Pair code** (owner only) makes a new code for new caregivers and shows it once; people already paired stay paired. Both are saved in `settings.json` in the data folder, so they last across restarts and win over `.env` until you delete that file.
+7. The **Caregivers** tab lists everyone paired. **Make admin** gives a caregiver the Admin button (they get a Telegram message). Only the owner sees **Remove admin**. Admins listed in `PATHGUIDE_ADMIN_CHAT_IDS` are changed in `.env`.
+
+The tabs and **Close** button stay visible while a section scrolls. Use Left/Right arrows on a tab to switch sections, Home/End to jump to the first/last tab, and Tab to enter the selected section. Escape closes Admin and returns focus to its button. Reopening starts at Setup.
 
 **What is changed on the Admin page, and what stays in `.env`.** The page only changes what is safe to change while the bot runs and that means the same thing on a laptop and on a cloud host. Anything that decides who can reach the bot, or that holds a secret, stays in `.env` (or the host's settings page) and needs a restart, so a mistake on a web page can never lock you out or open the bot to the network.
 
@@ -290,13 +292,13 @@ python tools/e2e/notifier_check.py               # the Windows app's connector a
 python tools/e2e/tunnel_check.py                 # optional: a real tunnel must NOT get the "this computer" rule
 ```
 
-- **`guardian_flow.py`** starts a real bot with a **fake** Telegram (no real caregiver is messaged), serves the built app from it, and drives the app in headless Edge or Chrome (set `PATHGUIDE_BROWSER` to use another). Part one is `always` mode: login page first, privacy notice, a wrong code, the right code, a reload that stays signed in, the Admin dialog (checklist, phones, caregivers with Make admin and Remove admin, test data switch, Telegram test message), Sign out, and a second guardian who is not an admin and is refused admin data. Part two is `auto` mode opened on the computer: no login page, the **This computer** tag, no Sign out, the Admin Sign-in row, an SOS acknowledged with no sign-in, and requests that only look local (a tunnel's name, a proxy header, another web page) being refused. Expected last line: `63 passed, 0 failed`.
+- **`guardian_flow.py`** starts a real bot with a **fake** Telegram (no real caregiver is messaged), serves the built app from it, and drives the app in headless Edge or Chrome (set `PATHGUIDE_BROWSER` to use another). Part one is `always` mode: login page first, privacy notice, a wrong code, the right code, a reload that stays signed in, the Admin tabs (keyboard navigation, fixed header, checklist, phones, caregivers with Make admin and Remove admin, test data switch, Telegram test message), Sign out, and a second guardian who is not an admin and is refused admin data. Part two is `auto` mode opened on the computer: no login page, the **This computer** tag, no Sign out, the Admin Sign-in row, an SOS acknowledged with no sign-in, and requests that only look local (a tunnel's name, a proxy header, another web page) being refused. Expected last line: `78 passed, 0 failed`.
 - **`notifier_check.py`** compiles `BotNotifier.cs` for .NET 8, runs it against the real bot and checks both sides. Expected: `20 passed, 0 failed`.
 - **`tunnel_check.py`** opens a real Cloudflare quick tunnel to a bot in `auto` mode and asks for guardian data through both doors: this computer's address must answer 200, the public tunnel address 401.
 
 ### 6.5 What has been checked, and what has not
 
-Checked on 2026-11-23, Windows, Python 3.13, Node 24, .NET SDK 10 building for .NET 8, headless Microsoft Edge:
+Admin tabs rechecked on 2026-11-24: frontend build, 78 browser checks, and 21 helper tests. Visually checked all three tabs at phone and desktop widths in dark/light themes; new captures are in `screenshots/admin-tabs/` and `screenshots/pathguide-showcase/`. No real phone or band was used. Earlier full checks on 2026-11-23 used Windows, Python 3.13, Node 24, .NET SDK 10 building for .NET 8, headless Microsoft Edge:
 
 - **Automated:** the totals in "Checks at a glance" all pass. The real tunnel check passes: this computer 200, the public address 401 for state and for admin data.
 - **Real services:** Telegram accepts the bot token from this PC. On a real phone, pairing, SOS acknowledgement, the offline warning and the back-online message were confirmed earlier with the simulated wearer.

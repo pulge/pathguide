@@ -3,7 +3,7 @@ title: "Integrating the Windows desktop app with the alert bot and guardian app"
 type: guide
 tags: [pathguide, integration, server, alerts]
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-11-24
 related:
   - "[[ARCHITECTURE]]"
   - "[[PROTOCOL]]"
@@ -22,7 +22,7 @@ Read from `server/Pathguide/MainWindow.xaml.cs`, `Pathguide.csproj` and `UserPre
 - It connects to the band over TCP (camera, LiDAR, optional audio) after finding it, and to a separate stoplight device (its saved default port is 10002).
 - Every `AnalysisIntervalSeconds` (default 3 s) it analyzes the newest frame. When a valid LiDAR reading is at or below `LidarSafeDistanceCm` (default 120 cm) it speaks "Obstacle very close... Stop" and forces an analysis, then stays quiet about proximity for 10 s.
 - Its window code sends no `MOTOR` or `FLASH` command. (The missing `Esp32LidarClient` and the other `BADGEv3` files might.)
-- It has no GPS, no SOS and no phone or caregiver link. That is what this integration adds.
+- The delivered window code has no GPS, SOS button handling or caregiver link. This patch adds the caregiver link for heartbeat and obstacle events; it does not add a location source or physical SOS support.
 
 Not confirmed, because the `BADGEv3` files are missing: which AI runtime sits behind `SmolVlmServer` (a local llama.cpp server is a good guess), and the exact hotspot setup.
 
@@ -54,6 +54,12 @@ The AI answer, the stoplight state and the camera are not sent. Which hazards ca
 
 ## Set it up
 
+**Handoff status (2026-11-24):** the isolated C# connector passes 20 checks against the real Python bot with fake Telegram, and the hook patch still passes `git apply --check` against the delivered window code. The full desktop app remains unbuilt here because BADGEv3, assets, runtime and model files are missing. This is an integration package awaiting an on-site acceptance run, not a verified complete installation.
+
+**No GPS on this prototype:** confirmed by the user on 2026-11-24. The current patch calls `Heartbeat()` without coordinates or battery. A clean bot receiving that event reports a connected device with no position; the app says "Waiting for a position" and draws no wearer pin. The basemap's initial area is a default view, not a detected location. Demo coordinates come from `tools/mock-route/route.json`, used by the fake device and browser mock mode. OpenStreetMap supplies the map tiles, not the wearer's location. The location comes from the wearer's phone instead: the owner pairs it from Admin and the wearer shares Telegram Live Location with the bot, which is separate from this connector and does not need the desktop app (ADR-0008, [[PROTOCOL]] 6.7). Neither the hotspot nor the camera supplies a location, and opening the guardian app on a caregiver's phone does not locate the wearer.
+
+**Before moving from demo to real use:** stop the fake device and turn off **Admin > Device > Accept test data**. Turning it off removes a simulated position and battery, and a real heartbeat never inherits a simulated position (fixed 2026-11-24, REFACTOR A-08, covered by tests). A restart still clears the in-memory feed of demo alerts. Do not reopen the browser-only `?mock=1` demo for a real run.
+
 1. Make sure the device key is set in `.env` (`python tools/pathguide.py setup` generates one). Start the bot.
 2. On the laptop that runs `Pathguide.exe`, run `python tools/pathguide.py setup --windows-app`. It writes `%LOCALAPPDATA%\Pathguide\alert-bot.json` from `.env`, and `python tools/pathguide.py check` later warns if the two keys stop matching. By hand, that file looks like this:
 
@@ -70,8 +76,8 @@ The AI answer, the stoplight state and the camera are not sent. Which hazards ca
 
    They add a field, one line in the constructor, one in the LiDAR callback, one in the proximity response, and one in `Shutdown`.
 4. Build and run the app (this needs the missing `BADGEv3`, assets and model files, see [[RUN-AND-TEST]] section 5). Connect the band.
-5. Check it: sign in to the guardian app as the owner, open **Admin**. The row **Events from the real device** changes from To do to OK, and the device line shows the time of the last real event. Walk the LiDAR toward an object: a Telegram message "Obstacle warning" arrives (without a `[TEST]` tag).
-6. For real use, turn off **Accept test data** on the Admin page, so the simulated wearer cannot raise alerts.
+5. Check it: sign in to the guardian app as the owner, open **Admin > Setup**. The row **Events from the real device** changes from To do to OK; **Device** shows the time of the last real event. This proves event delivery, not GPS availability. Walk the LiDAR toward an object: a Telegram message "Obstacle warning" arrives (without a `[TEST]` tag).
+6. Stop band telemetry and check that the bot, while still running, sends the offline alert after the configured timeout. Restore telemetry and check recovery. Disconnect the bot and check that the band's local warnings and the desktop app's voice still work. Real position, measured battery and a physical SOS are separate acceptance items, currently unavailable in the delivered telemetry.
 
 ## What has been tested
 

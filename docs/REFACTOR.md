@@ -3,7 +3,7 @@ title: "Refactor plan and tech debt"
 type: backlog
 tags: [pathguide, tech-debt, firmware]
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-11-24
 related:
   - "[[PROTOCOL]]"
   - "[[TESTING]]"
@@ -63,3 +63,4 @@ The desktop window calls the model, voice and transport services. Review their t
 | A-06 | P1 | The Windows app connector's five hook lines (`server/Pathguide/alert-bot-hooks.patch`) have not been built into the real app. The connector itself is tested against the real bot. | apply the patch, build and run once the team's files arrive (S-01) | 1 h | blocked |
 | A-07 | P3 | The browser and tunnel checks run by hand and need Edge or Chrome, the .NET SDK or `cloudflared`; there is no automatic run on every change. | add a CI job, or a single `python tools/check_all.py` | 2 h | open |
 | A-04 | P3 | Python 3.13 reports unclosed socket warnings during alert-bot test teardown. | Close the test HTTP server sockets after shutdown and verify a warning-free run. | TBD | open |
+| A-08 | P0 | Switching from mock to real events can mislabel demo data as real. Reproduced 2026-11-24: a mock heartbeat with coordinates, disable mock events, then a real heartbeat without coordinates retains the mock fix but reports its source as GPS. Battery can also carry over. | Fixed 2026-11-24: provenance travels with each fix, a simulated position and battery are cleared when the source changes or test data is turned off, and a phone position is kept. Tests in `alerts/tests/test_alert_bot.py`. | done | fixed |

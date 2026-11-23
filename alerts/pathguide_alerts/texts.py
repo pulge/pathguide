@@ -2,6 +2,19 @@
 
 # All caregiver-facing text in one place so it can be translated to Filipino.
 TEXT = {
+    "wearer_paired": ("This Telegram account is paired as the PathGuide wearer's phone. "
+                      "Location you share here will be visible to the paired caregivers.\n\n"
+                      "To begin, open Attach > Location > Share My Live Location in this chat. "
+                      "Allow precise and background location in your phone settings. Carry this phone with you. "
+                      "A one-time location pin does not track your walk.\n\n"
+                      "You can stop sharing in Telegram, or send /stoplocation to stop PathGuide accepting updates "
+                      "from this live share. Send /unwearer to disconnect this account and clear the current position. "
+                      "Pairing as wearer does not make you a caregiver or admin."),
+    "wearer_bad_code": "That wearer code did not work. Ask the owner for a new code in Admin > Caregivers > Wearer's phone. It works once, for 10 minutes.",
+    "wearer_save_failed": "The wearer setting could not be saved. Please try again or ask the owner to check the bot's data folder.",
+    "wearer_live_needed": "Please choose Share My Live Location, not Send My Current Location. A single pin cannot provide ongoing tracking.",
+    "wearer_stopped": "PathGuide has stopped accepting updates from this live share. Caregivers may still see the last known position and its age. Also stop sharing in Telegram. To resume, send a new Live Location message.",
+    "wearer_removed": "This account is no longer the wearer's location source. The current position was cleared. Stop the Live Location share in Telegram too.",
     "need_code": "Hi! To receive PathGuide alerts, send:\n/start <pairing code>",
     "bad_code": "That pairing code is incorrect.",
     "paired": ("You're now paired with PathGuide, {name}. You'll get SOS, "
@@ -17,12 +30,12 @@ TEXT = {
              "on a map\n/stoptrack - stop live location\n/status - device "
              "status\n/appcode - code to sign in to the guardian app\n"
              "/unpair - stop receiving alerts"),
-    "no_fix": "No GPS location yet.",
+    "no_fix": "No wearer location yet.",
     "where": "Last known location ({ago}, {time}):\n{link}",
     "sos": "🚨 SOS: the PathGuide user is asking for help!\nTime: {time}\n{loc}",
     "sos_reminder": "🚨 SOS REMINDER {n}/{max}: no one has responded yet.\n{loc}",
     "sos_loc": "Location ({ago}): {link}",
-    "sos_noloc": "Location: unknown (no GPS fix yet)",
+    "sos_noloc": "Location: unknown (no wearer position yet)",
     "ack_button": "✅ I'm responding",
     "acked": "✅ {name} is responding to the SOS ({time}).",
     "ack_thanks": "Thanks. Other caregivers have been told.",
@@ -43,5 +56,5 @@ TEXT = {
     "track_stop": "Live location stopped.",
     "track_none": "Live location isn't running.",
     "status": ("PathGuide status\nDevice: {state}\nLast signal: {seen}\n"
-               "Battery: {batt}\nGPS: {gps}\nActive SOS: {sos}\nCaregivers paired: {n}"),
+               "Band battery: {batt}\nLocation: {gps}\nActive SOS: {sos}\nCaregivers paired: {n}"),
 }

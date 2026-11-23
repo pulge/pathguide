@@ -4,7 +4,7 @@ type: status
 status: active
 tags: [pathguide, status]
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-11-24
 related:
   - "[[SPEC]]"
   - "[[CHANGELOG]]"
@@ -16,7 +16,7 @@ related:
 
 # Status
 
-**Last updated:** 2026-11-23 by the developer (with Claude)
+**Last updated:** 2026-11-24 by Codex
 **Current goal:** Phase 1 sprint, due **Wed 2026-11-25** (see [[SPEC#3. Phases|SPEC §3]]). Freeze features Tuesday night, then tag `demo-20261125`.
 **Next event:** 2026-11-25, type **UNKNOWN** (demo / re-defense / competition)
 
@@ -24,7 +24,13 @@ Update this file at the end of every work session: overwrite "Now", and move fin
 
 ## Now
 
-All automated checks pass (totals in [[RUN-AND-TEST]], "Checks at a glance"): 53 bot tests, 21 helper tests, 5 app tests, a 69-check browser flow, a 20-check test of the Windows app connector, and a real-tunnel check. Firmware R-01 to R-04 and R-06 compile (Arduino CLI 1.6.0, ESP32 core 4.0.0, 84% flash) but have **not run on the band**. Socket cleanup warnings are REFACTOR A-04.
+Handoff audit (2026-11-24): C# connector rechecked, **20/20 pass**, and its hook patch applies cleanly to the delivered source. Full desktop integration still waits on BADGEv3 and the team's PC. User confirmed **no GPS on the prototype**: demo map positions are synthetic. The mock-to-real position carry-over (A-08 in [[REFACTOR]]) is fixed and tested. Next: perform the on-site checks in [[INTEGRATION]].
+
+**Wearer location from the wearer's phone (2026-11-24, the client's choice):** the owner pairs the wearer's Telegram account from Admin (`/wearer <code>`), the wearer shares Telegram Live Location with the bot, and the map follows that phone; the band's connection is shown separately and a moving phone never counts as the band being online. Built and tested against a fake Telegram (5 new bot tests, 3 new browser checks). **Not tried on a real Android or iPhone**: locked-screen updates, update frequency and battery are open. Decision: [[0008-wearer-phone-location-via-telegram]].
+
+Admin now has Setup, Caregivers and Device tabs, a fixed header, and keyboard tab navigation. Frontend build and the browser checks pass. Updated Admin captures replace the old monolithic dialog in `screenshots/pathguide-showcase/` and its ZIP; phone captures are in `screenshots/admin-tabs/`. Sample data and fake Telegram only. Next: check on a real phone.
+
+Automated check totals in [[RUN-AND-TEST]], "Checks at a glance": 58 bot tests, 21 helper tests, 5 app tests, an 81-check browser flow, a 20-check test of the Windows app connector, and a real-tunnel check. The frontend build, browser flow, helper tests and connector checks were rerun on 2026-11-24; the other results are from the previous session. Firmware R-01 to R-04 and R-06 compile (Arduino CLI 1.6.0, ESP32 core 4.0.0, 84% flash) but have **not run on the band**. Socket cleanup warnings are REFACTOR A-04.
 
 | Item | State | Notes |
 |---|---|---|
@@ -45,7 +51,7 @@ Opened on the computer that runs the bot it needs no sign-in (default `PATHGUIDE
 - [ ] Q1 What the Wednesday event is
 - [ ] Q3 Exact board and module
 - [ ] Q4 SmolVLM variant, runtime, PC GPU
-- [ ] Q5 Parts owned (BH1750, GPS, SOS button, microphone)
+- [ ] Q5 Parts owned: GPS confirmed absent from the prototype (2026-11-24); BH1750, SOS button and microphone still need confirmation
 - [ ] Q6 Hotspot setup (phone or laptop)
 - [ ] Q7 Voice language
 - [ ] Q8 Flashlight and motor driver wiring

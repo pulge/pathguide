@@ -3,7 +3,7 @@ title: "Hardware"
 type: reference
 tags: [pathguide, hardware, firmware]
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-11-24
 related:
   - "[[PROTOCOL]]"
   - "[[ARCHITECTURE]]"
@@ -40,8 +40,9 @@ Software-relevant hardware facts. Choosing, buying and wiring parts is the resea
 | 3 W white LED module | 1 | 80 | must be driven through a transistor/MOSFET |
 | **Total** | | **3,180** | |
 
-Planned additions (not bought yet, **UNKNOWN**): BH1750 light sensor, GPS module (e.g. NEO-6M/NEO-M8N),
-SOS push button, optional INMP441 microphone.
+Confirmed by the user on 2026-11-24: **the current prototype has no GPS**. Its live position is therefore unavailable; positions in the demo are synthetic. The wearer's location comes from the wearer's phone instead (ADR-0008), so a GPS module is no longer needed for the first version; one remains an option later, with no model or wiring selected.
+
+Other planned additions (availability **UNKNOWN**): BH1750 light sensor, SOS push button, optional INMP441 microphone.
 
 ## Pin map
 

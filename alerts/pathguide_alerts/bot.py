@@ -16,6 +16,7 @@ from .pairing import CODE_TTL_SEC, AppPairing
 from .telegram import Telegram, TelegramError
 from .texts import TEXT
 from .util import HERE, ago, log, maps_link, now_str
+from .wearer import WearerPhone
 
 PAIR_MAX_WRONG = 5     # wrong /start codes from one chat before it is blocked
 PAIR_BLOCK_SEC = 900   # how long that chat is blocked (15 minutes)
@@ -41,6 +42,8 @@ class AlertBot:
         self.source = None         # "gps" or "mock", from the latest event
         self.hazard_last = {}      # hazard kind -> time of the last caregiver message
         self.fix_accuracy = None   # accuracy_m of the latest fix, if the sender gave one
+        self.fix_source = None     # provenance belongs to the fix, not the latest device heartbeat
+        self.wearer = WearerPhone()
         self.seen = {}             # source (gps or mock) -> time of the last event from it
         self.events = EventLog()   # feed for the guardian app (in memory only)
         settings = Path(cfg["settings_file"])
@@ -168,6 +171,14 @@ class AlertBot:
                 raise ValueError("battery must be 0-100")
 
         with self.lock:
+            if self.source != source and self.source is not None:
+                # Never carry simulated coordinates or battery into a real session (or vice versa).
+                if self.fix_source != "phone":
+                    self.fix = self.fix_accuracy = self.fix_source = None
+                self.battery = None
+                self.low_batt_alerted = False
+                self.hazard_last.clear()
+            self.source = source
             self.last_seen = time.time()
             self.seen[source] = self.last_seen
             if self.offline_alerted:
@@ -177,11 +188,11 @@ class AlertBot:
                 self.broadcast(TEXT["online"])
             if battery is not None:
                 self._update_battery(battery)
-            if lat is not None:
+            if lat is not None and self.wearer.identity is None:
                 self.fix = (lat, lon, time.time())
                 self.fix_accuracy = accuracy
+                self.fix_source = source
                 self._update_live_locations()
-            self.source = source
             if etype == "sos":
                 self._trigger_sos()
             elif etype == "hazard":
@@ -291,7 +302,7 @@ class AlertBot:
                 updates = self.tg.call(
                     "getUpdates", http_timeout=self.cfg["poll_timeout_sec"] + 10,
                     offset=self.update_offset, timeout=self.cfg["poll_timeout_sec"],
-                    allowed_updates=["message", "callback_query"],
+                    allowed_updates=["message", "edited_message", "callback_query"],
                 )
             except (TelegramError, OSError) as e:
                 failures += 1
@@ -307,6 +318,8 @@ class AlertBot:
                     with self.lock:
                         if "message" in upd:
                             self.handle_message(upd["message"])
+                        elif "edited_message" in upd:
+                            self.handle_phone_location(upd["edited_message"])
                         elif "callback_query" in upd:
                             self.handle_callback(upd["callback_query"])
                 except Exception as e:  # never let one bad update kill the bot
@@ -319,6 +332,33 @@ class AlertBot:
         cmd, _, arg = text.partition(" ")
         cmd = cmd.split("@")[0].lower()
         paired = chat_id in self.caregivers
+
+        if cmd == "/wearer":
+            try:
+                accepted = self.wearer.pair(msg, arg.strip(), self._save_settings)
+            except OSError:
+                return self.send(chat_id, TEXT["wearer_save_failed"])
+            if accepted:
+                self.fix = self.fix_accuracy = self.fix_source = None
+                self.send(chat_id, TEXT["wearer_paired"])
+            elif self.wearer.private_sender(msg):
+                self.send(chat_id, TEXT["wearer_bad_code"])
+            return
+        if "location" in msg:
+            self.handle_phone_location(msg)
+            return
+        if self.wearer.is_wearer(msg):
+            if cmd == "/stoplocation":
+                self.wearer.stop()
+                return self.send(chat_id, TEXT["wearer_stopped"])
+            if cmd == "/unwearer":
+                try:
+                    self.revoke_wearer()
+                except OSError:
+                    return self.send(chat_id, TEXT["wearer_save_failed"])
+                return self.send(chat_id, TEXT["wearer_removed"])
+            if not paired:
+                return self.send(chat_id, TEXT["wearer_paired"])
 
         if cmd == "/start":
             if paired:
@@ -407,6 +447,23 @@ class AlertBot:
         else:
             self.send(chat_id, TEXT["help"])
 
+    def handle_phone_location(self, msg):
+        # Called only from Telegram updates, never from the device HTTP endpoint.
+        with self.lock:
+            fix = self.wearer.location(msg)
+            if fix:
+                self.fix = (fix["lat"], fix["lon"], fix["ts"])
+                self.fix_accuracy, self.fix_source = fix["accuracy_m"], "phone"
+                self._update_live_locations()
+            elif (self.wearer.is_wearer(msg) and "edit_date" not in msg
+                  and not (msg.get("location") or {}).get("live_period")):
+                self.send(str(msg["chat"]["id"]), TEXT["wearer_live_needed"])
+
+    def revoke_wearer(self):
+        with self.lock:
+            self.wearer.revoke(self._save_settings)
+            self.fix = self.fix_accuracy = self.fix_source = None
+
     def handle_callback(self, cb):
         chat_id = str(cb["message"]["chat"]["id"]) if cb.get("message") else str(cb["from"]["id"])
         name = cb.get("from", {}).get("first_name", "A caregiver")
@@ -455,6 +512,7 @@ class AlertBot:
                 self.cfg["offline_after_sec"] = data["offline_after_sec"]
             if self.valid_pair_code(data.get("pair_code")):
                 self.cfg["pair_code"] = data["pair_code"]
+            self.wearer.restore(data.get("wearer"))
         except FileNotFoundError:
             pass
         except (ValueError, AttributeError, OSError) as e:
@@ -482,13 +540,21 @@ class AlertBot:
             tmp = self.settings_path.with_suffix(".tmp")
             tmp.write_text(json.dumps(current, indent=2), encoding="utf-8")
             os.replace(tmp, self.settings_path)
+            return True
         except OSError as e:
             log(f"can't save {self.settings_path}: {e} ({what} lasts until the bot restarts)")
+            return False
 
     def set_accept_mock(self, value):
         """Turn acceptance of test data (source "mock") on or off, and keep the choice across restarts."""
         with self.lock:
             self.cfg["accept_mock_events"] = bool(value)
+            if not value:
+                if self.fix_source == "mock":
+                    self.fix = self.fix_accuracy = self.fix_source = None
+                if self.source == "mock":
+                    self.battery = None
+                    self.low_batt_alerted = False
             self._save_settings("the choice", accept_mock_events=bool(value))
             log(f"test data from the fake device is now {'accepted' if value else 'refused'}")
 
@@ -620,6 +686,7 @@ class AlertBot:
                            "last_event_ago": ago(self.last_seen), "last_real_ago": ago(self.seen.get("gps")),
                            "last_test_ago": ago(self.seen.get("mock")), "battery": self.battery},
                 "settings": self.admin_settings(),
+                "wearer": self.wearer.overview(),
             }
 
     def send_test_message(self):
@@ -632,7 +699,10 @@ class AlertBot:
     def _log_event(self, etype, detail=None):
         """Add a feed event with the latest known position and battery. Call with the lock held."""
         lat, lon = (self.fix[0], self.fix[1]) if self.fix else (None, None)
-        return self.events.add(etype, lat, lon, self.battery, detail)
+        event = self.events.add(etype, lat, lon, self.battery, detail)
+        event.update(source=self.source, location_source=self.fix_source,
+                     location_ts=int(self.fix[2] * 1000) if self.fix else None)
+        return event
 
     def app_state(self):
         with self.lock:
@@ -641,10 +711,11 @@ class AlertBot:
                 lat, lon, ts = self.fix
                 fix = {"v": 1, "ts": int(ts * 1000), "lat": lat, "lon": lon,
                        "accuracy_m": self.fix_accuracy, "battery": self.battery,
-                       "source": self.source or "gps"}
+                       "source": self.fix_source or "gps"}
             return {"v": 1, "server_ts": int(time.time() * 1000), "fix": fix,
                     "online": bool(self.last_seen and not self.offline_alerted),
                     "battery": self.battery, "source": self.source,
+                    "phone_location": self.wearer.overview(),
                     "sos_active": bool(self.sos and not self.sos["acked_by"])}
 
     def app_events(self, since_id=""):

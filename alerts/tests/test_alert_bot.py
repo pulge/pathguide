@@ -471,6 +471,177 @@ class AlertBotTest(unittest.TestCase):
         self.bot._load_settings()
         self.assertEqual(self.bot.cfg["pair_code"], "Demo2026")
 
+    # ---------- the wearer's phone: location from Telegram Live Location ----------
+    def wsay(self, chat_id, text, name="Wen"):
+        """A text from a private chat (the wearer's phone), as Telegram really sends it."""
+        self.tg.push("message", {"message_id": 1, "chat": {"id": chat_id, "type": "private"}, "from": {"id": chat_id, "first_name": name},
+                                 "date": int(time.time()), "text": text})
+
+    def wloc(self, chat_id, kind="message", mid=500, lat=14.5995, lon=120.9842, live=3600, date=None, edit=None, **extra):
+        """A location message from a private chat, new (message) or an update to a live share (edited_message)."""
+        loc = {"latitude": lat, "longitude": lon, "horizontal_accuracy": 12.5}
+        if live is not None:
+            loc["live_period"] = live
+        msg = {"message_id": mid, "chat": {"id": chat_id, "type": "private"}, "from": {"id": chat_id, "first_name": "Wen"},
+               "date": date or int(time.time()), "location": loc}
+        if edit:
+            msg["edit_date"] = edit
+        msg.update(extra)
+        self.tg.push(kind, msg)
+
+    def pair_wearer(self, owner_token, chat_id=50):
+        status, body = self.api("POST", "/api/admin/wearer-code", token=owner_token, body={})
+        self.assertEqual(status, 200)
+        self.wsay(chat_id, "/wearer " + body["code"])
+        self.assertTrue(wait_for(lambda: self.bot.wearer.identity is not None))
+        return body["code"]
+
+    def phone_fix(self):
+        return self.api("GET", "/api/state")[1]["fix"]
+
+    def test_only_the_owner_pairs_the_wearers_phone_with_a_one_time_code(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
+        self.api("POST", f"/api/admin/caregivers/{self.caregiver_ids(ana)['Ben']}/admin", token=ana, body={"admin": True})
+        for path in ("/api/admin/wearer-code", "/api/admin/wearer/revoke"):
+            self.assertEqual(self.api("POST", path, token=ben, body={})[0], 403, path)  # an admin who is not the owner
+            self.assertEqual(self.api("POST", path, token=None, body={})[0], 401, path)
+        status, body = self.api("POST", "/api/admin/wearer-code", token=ana, body={})
+        code = body["code"]
+        self.assertEqual((status, len(code), code.isdigit(), body["expires_in"]), (200, 6, True, 600))
+        self.assertNotIn(code, json.dumps(self.api("GET", "/api/admin/overview", token=ana)[1]))  # never listed
+        # a wrong code, and a right code sent from a group chat, do not pair
+        self.wsay(50, "/wearer 000000")
+        self.assertTrue(wait_for(lambda: any("did not work" in t for t in self.tg.texts(50))))
+        self.tg.push("message", {"message_id": 2, "chat": {"id": -900, "type": "group"}, "from": {"id": 50, "first_name": "Wen"},
+                                 "date": int(time.time()), "text": "/wearer " + code})
+        self.tg.push("message", {"message_id": 3, "chat": {"id": 50, "type": "private"}, "from": {"id": 50, "first_name": "Wen"},
+                                 "date": int(time.time()), "text": "/wearer " + code, "forward_origin": {"type": "user"}})
+        time.sleep(0.8)
+        self.assertIsNone(self.bot.wearer.identity)
+        # the right code from the wearer's own private chat pairs, once
+        self.wsay(50, "/wearer " + code)
+        self.assertTrue(wait_for(lambda: self.bot.wearer.identity is not None))
+        self.assertTrue(wait_for(lambda: any("paired as the PathGuide wearer" in t for t in self.tg.texts(50))))
+        self.assertEqual(self.bot.wearer.identity["name"], "Wen")
+        self.assertNotIn("50", self.bot.caregivers)  # the wearer is not a caregiver or an admin
+        self.wsay(51, "/wearer " + code)
+        self.assertTrue(wait_for(lambda: any("did not work" in t for t in self.tg.texts(51))))
+        wearer = self.api("GET", "/api/admin/overview", token=ana)[1]["wearer"]
+        self.assertEqual(wearer, {"paired": True, "name": "Wen", "sharing": False, "last_location_ago": None})
+        # it survives a restart, and only the owner can remove it
+        again = self.bot.__class__(self.bot.cfg)
+        self.assertEqual(again.wearer.identity["chat_id"], "50")
+        self.assertEqual(self.api("POST", "/api/admin/wearer/revoke", token=ana, body={})[0], 200)
+        self.assertFalse(self.api("GET", "/api/admin/overview", token=ana)[1]["wearer"]["paired"])
+        self.assertIsNone(json.loads(Path(self.bot.settings_path).read_text())["wearer"])
+        # five wrong guesses cancel the code
+        code2 = self.api("POST", "/api/admin/wearer-code", token=ana, body={})[1]["code"]
+        for _ in range(5):
+            self.wsay(52, "/wearer 999999" if code2 != "999999" else "/wearer 888888")
+        self.assertTrue(wait_for(lambda: len(self.tg.texts(52)) >= 5))
+        self.wsay(52, "/wearer " + code2)
+        self.assertTrue(wait_for(lambda: len(self.tg.texts(52)) >= 6))
+        self.assertIsNone(self.bot.wearer.identity)
+
+    def test_live_location_from_the_wearers_phone_is_the_position_and_never_the_bands_signal(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        self.pair_wearer(ana)
+        self.assertIsNone(self.phone_fix())
+        self.wloc(51, mid=400)  # a stranger's live location is ignored
+        self.wloc(50, mid=500)
+        self.assertTrue(wait_for(lambda: self.phone_fix() is not None))
+        state = self.api("GET", "/api/state")[1]
+        self.assertEqual((state["fix"]["lat"], state["fix"]["lon"], state["fix"]["source"], state["fix"]["accuracy_m"]), (14.5995, 120.9842, "phone", 12.5))
+        self.assertTrue(state["phone_location"]["sharing"])
+        self.assertFalse(state["online"])  # a moving phone does not prove the band is connected
+        self.assertIsNone(self.bot.last_seen)
+        # the live share is updated with edited messages: newer wins, older and replayed are ignored
+        now = int(time.time())
+        self.wloc(50, "edited_message", mid=500, lat=14.6, lon=120.99, edit=now + 5)
+        self.assertTrue(wait_for(lambda: self.phone_fix()["lat"] == 14.6))
+        for bad in (dict(mid=500, lat=15.0, edit=now + 2),                      # an older update
+                    dict(mid=499, lat=15.0, edit=now + 9),                      # an older message
+                    dict(mid=500, lat=91.0, edit=now + 9),                      # impossible coordinates
+                    dict(mid=500, lat=0.0, lon=0.0, edit=now + 9),              # the 0,0 "null island" default
+                    dict(mid=500, lat=15.0, edit=now + 9, forward_origin={"type": "user"})):  # forwarded
+            self.wloc(50, "edited_message", **bad)
+        self.wloc(50, "edited_message", mid=500, lat=14.7, lon=120.99, edit=now + 10)  # a marker that all the above were handled
+        self.assertTrue(wait_for(lambda: self.phone_fix()["lat"] == 14.7))
+        # the band's own coordinates never replace the phone's
+        self.post({"type": "heartbeat", "lat": 10.0, "lon": 10.0, "battery": 80})
+        self.assertEqual(self.phone_fix()["lat"], 14.7)
+        self.assertTrue(self.api("GET", "/api/state")[1]["online"])
+        # a one-time pin is not tracking: the wearer is told to share Live Location
+        self.wloc(50, mid=520, live=None)
+        self.assertTrue(wait_for(lambda: any("Share My Live Location" in t for t in self.tg.texts(50))))
+        self.assertEqual(self.phone_fix()["lat"], 14.7)
+        # a live share that had already run out is not a position
+        self.wloc(50, mid=530, date=now - 400, live=60, lat=16.0)
+        time.sleep(0.8)
+        self.assertEqual(self.phone_fix()["lat"], 14.7)
+        # caregivers asking in Telegram get the phone's position
+        self.tg.text(1, "/where")
+        self.assertTrue(wait_for(lambda: any("Last known location" in t for t in self.tg.texts(1))))
+
+    def test_the_band_going_offline_is_still_reported_while_the_phone_keeps_moving(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        self.pair_wearer(ana)
+        self.post({"type": "heartbeat"})  # the band is heard once, then goes quiet (offline after 2 s in this test)
+        mid = 600
+        for i in range(8):  # the phone keeps updating for about 4 seconds
+            self.wloc(50, "message" if i == 0 else "edited_message", mid=mid, lat=14.5 + i / 1000, edit=None if i == 0 else int(time.time()) + i)
+            time.sleep(0.5)
+        self.assertTrue(wait_for(lambda: any("has been offline" in t for t in self.tg.texts(1)), 6))
+        state = self.api("GET", "/api/state")[1]
+        self.assertFalse(state["online"])
+        self.assertEqual(state["fix"]["source"], "phone")  # the position is still shown, and the band is still shown as offline
+
+    def test_stopping_and_removing_the_wearer_clear_what_the_map_shows(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        self.pair_wearer(ana)
+        self.wloc(50, mid=700)
+        self.assertTrue(wait_for(lambda: self.phone_fix() is not None))
+        self.wsay(50, "/stoplocation")
+        self.assertTrue(wait_for(lambda: any("stopped accepting" in t for t in self.tg.texts(50))))
+        self.assertFalse(self.api("GET", "/api/state")[1]["phone_location"]["sharing"])
+        self.wloc(50, "edited_message", mid=700, lat=14.9, edit=int(time.time()) + 20)  # still arriving from the old share: ignored
+        time.sleep(0.8)
+        self.assertNotEqual(self.phone_fix()["lat"], 14.9)  # the last known position and its age stay for caregivers
+        self.wloc(50, mid=701, lat=14.8)  # a new Live Location message resumes it
+        self.assertTrue(wait_for(lambda: self.phone_fix()["lat"] == 14.8))
+        self.wsay(50, "/unwearer")
+        self.assertTrue(wait_for(lambda: self.bot.wearer.identity is None))
+        self.assertIsNone(self.phone_fix())  # removed: nothing left on the map
+        self.wloc(50, mid=702, lat=14.7)  # and what the phone sends after that is ignored
+        time.sleep(0.8)
+        self.assertIsNone(self.phone_fix())
+
+    def test_a_simulated_position_is_never_carried_into_real_use(self):
+        self.post({"type": "heartbeat", "source": "mock", "lat": 14.597, "lon": 121.0338, "battery": 40})
+        self.assertEqual(self.phone_fix()["source"], "mock")
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        # real heartbeats arrive with no coordinates (the band has no GPS): the simulated position must not stay as if it were real
+        self.post({"type": "heartbeat"})
+        self.assertIsNone(self.phone_fix())
+        self.assertIsNone(self.api("GET", "/api/state")[1]["battery"])
+        # turning test data off removes a simulated position too
+        self.post({"type": "heartbeat", "source": "mock", "lat": 14.597, "lon": 121.0338})
+        self.assertIsNotNone(self.phone_fix())
+        self.assertEqual(self.api("POST", "/api/admin/settings", token=ana, body={"accept_mock_events": False})[0], 200)
+        self.assertIsNone(self.phone_fix())
+        # a phone position survives the band's source changing
+        self.pair_wearer(ana)
+        self.wloc(50, mid=800)
+        self.assertTrue(wait_for(lambda: self.phone_fix() is not None))
+        self.post({"type": "heartbeat"})
+        self.assertEqual(self.phone_fix()["source"], "phone")
+
     def test_admin_test_message_reaches_every_caregiver(self):
         self.pair(1, "Ana")
         self.pair(2, "Ben")
@@ -813,13 +984,13 @@ class AlertBotTest(unittest.TestCase):
     def test_where_and_status(self):
         self.pair(1)
         self.tg.text(1, "/where")
-        self.assertTrue(wait_for(lambda: any("No GPS" in t for t in self.tg.texts(1))))
+        self.assertTrue(wait_for(lambda: any("No wearer location" in t for t in self.tg.texts(1))))
         self.post({"type": "heartbeat", "lat": 14.597, "lon": 121.0338, "battery": 80})
         self.tg.text(1, "/where")
         self.assertTrue(wait_for(lambda: self.tg.sent("sendLocation", 1)))
         self.assertTrue(any("maps.google.com/?q=14.597000,121.033800" in t for t in self.tg.texts(1)))
         self.tg.text(1, "/status")
-        self.assertTrue(wait_for(lambda: any("Battery: 80%" in t for t in self.tg.texts(1))))
+        self.assertTrue(wait_for(lambda: any("Band battery: 80%" in t for t in self.tg.texts(1))))
 
     def test_sos_ack_flow(self):
         self.pair(1, "Ana")

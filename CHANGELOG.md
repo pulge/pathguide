@@ -3,7 +3,7 @@ title: "Changelog"
 type: log
 tags: [pathguide, changelog]
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-11-24
 related:
   - "[[STATUS]]"
   - "[[SPEC]]"
@@ -20,6 +20,11 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- The wearer's location now comes from the wearer's phone through Telegram Live Location, because the band has no GPS. The owner pairs the wearer's Telegram account from Admin with a one-time code; the map follows that phone; and the band's connection is shown separately, so a moving phone never hides a disconnected band. Phone positions are accepted only from the paired wearer's private chat, only from a live share, and newer than the last one. `/stoplocation` and `/unwearer` end it. Not yet tried on a real Android or iPhone.
+- Fixed: a real heartbeat could keep a previous simulated position and battery and label them real; turning test data off now removes them (REFACTOR A-08).
+- Handoff guide now distinguishes the tested C# connector from the unverified full desktop integration and records that the prototype has no GPS. Demo positions are synthetic. It includes a verified restart precaution for the unresolved mock-to-real position issue (REFACTOR A-08).
+- Admin now uses three tabs: **Setup** for the checklist and configuration guidance, **Caregivers** for people, phones and pairing, and **Device** for test data, offline warnings and alert checks. Tabs and Close stay visible while content scrolls; arrow keys, Home and End switch tabs. Old Admin screenshots are replaced with captures of the tabs, including the showcase ZIP.
+- Frontend showcase: 10 named screenshots and a ZIP in `screenshots/`, covering desktop and phone maps, light/dark SOS, alert history, privacy, Telegram sign-in, and Admin setup/settings. Captures use sample data and fake Telegram.
 - Every command in the shared docs now works in Windows PowerShell 5.1, which the client uses (the developer uses Git Bash): the last `cd ... && ...` lines were replaced, the rule is in `AGENTS.md`, and a helper test fails if a bash-only command is added to the docs.
 - The Admin page can now change how long before caregivers are told the band is offline (30 to 3600 seconds) and, for the owner only, replace the pair code (shown once, never listed or logged). Sign-in mode, address, token and device key stay in `.env`, because a wrong value typed into a web page could lock everyone out or open the bot to the network. A table in the run guide (6.3) lists what lives where for a local run and a cloud host.
 - `.env.example` is now the local-demo setup: it says which value you supply (the Telegram token), which `setup` generates, which are the demo defaults, and what to change for a real band or a cloud host. A test checks that the template names only real settings and loads to the defaults.

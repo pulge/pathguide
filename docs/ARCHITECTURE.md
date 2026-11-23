@@ -3,7 +3,7 @@ title: "Architecture"
 type: design
 tags: [pathguide, architecture]
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-11-24
 related:
   - "[[SPEC]]"
   - "[[PROTOCOL]]"
@@ -59,6 +59,8 @@ The "server" is a WinUI 3 desktop program (`server/Pathguide/`, .NET 8, Windows)
 4. **Caregiver alert.** SOS, offline or low battery go through the alert bot to Telegram. This needs internet.
 
 ## Proposed guardian app data flow
+
+**Current location source (confirmed 2026-11-24):** the prototype has no GPS. In a demo, `alerts/fake_device.py` posts synthetic coordinates from `tools/mock-route/route.json` to the Python bot, and the guardian app polls that bot. Browser-only mock mode uses the same route locally. OpenStreetMap provides background map tiles only. The C# hook patch currently forwards heartbeat and obstacle events without coordinates. A clean real run therefore has no wearer position or map pin. **Real location comes from the wearer's phone** (ADR-0008): the wearer shares Telegram Live Location with the bot, which keeps the position separate from the band's connection status. There is no hotspot-location or camera-to-coordinate path, and a caregiver's phone does not locate the wearer. See [[INTEGRATION]] for handoff limits.
 
 The wearable would send timestamped GPS fixes to the Windows server. The server would forward valid fixes and selected hazard events to an authenticated backend. Each guardian would see their paired wearer's latest position and alert feed in the mobile app. The backend would send push notifications and reuse the existing SOS acknowledgement, offline/recovery and low-battery behavior. A slow notification must never delay the local obstacle warning.
 

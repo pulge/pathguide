@@ -236,6 +236,19 @@ def make_handler(bot):
             session = self._admin()
             if session is None:
                 return
+            if path in ("/api/admin/wearer-code", "/api/admin/wearer/revoke"):
+                if not (session.get("local") or session["chat_id"] == bot.owner):
+                    return self._reply(403, {"ok": False, "error": "only the owner can pair or remove the wearer"})
+                try:
+                    with bot.lock:
+                        if path.endswith("wearer-code"):
+                            result = {"ok": True, "code": bot.wearer.issue_code(), "expires_in": 600}
+                        else:
+                            bot.revoke_wearer()
+                            result = {"ok": True}
+                except OSError:
+                    return self._reply(500, {"ok": False, "error": "could not save the wearer; try again"})
+                return self._send(200, "application/json", json.dumps(result).encode(), {"Cache-Control": "no-store"})
             revoke = REVOKE_PATH.match(path)
             if revoke:
                 if not bot.pairing.revoke_id(revoke.group(1)):
