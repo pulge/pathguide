@@ -9,10 +9,13 @@ import time
 from pathlib import Path
 
 from .events import EventLog
+from .pairing import CODE_TTL_SEC, AppPairing
 from .telegram import Telegram, TelegramError
 from .texts import TEXT
 from .util import HERE, ago, log, maps_link, now_str
 
+PAIR_MAX_WRONG = 5     # wrong /start codes from one chat before it is blocked
+PAIR_BLOCK_SEC = 900   # how long that chat is blocked (15 minutes)
 HAZARD_KINDS = {"obstacle_close"}  # docs/PROTOCOL.md section 6.3; more kinds wait for the client (Q11)
 
 
@@ -34,6 +37,9 @@ class AlertBot:
         self.hazard_last = {}      # hazard kind -> time of the last caregiver message
         self.fix_accuracy = None   # accuracy_m of the latest fix, if the sender gave one
         self.events = EventLog()   # feed for the guardian app (in memory only)
+        guardians = Path(cfg["guardians_file"])
+        self.pairing = AppPairing(guardians if guardians.is_absolute() else HERE / guardians)
+        self.pair_fails = {}       # chat_id -> [wrong /start codes, blocked until]
         self.tracking = {}         # chat_id -> {"message_id": int, "until": ts}
         self.sos = None            # active SOS dict
         self.update_offset = 0
@@ -293,9 +299,17 @@ class AlertBot:
                 return self.send(chat_id, TEXT["already"])
             if not arg:
                 return self.send(chat_id, TEXT["need_code"])
+            fails = self.pair_fails.setdefault(chat_id, [0, 0.0])
+            if time.time() < fails[1]:
+                return  # too many wrong codes from this chat: ignore until the block ends
             if not hmac.compare_digest(arg.strip().encode(), self.cfg["pair_code"].encode()):
                 log(f"wrong pairing code from {name} ({chat_id})")
+                fails[0] += 1
+                if fails[0] >= PAIR_MAX_WRONG:
+                    fails[0], fails[1] = 0, time.time() + PAIR_BLOCK_SEC
+                    return self.send(chat_id, TEXT["pair_locked"].format(mins=PAIR_BLOCK_SEC // 60))
                 return self.send(chat_id, TEXT["bad_code"])
+            self.pair_fails.pop(chat_id, None)
             self.caregivers[chat_id] = name
             self._save_caregivers()
             log(f"paired {name} ({chat_id})")
@@ -343,7 +357,12 @@ class AlertBot:
                 gps=ago(self.fix[2]) if self.fix else "no fix",
                 sos=("none" if not s or s["acked_by"] else f"yes, since {now_str(s['started'])}"),
                 n=len(self.caregivers)))
+        elif cmd == "/appcode":
+            code = self.pairing.issue(chat_id, name)
+            self.send(chat_id, TEXT["app_code"].format(code=f"PG-{code}", mins=CODE_TTL_SEC // 60))
         elif cmd == "/unpair":
+            if self.pairing.revoke_chat(chat_id):
+                log(f"signed out the guardian app phones of {name} ({chat_id})")
             self.caregivers.pop(chat_id, None)
             self.tracking.pop(chat_id, None)
             self._save_caregivers()

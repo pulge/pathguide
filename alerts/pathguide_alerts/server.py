@@ -30,9 +30,6 @@ def make_handler(bot):
     cfg = bot.cfg
     root = app_root(cfg)
 
-    def safe_equal(a, b):
-        return hmac.compare_digest(a.encode(), b.encode())
-
     class Handler(BaseHTTPRequestHandler):
         timeout = 10  # a client that stalls mid-request can't hold a thread forever
 
@@ -53,22 +50,17 @@ def make_handler(bot):
             except OSError:
                 pass  # the sender hung up before reading the reply; nothing to do
 
-        def _guardian_ok(self):
-            """True when the request carries the guardian token. Otherwise sends the error and returns False."""
-            token = cfg.get("guardian_token", "")
-            if not token:
-                self._reply(403, {"ok": False, "error": "app API is off: set guardian_token in config.json"})
-                return False
+        def _session(self):
+            """The signed-in guardian for this request ({"chat_id", "name", ...}), or None."""
             header = self.headers.get("Authorization", "")
-            if not header.startswith("Bearer ") or not safe_equal(header[7:], token):
-                self._reply(401, {"ok": False, "error": "bad or missing guardian token"})
-                return False
-            return True
+            return bot.pairing.check(header[7:]) if header.startswith("Bearer ") else None
 
-        def _has_valid_token(self):
-            token = cfg.get("guardian_token", "")
-            header = self.headers.get("Authorization", "")
-            return bool(token) and header.startswith("Bearer ") and safe_equal(header[7:], token)
+        def _guardian(self):
+            """The signed-in guardian. If there is none, sends a 401 and returns None."""
+            session = self._session()
+            if session is None:
+                self._reply(401, {"ok": False, "error": "not signed in: get a code with /appcode in Telegram"})
+            return session
 
         def _static(self, path):
             if root is None:
@@ -88,13 +80,13 @@ def make_handler(bot):
             url = urlsplit(self.path)
             if url.path == "/health":
                 # Location only for a signed-in guardian: this address may be reachable from the internet.
-                return self._reply(200, bot.status_json() if self._has_valid_token() else {"ok": True})
+                return self._reply(200, bot.status_json() if self._session() else {"ok": True})
             if url.path == "/api/state":
-                if self._guardian_ok():
+                if self._guardian():
                     self._reply(200, bot.app_state())
                 return
             if url.path == "/api/events":
-                if self._guardian_ok():
+                if self._guardian():
                     since = parse_qs(url.query).get("since", [""])[0]
                     self._reply(200, bot.app_events(since[:32]))
                 return
@@ -117,9 +109,12 @@ def make_handler(bot):
             except OSError:
                 self.close_connection = True
                 return
-            ack = ACK_PATH.match(urlsplit(self.path).path)
+            path = urlsplit(self.path).path
+            if path == "/api/pair":
+                return self._post_pair(raw, length)
+            ack = ACK_PATH.match(path)
             if ack:
-                return self._post_ack(ack.group(1), raw, length)
+                return self._post_ack(ack.group(1))
             if self.path != "/event":
                 return self._reply(404, {"ok": False, "error": "not found"})
             if cfg["device_key"] and not hmac.compare_digest(
@@ -139,17 +134,27 @@ def make_handler(bot):
                 log(f"event {evt}")
             self._reply(200, result)
 
-        def _post_ack(self, event_id, raw, length):
-            if not self._guardian_ok():
+        def _post_pair(self, raw, length):
+            """Swap a short code from Telegram /appcode for a session token."""
+            try:
+                body = json.loads(raw) if 0 < length <= 4096 else None
+                code = body.get("code") if isinstance(body, dict) else None
+            except ValueError:
+                code = None
+            if not isinstance(code, str) or not code.strip():
+                return self._reply(400, {"ok": False, "error": 'send {"code": "PG-1234"}'})
+            result = bot.pairing.redeem(code)
+            if result is None:  # same answer for wrong, expired, used or cancelled codes
+                return self._reply(401, {"ok": False, "error": "that code did not work; get a new one with /appcode"})
+            token, name = result
+            self._send(200, "application/json", json.dumps({"ok": True, "token": token, "name": name}).encode(),
+                       {"Cache-Control": "no-store"})
+
+        def _post_ack(self, event_id):
+            session = self._guardian()
+            if session is None:
                 return
-            name = "Guardian"
-            if 0 < length <= 4096:
-                try:
-                    body = json.loads(raw)
-                    given = str(body.get("by", "")).strip()[:40] if isinstance(body, dict) else ""
-                    name = given or name
-                except ValueError:
-                    return self._reply(400, {"ok": False, "error": "body must be JSON"})
+            name = session["name"]  # who is acknowledging comes from the sign-in, not from the request
             event = bot.ack_from_app(event_id, name)
             if event is None:
                 return self._reply(404, {"ok": False, "error": "no such SOS"})

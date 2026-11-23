@@ -10,6 +10,6 @@
   "live_period_sec": 3600,
   "low_battery_pct": 20,
   "hazard_repeat_sec": 60,
-  "guardian_token": "",
+  "guardians_file": "guardians.json",
   "app_dir": "../mobile/dist"
 }

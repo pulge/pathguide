@@ -2,6 +2,7 @@
 firmware/pathguide/secrets.h
 alerts/config.json
 alerts/caregivers.json
+alerts/guardians.json
 *.env
 
 # build / runtime

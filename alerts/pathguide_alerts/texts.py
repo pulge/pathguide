@@ -10,9 +10,13 @@ TEXT = {
     "joined": "{name} is now receiving PathGuide alerts.",
     "not_paired": "You're not paired yet. Send /start <pairing code>.",
     "unpaired": "You've been unpaired and won't receive alerts anymore.",
+    "pair_locked": "Too many wrong pairing codes. Try again in {mins} minutes.",
+    "app_code": ("📱 Guardian app code: {code}\nType it into the PathGuide app within {mins} "
+                 "minutes. It works once. Don't share it."),
     "help": ("Commands:\n/where - last known location\n/track - live location "
              "on a map\n/stoptrack - stop live location\n/status - device "
-             "status\n/unpair - stop receiving alerts"),
+             "status\n/appcode - code to sign in to the guardian app\n"
+             "/unpair - stop receiving alerts"),
     "no_fix": "No GPS location yet.",
     "where": "Last known location ({ago}, {time}):\n{link}",
     "sos": "🚨 SOS: the PathGuide user is asking for help!\nTime: {time}\n{loc}",

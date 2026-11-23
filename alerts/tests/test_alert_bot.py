@@ -7,6 +7,7 @@ End-to-end test of alert_bot.py against a fake Telegram Bot API (no internet).
 
 import http.client
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -19,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import alert_bot  # noqa: E402
+from pathguide_alerts.pairing import AppPairing  # noqa: E402
 
 TOKEN = "123:TEST"
 
@@ -102,10 +104,12 @@ class AlertBotTest(unittest.TestCase):
         cfg = dict(alert_bot.DEFAULTS, bot_token=TOKEN, pair_code="4821", device_key="k3y",
                    listen_port=0, telegram_api=self.tg.url, poll_timeout_sec=1,
                    offline_after_sec=2, sos_repeat_sec=1, sos_max_repeats=2,
-                   guardian_token="g00d", app_dir=str(self.app_dir),
+                   guardians_file=str(Path(self.tmp.name) / "guardians.json"), app_dir=str(self.app_dir),
                    data_file=str(Path(self.tmp.name) / "caregivers.json"))
         self.bot, self.server = alert_bot.start(cfg)
         self.events = f"http://127.0.0.1:{self.server.server_port}/event"
+        self.token = None
+        self.token = self.sign_in("900", "Gia")
 
     def tearDown(self):
         self.bot.stop_event.set()
@@ -122,9 +126,10 @@ class AlertBotTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code
 
-    def api(self, method, path, token="g00d", body=None):
+    def api(self, method, path, token="auto", body=None):
         """Call the guardian app API. Returns (status, parsed JSON or raw bytes)."""
         conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        token = self.token if token == "auto" else token
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         data = json.dumps(body).encode() if body is not None else None
         if data:
@@ -136,6 +141,13 @@ class AlertBotTest(unittest.TestCase):
         if resp.getheader("Content-Type", "").startswith("application/json"):
             return resp.status, json.loads(raw)
         return resp.status, raw
+
+    def sign_in(self, chat_id, name):
+        """Sign a guardian phone in through the real flow: a code, then POST /api/pair. Returns the token."""
+        code = self.bot.pairing.issue(chat_id, name)
+        status, body = self.api("POST", "/api/pair", token=None, body={"code": f"PG-{code}"})
+        self.assertEqual(status, 200)
+        return body["token"]
 
     def pair(self, chat_id, name="Ana"):
         self.tg.text(chat_id, "/start 4821", name)
@@ -178,7 +190,7 @@ class AlertBotTest(unittest.TestCase):
         self.assertEqual(sum("Obstacle warning" in t for t in self.tg.texts(1)), 1)
         self.assertEqual(self.bot.status_json()["source"], "mock")
 
-    def test_app_api_needs_the_guardian_token(self):
+    def test_app_api_needs_a_signed_in_guardian(self):
         self.assertEqual(self.api("GET", "/api/state", token=None)[0], 401)
         self.assertEqual(self.api("GET", "/api/state", token="nope")[0], 401)
         self.assertEqual(self.api("GET", "/api/events", token=None)[0], 401)
@@ -239,16 +251,17 @@ class AlertBotTest(unittest.TestCase):
         self.post({"type": "heartbeat", "lat": 14.597, "lon": 121.0338})
         self.post({"type": "sos"})
         sos = self.api("GET", "/api/events")[1]["events"][0]
-        self.assertEqual(self.api("POST", f"/api/events/{sos['id']}/ack", body={"by": "Ben"})[0], 200)
-        self.assertTrue(wait_for(lambda: any("Ben is responding" in t for t in self.tg.texts(1))))
+        # the name comes from the sign-in (Gia), whatever the request says
+        self.assertEqual(self.api("POST", f"/api/events/{sos['id']}/ack", body={"by": "Mallory"})[0], 200)
+        self.assertTrue(wait_for(lambda: any("Gia is responding" in t for t in self.tg.texts(1))))
         events = self.api("GET", "/api/events")[1]["events"]
         self.assertEqual([e["type"] for e in events], ["sos", "sos_ack"])
-        self.assertEqual(events[0]["ack"]["by"], "Ben")
-        self.assertEqual(events[1]["detail"], {"by": "Ben", "sos_id": sos["id"]})
+        self.assertEqual(events[0]["ack"]["by"], "Gia")
+        self.assertEqual(events[1]["detail"], {"by": "Gia", "sos_id": sos["id"]})
         self.assertFalse(self.bot.status_json()["sos_active"])  # reminders stop, as with the Telegram button
         # a second tap is harmless: same answer, no second message, no second event
         status, again = self.api("POST", f"/api/events/{sos['id']}/ack", body={"by": "Cy"})
-        self.assertEqual((status, again["event"]["ack"]["by"]), (200, "Ben"))
+        self.assertEqual((status, again["event"]["ack"]["by"]), (200, "Gia"))
         self.assertEqual(len(self.api("GET", "/api/events")[1]["events"]), 2)
         self.assertEqual(sum("is responding" in t for t in self.tg.texts(1)), 1)
         # only an SOS can be acknowledged
@@ -264,6 +277,65 @@ class AlertBotTest(unittest.TestCase):
         events = self.api("GET", "/api/events")[1]["events"]
         self.assertEqual(events[0]["ack"]["by"], "Ana")
         self.assertEqual(events[1]["type"], "sos_ack")
+
+    def test_appcode_from_telegram_signs_a_phone_in_once(self):
+        self.pair(1, "Ana")
+        self.tg.text(1, "/appcode")
+        self.assertTrue(wait_for(lambda: any("Guardian app code: PG-" in t for t in self.tg.texts(1))))
+        msg = [t for t in self.tg.texts(1) if "Guardian app code" in t][0]
+        code = re.search(r"PG-(\d{4})", msg).group(1)
+        # typed any way a person might: with the prefix, lowercase, or just the digits with a space
+        status, body = self.api("POST", "/api/pair", token=None, body={"code": f"pg-{code}"})
+        self.assertEqual((status, body["name"]), (200, "Ana"))
+        self.assertEqual(self.api("GET", "/api/state", token=body["token"])[0], 200)
+        # a code works once
+        self.assertEqual(self.api("POST", "/api/pair", token=None, body={"code": code})[0], 401)
+
+    def test_wrong_codes_expire_and_cancel(self):
+        pairing = self.bot.pairing
+        code = pairing.issue("1", "Ana")
+        wrong = "0000" if code != "0000" else "1111"
+        for _ in range(5):  # five wrong guesses cancel the waiting code, even for the right one afterwards
+            self.assertEqual(self.api("POST", "/api/pair", token=None, body={"code": wrong})[0], 401)
+        self.assertEqual(self.api("POST", "/api/pair", token=None, body={"code": code})[0], 401)
+        fresh = pairing.issue("1", "Ana")
+        self.assertEqual(self.api("POST", "/api/pair", token=None, body={"code": fresh})[0], 200)
+        expired = pairing.issue("1", "Ana")
+        pairing.codes[expired]["expires"] = 0  # ten minutes have passed
+        self.assertEqual(self.api("POST", "/api/pair", token=None, body={"code": expired})[0], 401)
+        self.assertEqual(self.api("POST", "/api/pair", token=None, body={})[0], 400)
+        self.assertEqual(self.api("POST", "/api/pair", token=None, body={"code": 5})[0], 400)
+
+    def test_a_new_code_replaces_the_callers_old_one(self):
+        first = self.bot.pairing.issue("1", "Ana")
+        second = self.bot.pairing.issue("1", "Ana")
+        if first != second:
+            self.assertIsNone(self.bot.pairing.redeem(first))
+        self.assertIsNotNone(self.bot.pairing.redeem(second))
+
+    def test_appcode_needs_pairing_and_unpair_signs_phones_out(self):
+        self.tg.text(7, "/appcode")
+        self.assertTrue(wait_for(lambda: any("not paired" in t for t in self.tg.texts(7))))
+        self.pair(1, "Ana")
+        token = self.sign_in("1", "Ana")
+        self.assertEqual(self.api("GET", "/api/state", token=token)[0], 200)
+        self.tg.text(1, "/unpair")
+        self.assertTrue(wait_for(lambda: self.api("GET", "/api/state", token=token)[0] == 401))
+        self.assertEqual(self.api("GET", "/api/state")[0], 200)  # Gia, paired separately, is unaffected
+
+    def test_sign_ins_survive_a_restart_and_store_no_tokens(self):
+        path = self.bot.pairing.path
+        self.assertEqual(AppPairing(path).check(self.token)["name"], "Gia")
+        self.assertNotIn(self.token, path.read_text(encoding="utf-8"))
+        self.assertIsNone(AppPairing(path).check("not-a-token"))
+
+    def test_too_many_wrong_telegram_pair_codes_block_the_chat(self):
+        for _ in range(5):
+            self.tg.text(5, "/start 0000")
+        self.assertTrue(wait_for(lambda: any("Too many wrong" in t for t in self.tg.texts(5))))
+        self.tg.text(5, "/start 4821")  # the right code, but the chat is blocked
+        time.sleep(1.5)
+        self.assertNotIn("5", self.bot.caregivers)
 
     def test_bot_serves_the_app_files_only_from_the_app_folder(self):
         status, body = self.api("GET", "/", token=None)
