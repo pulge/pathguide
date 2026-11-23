@@ -1,0 +1,19 @@
+{
+  "voice": "Microsoft Zira Desktop",
+  "clips": {
+    "welcome": "e0f07fdc4b9fe145006bd5da89480197534ea4ec855e27a127dfa0775bfbbfc3",
+    "code": "42f04e0a94061d2f0d16236ea2334e41cbfcaa9a955c140d7e2e5ec762531fe6",
+    "code_help": "ebf39e027a1342902fe3c8bd4c3f0fd722c8e1bca5c2d10dc0b7b7e12acb8b92",
+    "location": "96a5c90bb597f2f4af73e8160e83e6d3965913c84572b1f0578457d0bc2adb57",
+    "location_help": "27ea2f15851cc5630d38ac7850713e2c70df08e2fdbbd9bcd7f0c13e9e9b9311",
+    "location_wait": "dc4c495ad8e69363e34157491e43a0e21de0c4c6514527b65e734acce7b7a962",
+    "location_ok": "25a15734cb7625f7a25896821171982e9e4a661e35413be65711b81ef3cf9897",
+    "routes": "85a358747f420fa87c08fa35374553ed2b784207da77890a7a2a3aafc1f092cb",
+    "routes_yes": "c169f461f16e343540128daec1bb7a04034df0cc7c705ceb0dae29db4fc2a243",
+    "routes_no": "31cef2630af7f200f98c492e160ceee24ef914cb0bef5885def5499efc821bbe",
+    "sos": "d5f791de6dc8803d18f730426f83971c1f22d6213b0ff152cbe5f09a891a0e26",
+    "done": "6d099f45a7bc5e58b8302a09dfeeff9ddb24314fc7a9631d395ac83494cd853c",
+    "sos_confirm": "033886795ceac59d7f208f17d7b2512ae431729863d2dd028c32118aa060ccb3",
+    "sos_cancelled": "3bb4546a2eb9cc2affbb29a3c7d286460870f7031f3c69444f3eb9ef592f2905"
+  }
+}

@@ -61,7 +61,7 @@ def main():
     cfg = dict(alert_bot.DEFAULTS, bot_token="123:TEST", pair_code="482100", device_key="devkey", listen_port=PORT,
                telegram_api=tg.url, poll_timeout_sec=1, offline_after_sec=600, app_dir=str(app), auth_mode="always",
                guardians_file=str(tmp / "guardians.json"), data_file=str(tmp / "caregivers.json"),
-               settings_file=str(tmp / "settings.json"))
+               settings_file=str(tmp / "settings.json"), routes_file=str(tmp / "routes.json"))
     bot, server = alert_bot.start(cfg)
     failed = True
     try:

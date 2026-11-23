@@ -21,6 +21,14 @@ export interface Snapshot {
   me: { name: string; admin: boolean; owner: boolean; local?: boolean } | null;
 }
 
+/** What the map is told about the wearer's usual routes (docs/PROTOCOL.md 6.8): grid-cell centres and frequent places, never a trail. */
+export interface RoutesData {
+  enabled: boolean;
+  cells: [number, number][];
+  places: { id: string; lat: number; lon: number; days: number; label: string | null }[];
+  cell_m: number;
+}
+
 export interface Handlers {
   onSnapshot(s: Snapshot): void;
   /** The whole current feed, newest first. */

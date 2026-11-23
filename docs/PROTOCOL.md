@@ -157,6 +157,7 @@ Same `POST /event`, same `X-Device-Key`. New optional fields:
 | `offline` | `warning` | `{ "silent_s": 90 }` | bot watchdog, 90 s without events |
 | `online` | `info` | none | bot: first event after offline |
 | `low_battery` | `warning` | `{ "pct": 18 }` | bot, config `low_battery_pct` |
+| `route_departure` | `warning` | `{ "meters": 320, "minutes": 2 }` | the wearer has been away from every familiar route for the set time (section 6.8) |
 | `hazard` | `warning` | `{ "hazard": "obstacle_close", "distance_cm": 90 }` | `LOCAL,OBSTACLE` once the server forwards it |
 
 - `id` is assigned by the receiver, unique and sortable by time. `ts` is the receive time as in 6.2.
@@ -211,7 +212,7 @@ Guards: 5 wrong guesses while a code is waiting cancel every waiting code, so a 
 | `POST /api/admin/caregivers/<id>/admin` with `{ "admin": true or false }` | Make a paired caregiver an admin, or remove them. `<id>` is a short hash, never a Telegram id. 403 if the target is the owner, or if a non-owner tries to remove an admin; 400 for an admin set in `config.json`; 404 for an unknown id. The caregiver gets a Telegram message. |
 | `POST /api/admin/settings` with `{ "accept_mock_events": true or false }` and/or `{ "offline_after_sec": 30 to 3600 }` | Accept or refuse events marked `source: "mock"`; how long without any event before caregivers are told the device is offline. Any other key, an empty body, or a value out of range is 400. Returns `{ "ok": true, "settings": {accept_mock_events, offline_after_sec} }`. Saved in `settings.json` (gitignored), which wins over `.env` and `config.json` after a restart. |
 | `POST /api/admin/pair-code` with `{}` or `{ "code": "6 to 32 letters or digits" }` | **Owner only** (403 for other admins). Replaces the pair code, a new 6-digit one when none is given, and returns `{ "ok": true, "code": "..." }` once with `Cache-Control: no-store`. The public example code is refused (400). People already paired stay paired. The code is never returned by `/api/admin/overview` and never logged. |
-| `POST /api/admin/wearer-code` with `{}` | **Owner only.** Makes a one-time 6-digit wearer code, valid 10 minutes, 5 wrong tries cancel it. Returns `{ "ok": true, "code": "...", "expires_in": 600 }` with `Cache-Control: no-store`. Never listed in the overview. |
+| `POST /api/admin/wearer-code` with `{}` | **Owner only.** Makes a one-time 6-digit wearer code, valid 10 minutes, 5 wrong tries cancel it. Returns `{ "ok": true, "code": "...", "expires_in": 600 }` with `Cache-Control: no-store`. Never listed in the overview. When the bot knows its @name it also returns `link` (`https://t.me/<bot>?start=wearer-<code>`): one tap on the wearer's phone starts the guided setup with the code already filled in. |
 | `POST /api/admin/wearer/revoke` with `{}` | **Owner only.** Removes the wearer's phone and clears the position it supplied. |
 | `POST /api/admin/test-message` | Sends a plain test message to every paired caregiver in Telegram. Returns `{ "sent": n, "caregivers": n }`. |
 
@@ -228,3 +229,36 @@ The band has no GPS, so the position comes from the wearer's own phone. This is 
 6. `/stoplocation` (from the wearer) stops accepting that share; the last position and its age stay. `/unwearer` or the Admin button removes the pairing and clears the position. A simulated (`mock`) position is never carried over, and a phone position survives the band's source changing.
 7. `/sos` from the wearer's phone raises the same SOS as the band would (caregivers, reminders, acknowledgement, feed event with the phone's position). It does not count as a band event. With no caregiver paired the wearer is told it could not be sent. Only the paired wearer's private chat can do this.
 8. **Unverified on real devices:** that Android and iPhone keep sending updates with the screen locked, how often Telegram sends them while the wearer stands still, and how the share ends when its time runs out. Tests use a fake Telegram.
+
+### 6.8 Familiar routes (CURRENT in the alert bot, [[0009-familiar-routes|ADR-0009]])
+
+Pattern-based route recognition, **opt-in**. It records nothing until the owner switches it on (Admin > Device > Familiar routes) **and** the wearer says yes (a button in the setup guide, or `/learnroutes`; `/forgetroutes` or removing the wearer's phone deletes everything and withdraws the yes).
+
+- **What is kept** (`alerts/routes.json`, gitignored, in the data folder): each walk as the set of ~28 m grid squares it crossed and its **day**. No coordinates with decimals, no times of day. Stops of 5 minutes or more are kept as a square and a day. Walks and stops older than 30 days are deleted. Only positions from the wearer's phone (or a GPS band) are recorded; simulated (`mock`) positions are checked against the routes but never recorded.
+- **Walks:** no position for 10 minutes ends a walk; a walk shorter than 5 squares (a phone on a desk) is not kept.
+- **Familiar:** a square, or a square next to it, crossed by at least `familiar_walks` (default 3) different walks.
+- **Departure:** outside every familiar square for `depart_min` minutes (default 2, 0 means at once) and at least `depart_m` metres (default 150) from the nearest one. It raises one `route_departure` event and a Telegram message to caregivers, and is re-armed once the wearer has been back on a familiar route for a minute. Nothing is raised until there are `familiar_walks` walks.
+- **Frequent places:** squares where the wearer stopped on at least 2 different days. A guardian can name them.
+
+| Call | Who | Effect |
+|---|---|---|
+| `GET /api/routes` | any signed-in guardian | `{ "v": 1, "enabled": bool, "cells": [[lat, lon], ...], "places": [{id, lat, lon, days, label}], "cell_m": 28 }`. Square centres and places, never a trail. Empty while off or before enough walks |
+| `POST /api/routes/places/<id>/label` with `{ "label": "Home" }` | any signed-in guardian | Names a frequent place (40 characters, control characters removed); an empty text clears it. 404 for an unknown place |
+| `POST /api/admin/routes/settings` with any of `{ "enabled": bool, "familiar_walks": 2 to 20, "depart_m": 50 to 5000, "depart_min": 0 to 60 }` | **owner only** | Changes them; anything else, or a value out of range, is 400 |
+| `POST /api/admin/routes/sample` | **owner only** | Adds four demo walks along `tools/mock-route/route.json` (and stops at its start on three days). 400 while the switch is off |
+| `POST /api/admin/routes/delete` | **owner only** | Deletes every walk, stop and name, and withdraws the wearer's yes |
+
+`GET /api/admin/overview` carries `routes` (the switch, whether the wearer said yes, whether it is recording, the walk count, the thresholds). Tested against a fake Telegram and with synthetic walks, **not with real walks**.
+
+### 6.9 The wearer's guided setup (CURRENT in the alert bot)
+
+For a wearer who cannot see the screen. `/initialize` (or a link `https://t.me/<bot>?start=wearer-<code>` from Admin) starts a chat guide of short plain messages. Every step has numbered buttons, one per row ("1. ...", "2. ..."), so a screen reader reads and presses them; the only typing is the 6 digits, and a link removes even that.
+
+1. **Welcome:** press 1 for voice guidance (a voice message with each step) or 2 for text only. The welcome is always spoken. The choice is saved with the wearer's pairing.
+2. **Pairing:** send just the 6 digits (a wrong guess is an ordinary message; a bare `/wearer` or `/initialize` never uses up one of the code's five tries). With a link the phone is paired at once and the guide goes on to step 3.
+3. **Location:** how to choose Share My Live Location. When the first live update arrives the guide notices by itself ("Your location is being shared") and moves on. Buttons: I started sharing, read again, I need help.
+4. **Usual routes** (only if the owner turned route learning on and the wearer has not decided): press 1 for yes, 2 for no.
+5. **SOS:** a persistent keyboard with three big buttons is installed at the bottom of the chat: "SOS - ask for help", "Repeat setup guide", "Stop sharing location". The SOS button asks to be confirmed (1 send, 2 cancel), so a slip does not alarm everyone; typed `/sos` stays immediate. Only the paired wearer's chat can press these.
+6. **Done:** a spoken summary. "Repeat setup guide" starts again.
+
+Voice clips are `alerts/voice/<step>.ogg` (Opus), sent with `sendVoice`; a `.mp3` or `.m4a` is sent with `sendAudio`. `python tools/make_voice_prompts.py` makes them from the words in `texts.py` with the Windows voice and ffmpeg, and a test fails if a clip no longer matches its words. A person can record the same file names instead (for example in Filipino). A missing clip never stops the guide: the text always carries the same words. State (which step a chat is on) is in memory: after a restart, send `/initialize` again. **Not tried with VoiceOver or TalkBack.**

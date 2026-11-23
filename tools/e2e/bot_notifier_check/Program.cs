@@ -57,7 +57,8 @@ using (var down = new BotNotifier("http://127.0.0.1:9", key, downLogs.Add))
     Check("no posts are left hanging", down.Pending == 0);
 }
 
-// 4. configuration: off unless a key is set
+// 4. configuration: off unless a key is set. A real alert-bot.json on this PC must not change the result, so point at one that does not exist.
+Environment.SetEnvironmentVariable("PATHGUIDE_ALERT_BOT_FILE", Path.Combine(Path.GetTempPath(), "pathguide-no-such-alert-bot.json"));
 Environment.SetEnvironmentVariable("PATHGUIDE_BOT_URL", null);
 Environment.SetEnvironmentVariable("PATHGUIDE_DEVICE_KEY", null);
 Check("without a device key the notifier is off", BotNotifier.FromConfig() is null);

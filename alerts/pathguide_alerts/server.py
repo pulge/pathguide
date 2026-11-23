@@ -15,6 +15,7 @@ from .util import HERE, log
 
 ACK_PATH = re.compile(r"^/api/events/([0-9]{13}-[0-9]{6})/ack$")
 REVOKE_PATH = re.compile(r"^/api/admin/sessions/([0-9a-f]{10})/revoke$")
+PLACE_PATH = re.compile(r"^/api/routes/places/([0-9a-f]{8})/label$")
 ADMIN_PATH = re.compile(r"^/api/admin/caregivers/([0-9a-f]{10})/admin$")
 CONTENT_TYPES = {".webmanifest": "application/manifest+json", ".js": "text/javascript",
                  ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8", ".css": "text/css"}
@@ -154,6 +155,12 @@ def make_handler(bot):
                 if session:
                     self._reply(200, bot.admin_overview(session, root is not None))
                 return
+            if url.path == "/api/routes":
+                if self._guardian():
+                    with bot.lock:
+                        data = bot.routes.public()
+                    self._reply(200, data)
+                return
             if url.path == "/api/events":
                 if self._guardian():
                     since = parse_qs(url.query).get("since", [""])[0]
@@ -194,6 +201,9 @@ def make_handler(bot):
                         bot.pairing.revoke_token(self.headers.get("Authorization", "")[7:])
                     self._reply(200, {"ok": True})
                 return
+            place = PLACE_PATH.match(path)
+            if place:
+                return self._post_label(place.group(1), raw, length)
             ack = ACK_PATH.match(path)
             if ack:
                 return self._post_ack(ack.group(1))
@@ -242,13 +252,26 @@ def make_handler(bot):
                 try:
                     with bot.lock:
                         if path.endswith("wearer-code"):
-                            result = {"ok": True, "code": bot.wearer.issue_code(), "expires_in": 600}
+                            code = bot.wearer.issue_code()
+                            result = {"ok": True, "code": code, "expires_in": 600}
+                            if bot.username:   # one tap on the wearer's phone starts the guided setup with the code already filled in
+                                result["link"] = f"https://t.me/{bot.username}?start=wearer-{code}"
                         else:
                             bot.revoke_wearer()
                             result = {"ok": True}
                 except OSError:
                     return self._reply(500, {"ok": False, "error": "could not save the wearer; try again"})
                 return self._send(200, "application/json", json.dumps(result).encode(), {"Cache-Control": "no-store"})
+            if path in ("/api/admin/routes/settings", "/api/admin/routes/sample", "/api/admin/routes/delete"):
+                if not (session.get("local") or session["chat_id"] == bot.owner):
+                    return self._reply(403, {"ok": False, "error": "only the owner can change route learning"})
+                try:
+                    body = {} if length == 0 else (json.loads(raw) if length <= 4096 else None)
+                except ValueError:
+                    body = None
+                with bot.lock:
+                    status, reply = bot.admin_routes(path.rsplit("/", 1)[1], body)
+                return self._reply(status, reply)
             revoke = REVOKE_PATH.match(path)
             if revoke:
                 if not bot.pairing.revoke_id(revoke.group(1)):
@@ -298,6 +321,22 @@ def make_handler(bot):
                 new = bot.set_pair_code(code)
                 return self._send(200, "application/json", json.dumps({"ok": True, "code": new}).encode(), {"Cache-Control": "no-store"})
             self._reply(404, {"ok": False, "error": "not found"})
+
+        def _post_label(self, place_id, raw, length):
+            """A guardian names a frequent place (or clears the name with an empty text)."""
+            if self._guardian() is None:
+                return
+            try:
+                body = json.loads(raw) if 0 < length <= 4096 else None
+            except ValueError:
+                body = None
+            if not isinstance(body, dict) or not isinstance(body.get("label"), str):
+                return self._reply(400, {"ok": False, "error": 'send {"label": "Home"}'})
+            with bot.lock:
+                found = bot.routes.label_place(place_id, body["label"])
+            if not found:
+                return self._reply(404, {"ok": False, "error": "no such place"})
+            self._reply(200, {"ok": True})
 
         def _post_ack(self, event_id):
             session = self._guardian()

@@ -10,6 +10,7 @@ SEVERITY = {
     "online": "info",
     "low_battery": "warning",
     "hazard": "warning",
+    "route_departure": "warning",
 }
 
 

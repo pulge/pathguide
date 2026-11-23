@@ -40,7 +40,7 @@ firmware/pathguide/     ESP32-S3 Arduino sketch (pathguide.ino, Camera.h)
                          `git checkout baseline-20261123 -- firmware/pathguide`)
 server/Pathguide/       Windows x64 WinUI desktop project (.NET 8), partial client delivery
 server/BADGEv3/         expected sibling for linked services, Runtime/ and Models/ (missing)
-alerts/                 Telegram caregiver alert bot (Python, standard library only)
+alerts/                 Telegram caregiver alert bot (Python, standard library only); voice clips in alerts/voice/
 mobile/                 Guardian PWA starter (Vite + TypeScript + Leaflet), mock mode only
 tools/simulator/        fake ESP32 that speaks the real protocol (planned)
 docs/                   spec, architecture, protocol, hardware, model, testing, decisions
@@ -69,7 +69,7 @@ docs/                   spec, architecture, protocol, hardware, model, testing, 
 python alerts/alert_bot.py                        # needs .env (python tools/pathguide.py setup creates it)
 python alerts/tests/test_alert_bot.py             # end-to-end tests, no internet needed
 python tools/pathguide.py setup|check|start|fake|send   # set up, check and run the bot and guardian app (see docs/RUN-AND-TEST.md)
-python tools/test_pathguide.py                   # tests for that helper
+python tools/test_pathguide.py                   # tests for that helper (python tools/make_voice_prompts.py remakes the voice clips)
 python tools/e2e/notifier_check.py              # the Windows app's alert-bot connector against the real bot (needs the .NET SDK)
 python tools/e2e/tunnel_check.py                  # optional: a real tunnel must not skip sign-in (needs internet and cloudflared)
 python tools/e2e/guardian_flow.py                # browser test of the guardian app sign-in and admin flow (needs mobile/dist built, and Edge or Chrome)

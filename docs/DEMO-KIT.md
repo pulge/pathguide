@@ -49,7 +49,7 @@ This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]
 
 Stop everything with **Ctrl+C**.
 
-**Optional: the wearer's location.** The band has no GPS, so the real location comes from the wearer's own phone through Telegram Live Location. In the app: Admin, Caregivers, Wearer's phone, Make a wearer code. On the wearer's phone, send the bot `/wearer <code>`, typing the 6-digit number from Admin in place of `<code>` with no brackets (for example `/wearer 123456`), then share Live Location in the same chat. From that phone, `/sos` also raises an SOS, because the band has no SOS button yet. Without the wearer's phone the map shows no position, or the simulated walk during the demo. This has not been tried on a real phone yet. Blocked? `docs/RUN-AND-TEST.md` line 153.
+**Optional: the wearer's phone.** The band has no GPS, so the real location comes from the wearer's own phone through Telegram Live Location. The phone sets itself up with a guided chat made for a person who cannot see the screen: numbered buttons (press 1 or 2) and optional voice messages. In the app: Admin, Caregivers, Wearer's phone, Make a wearer code. Then either open the link it shows on the wearer's phone and tap Start, or on the wearer's phone send the bot `/initialize` and type the 6 digits when asked. The guide then asks voice or text, walks through sharing the location, and puts a big SOS button at the bottom of the chat (it asks to be confirmed). `/sos` also raises an SOS, because the band has no SOS button yet. Without the wearer's phone the map shows no position, or the simulated walk during the demo. This has not been tried on a real phone yet. Blocked? `docs/RUN-AND-TEST.md` line 153.
 
 ## Optional: test the wearer's location with the screen locked
 
@@ -57,12 +57,24 @@ Needs the bot running **without** the simulated wearer (`python tools/pathguide.
 
 1. On the PC, open the app and go to Admin, Caregivers, Wearer's phone, Make a wearer code.
 2. On the wearer's phone, allow Telegram's location: **Always** (iPhone) or **Allow all the time** with battery set to **Unrestricted** (Android).
-3. In the bot's chat, send `/wearer <code>`, typing the 6-digit number from Admin in place of `<code>` with no brackets, for example `/wearer 123456`.
+3. In the bot's chat, send `/initialize` and follow the numbered buttons, typing the 6 digits from Admin when asked (or open the setup link from Admin and tap Start).
 4. Paperclip, Location, **Share My Live Location**, for 1 hour. Not "Send My Current Location".
 5. Go outside, lock the screen, and walk about 5 minutes (at least 300 m) without unlocking.
 6. Read the bot window. Each update prints `wearer phone location update`. **Pass:** gaps of about 2 minutes at most while locked, and the pin follows. **Fail:** the lines stop after the screen locks. Then Telegram does not work on that phone and a dedicated wearer app is needed.
 
 Every permission, what to record and how to stop: `docs/INTEGRATION.md` line 128.
+
+## Optional: the map learns the wearer's usual routes
+
+Off until the owner switches it on **and** the wearer says yes. It keeps only a rough map (28 m squares) and the day, never a trail with times, for 30 days.
+
+1. Admin, Device, Familiar routes: switch it on.
+2. The wearer says yes: press 1 at "Usual routes" in the setup guide, or send `/learnroutes`. For a demo with no wearer phone, skip this and use step 3.
+3. Press **Load sample walks (demo)**. The map shows a blue corridor and an orange marker for a frequent place; name it in the list.
+4. Show a departure: run the bot without the simulated wearer (`python tools/pathguide.py start`), set minutes to 0 in the same section, then run `python tools/pathguide.py send position 14.61 121.05`. Caregivers get "Away from familiar routes" in Telegram and the app's alert feed.
+5. When you finish, press **Delete all route data** (press twice to confirm).
+
+How it works, the limits and the privacy rules: `docs/GUARDIAN-DESIGN.md` section 15.
 
 ## The one settings file
 
@@ -83,7 +95,7 @@ All other settings can stay blank or at their defaults. The offline timeout, the
 - The start-up summary shows Telegram connected and your phone counted as a paired caregiver.
 - The test SOS reaches your phone with a map pin, and the app shows a red SOS block you can acknowledge.
 - `python tools/pathguide.py check` reports what is ready and what is running, any time you are unsure.
-- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 59 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
+- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 75 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
 
 ## If you are blocked
 

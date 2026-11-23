@@ -2,7 +2,7 @@
 // created here instead of arriving from a backend.
 import type { Fix } from "./mock";
 
-export type EventType = "sos" | "sos_ack" | "offline" | "online" | "low_battery" | "hazard";
+export type EventType = "sos" | "sos_ack" | "offline" | "online" | "low_battery" | "hazard" | "route_departure";
 export type Severity = "info" | "warning" | "critical";
 
 export interface FeedEvent {
@@ -25,6 +25,7 @@ const SEVERITY: Record<EventType, Severity> = {
   online: "info",
   low_battery: "warning",
   hazard: "warning",
+  route_departure: "warning",
 };
 
 // Same hazard kind inside this window is kept out of the feed (PROTOCOL 6.4, default pending Q11).
@@ -42,6 +43,10 @@ export function describe(ev: FeedEvent): string {
       return "Device is back online";
     case "low_battery":
       return `Battery is low (${String(ev.detail.pct ?? ev.battery ?? "?")}%)`;
+    case "route_departure": {
+      const m = ev.detail.meters;
+      return typeof m === "number" ? `Away from familiar routes (about ${m} m)` : "Away from familiar routes";
+    }
     case "hazard": {
       const cm = ev.detail.distance_cm;
       return typeof cm === "number" ? `Obstacle warning: about ${cm} cm ahead` : "Obstacle warning: close ahead";

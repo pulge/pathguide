@@ -25,6 +25,24 @@ from pathguide_alerts.pairing import AppPairing  # noqa: E402
 TOKEN = "123:TEST"
 
 
+def parse_multipart(ctype, raw):
+    """The fields of a multipart/form-data upload, and the uploaded file's name and size under "_file"."""
+    import email
+    msg = email.message_from_bytes(b"MIME-Version: 1.0\r\nContent-Type: " + ctype.encode() + b"\r\n\r\n" + raw)
+    params = {}
+    for part in msg.walk():
+        name = part.get_param("name", header="content-disposition")
+        if not name:
+            continue
+        data = part.get_payload(decode=True) or b""
+        if part.get_filename():
+            params["_file"] = {"field": name, "filename": part.get_filename(), "size": len(data)}
+        else:
+            value = data.decode("utf-8")
+            params[name] = int(value) if name == "chat_id" and value.lstrip("-").isdigit() else value
+    return params
+
+
 class FakeTelegram:
     """Records every Bot API call; serves queued updates to getUpdates."""
 
@@ -36,7 +54,9 @@ class FakeTelegram:
         class H(BaseHTTPRequestHandler):
             def do_POST(self):
                 method = self.path.rsplit("/", 1)[-1]
-                params = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                ctype = self.headers.get("Content-Type", "")
+                params = parse_multipart(ctype, body) if ctype.startswith("multipart/form-data") else json.loads(body)
                 result = fake.handle(method, params)
                 body = json.dumps({"ok": True, "result": result}).encode()
                 self.send_response(200)
@@ -106,11 +126,21 @@ class AlertBotTest(unittest.TestCase):
                    offline_after_sec=2, sos_repeat_sec=1, sos_max_repeats=2,
                    auth_mode="always", guardians_file=str(Path(self.tmp.name) / "guardians.json"), app_dir=str(self.app_dir),
                    settings_file=str(Path(self.tmp.name) / "settings.json"),
+                   routes_file=str(Path(self.tmp.name) / "routes.json"),
+                   voice_dir=str(self.make_voice_dir()),
                    data_file=str(Path(self.tmp.name) / "caregivers.json"))
         self.bot, self.server = alert_bot.start(cfg)
         self.events = f"http://127.0.0.1:{self.server.server_port}/event"
         self.token = None
         self.token = self.sign_in("900", "Gia")
+
+    def make_voice_dir(self):
+        from pathguide_alerts.onboarding import VOICE_STEPS
+        d = Path(self.tmp.name) / "voice"
+        d.mkdir()
+        for name in VOICE_STEPS:
+            (d / f"{name}.ogg").write_bytes(b"OggS" + name.encode())
+        return d
 
     def tearDown(self):
         self.bot.stop_event.set()
@@ -653,6 +683,238 @@ class AlertBotTest(unittest.TestCase):
         self.assertTrue(wait_for(lambda: any("no caregiver is paired" in t for t in self.tg.texts(50))))
         self.assertIsNone(self.bot.sos)
 
+    def test_route_learning_needs_the_owner_and_the_wearer_and_tells_caregivers_about_a_departure(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
+        self.api("POST", f"/api/admin/caregivers/{self.caregiver_ids(ana)['Ben']}/admin", token=ana, body={"admin": True})
+        self.pair_wearer(ana)
+        # off by default; anyone signed in can ask what the map knows, and nobody else can
+        self.assertEqual(self.api("GET", "/api/routes", token=None)[0], 401)
+        self.assertEqual(self.api("GET", "/api/routes", token=ben)[1], {"v": 1, "enabled": False, "cells": [], "places": [], "cell_m": 28})
+        # the wearer cannot say yes before the owner has switched it on
+        self.wsay(50, "/learnroutes")
+        self.assertTrue(wait_for(lambda: any("has not turned route learning on" in t for t in self.tg.texts(50))))
+        self.assertIsNone(self.bot.routes.consent)
+        # only the owner changes it, with checked values
+        for path, body in (("settings", {"enabled": True}), ("sample", {}), ("delete", {})):
+            self.assertEqual(self.api("POST", f"/api/admin/routes/{path}", token=ben, body=body)[0], 403, path)  # an admin who is not the owner
+        for bad in ({}, {"enabled": "yes"}, {"depart_m": 10}, {"depart_min": 99}, {"familiar_walks": True}, {"other": 1}):
+            self.assertEqual(self.api("POST", "/api/admin/routes/settings", token=ana, body=bad)[0], 400, bad)
+        self.assertEqual(self.api("POST", "/api/admin/routes/sample", token=ana, body={})[0], 400)  # on first
+        self.assertEqual(self.api("POST", "/api/admin/routes/settings", token=ana, body={"enabled": True, "depart_min": 0})[0], 200)
+        status = self.api("GET", "/api/admin/overview", token=ana)[1]["routes"]
+        self.assertEqual((status["enabled"], status["consent"], status["recording"]), (True, False, False))  # still not recording: the wearer has not said yes
+        self.wloc(50, mid=1000, lat=14.5976, lon=121.0344)
+        self.assertTrue(wait_for(lambda: self.phone_fix() is not None))
+        self.assertEqual(self.bot.routes.cur, None)  # and nothing was kept
+        self.wsay(50, "/learnroutes")
+        self.assertTrue(wait_for(lambda: any("remember the places you walk" in t for t in self.tg.texts(50))))
+        self.assertTrue(self.api("GET", "/api/admin/overview", token=ana)[1]["routes"]["recording"])
+        # demo walks, a named place, and what the map is told
+        status, body = self.api("POST", "/api/admin/routes/sample", token=ana, body={})
+        self.assertEqual((status, body["routes"]["walks"], body["routes"]["has_sample"]), (200, 4, True))
+        routes = self.api("GET", "/api/routes", token=ben)[1]
+        self.assertGreaterEqual(len(routes["cells"]), 10)
+        self.assertEqual(len(routes["places"]), 1)
+        place = routes["places"][0]["id"]
+        self.assertEqual(self.api("POST", f"/api/routes/places/{place}/label", token=ben, body={"label": "Home"})[0], 200)  # a guardian names it
+        self.assertEqual(self.api("GET", "/api/routes", token=ben)[1]["places"][0]["label"], "Home")
+        self.assertEqual(self.api("POST", "/api/routes/places/deadbeef/label", token=ben, body={"label": "X"})[0], 404)
+        self.assertEqual(self.api("POST", f"/api/routes/places/{place}/label", token=ben, body={"label": 5})[0], 400)
+        self.assertEqual(self.api("POST", f"/api/routes/places/{place}/label", token=None, body={"label": "X"})[0], 401)
+        # the wearer goes far from every familiar route: caregivers are told once, and the feed says so
+        self.wloc(50, "edited_message", mid=1000, lat=15.2, lon=121.0344, edit=int(time.time()) + 5)
+        self.assertTrue(wait_for(lambda: any("away from their familiar routes" in t for t in self.tg.texts(1))))
+        self.wloc(50, "edited_message", mid=1000, lat=15.2, lon=121.04, edit=int(time.time()) + 9)
+        self.wloc(50, "edited_message", mid=1000, lat=15.2, lon=121.05, edit=int(time.time()) + 12)
+        self.assertTrue(wait_for(lambda: self.phone_fix()["lon"] == 121.05))
+        self.assertEqual(sum("away from their familiar routes" in t for t in self.tg.texts(1)), 1)
+        events = [e for e in self.api("GET", "/api/events")[1]["events"] if e["type"] == "route_departure"]
+        self.assertEqual((len(events), events[0]["severity"], events[0]["detail"]["minutes"]), (1, "warning", 0))
+        self.assertGreater(events[0]["detail"]["meters"], 1000)
+        # the wearer can delete it all, and removing the wearer's phone does too
+        self.wsay(50, "/forgetroutes")
+        self.assertTrue(wait_for(lambda: any("stopped learning your routes" in t for t in self.tg.texts(50))))
+        status = self.api("GET", "/api/admin/overview", token=ana)[1]["routes"]
+        self.assertEqual((status["walks"], status["consent"], status["places"], status["enabled"]), (0, False, 0, True))
+        self.assertEqual(self.api("GET", "/api/routes", token=ben)[1]["cells"], [])
+        self.wsay(50, "/learnroutes")
+        self.assertTrue(wait_for(lambda: self.bot.routes.consent is not None))
+        self.api("POST", "/api/admin/routes/sample", token=ana, body={})
+        self.assertEqual(self.api("POST", "/api/admin/wearer/revoke", token=ana, body={})[0], 200)
+        self.assertEqual((len(self.bot.routes.walks), self.bot.routes.consent), (0, None))
+        # a text sent with the switch off again records nothing, and deleting works for the owner
+        self.assertEqual(self.api("POST", "/api/admin/routes/settings", token=ana, body={"enabled": False})[0], 200)
+        self.assertEqual(self.api("POST", "/api/admin/routes/delete", token=ana, body={})[0], 200)
+
+    def test_the_simulated_wearer_can_show_a_departure_without_a_phone(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        self.api("POST", "/api/admin/routes/settings", token=ana, body={"enabled": True, "depart_min": 0})
+        self.bot.routes.give_consent("Test")
+        self.assertEqual(self.api("POST", "/api/admin/routes/sample", token=ana, body={})[0], 200)
+        self.post({"type": "heartbeat", "lat": 14.597526, "lon": 121.034474, "source": "mock"})  # on the sample route
+        time.sleep(0.4)
+        self.assertFalse(any("familiar routes" in t for t in self.tg.texts(1)))
+        self.post({"type": "heartbeat", "lat": 14.9, "lon": 121.5, "source": "mock"})  # nowhere near
+        self.assertTrue(wait_for(lambda: any("away from their familiar routes" in t for t in self.tg.texts(1))))
+        self.assertIsNone(self.bot.routes.cur)  # simulated positions were checked, not recorded
+        self.assertEqual(len(self.bot.routes.walks), 4)
+
+    # ---------- the guided setup for the wearer's phone (/initialize) ----------
+    def buttons(self, chat_id):
+        """The labels of the numbered buttons on the latest message with buttons sent to that chat."""
+        marked = [p for p in self.tg.sent("sendMessage", chat_id) if "inline_keyboard" in p.get("reply_markup", {})]
+        return [row[0]["text"] for row in marked[-1]["reply_markup"]["inline_keyboard"]] if marked else []
+
+    def voices(self, chat_id):
+        return [p["_file"]["filename"] for p in self.tg.sent("sendVoice", chat_id)]
+
+    def test_the_guide_pairs_a_phone_with_numbered_buttons_and_six_digits_then_gives_a_big_sos_button(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        code = self.api("POST", "/api/admin/wearer-code", token=ana, body={})[1]["code"]
+        self.wsay(60, "/initialize")  # a stranger may be guided, but nothing is paired
+        self.assertTrue(wait_for(lambda: any("Welcome to PathGuide setup" in t for t in self.tg.texts(60))))
+        self.assertEqual(self.buttons(60), ["1. Voice guidance on", "2. Text only"])
+        self.assertTrue(wait_for(lambda: self.voices(60) == ["welcome.ogg"]))  # the first step is always spoken
+        self.assertGreater(self.tg.sent("sendVoice", 60)[0]["_file"]["size"], 4)
+        self.assertIsNone(self.bot.wearer.identity)
+        self.tg.tap(60, "ob:welcome:2")  # 2: text only
+        self.assertTrue(wait_for(lambda: any("Step 1. Pairing this phone" in t for t in self.tg.texts(60))))
+        self.assertEqual(self.buttons(60), ["1. Read this again", "2. I need help"])
+        self.tg.tap(60, "ob:code:2")
+        self.assertTrue(wait_for(lambda: any("presses Make a wearer code" in t for t in self.tg.texts(60))))
+        self.wsay(60, "000000")  # a wrong guess is an ordinary message, no /wearer to type
+        self.assertTrue(wait_for(lambda: any("did not work" in t for t in self.tg.texts(60))))
+        self.wsay(60, code)
+        self.assertTrue(wait_for(lambda: any("Step 2. Sharing your location" in t for t in self.tg.texts(60))))
+        self.assertEqual(self.bot.wearer.identity["chat_id"], "60")
+        self.assertEqual(self.buttons(60), ["1. I started sharing", "2. Read this again", "3. I need help"])
+        self.tg.tap(60, "ob:location:1")  # pressed before any location arrived
+        self.assertTrue(wait_for(lambda: any("have not received your location yet" in t for t in self.tg.texts(60))))
+        self.tg.tap(60, "ob:location:3")
+        self.assertTrue(wait_for(lambda: any("paperclip" in t and "iPhone" in t for t in self.tg.texts(60))))
+        self.wloc(60, mid=2000)  # the location arrives: the guide notices by itself and moves on
+        self.assertTrue(wait_for(lambda: any("Your location is being shared" in t for t in self.tg.texts(60))))
+        self.assertTrue(wait_for(lambda: any("Last step. Asking for help" in t for t in self.tg.texts(60))))
+        kb = [p for p in self.tg.sent("sendMessage", 60) if "keyboard" in p.get("reply_markup", {})][-1]["reply_markup"]
+        self.assertEqual([row[0]["text"] for row in kb["keyboard"]], ["SOS - ask for help", "Repeat setup guide", "Stop sharing location"])
+        self.assertTrue(kb["is_persistent"])
+        self.assertEqual(len(self.voices(60)), 1)  # text only: nothing more was spoken
+        self.tg.tap(60, "ob:sos:1")
+        self.assertTrue(wait_for(lambda: any("Setup finished" in t for t in self.tg.texts(60))))
+        # the big SOS button asks to be confirmed, so a slip does not alarm everyone
+        self.wsay(60, "SOS - ask for help")
+        self.assertTrue(wait_for(lambda: self.buttons(60) == ["1. Send S O S now", "2. Cancel"]))
+        self.tg.tap(60, "sos:no")
+        self.assertTrue(wait_for(lambda: any("No S O S was sent" in t for t in self.tg.texts(60))))
+        self.assertIsNone(self.bot.sos)
+        self.tg.tap(61, "sos:yes")  # somebody else's phone cannot confirm it
+        time.sleep(0.5)
+        self.assertIsNone(self.bot.sos)
+        self.wsay(61, "SOS - ask for help")  # and the button text from a stranger does nothing
+        time.sleep(0.5)
+        self.assertIsNone(self.bot.sos)
+        self.wsay(60, "SOS - ask for help")
+        self.assertTrue(wait_for(lambda: len(self.tg.sent("sendMessage", 60)) > 0 and self.buttons(60) == ["1. Send S O S now", "2. Cancel"]))
+        self.tg.tap(60, "sos:yes")
+        self.assertTrue(wait_for(lambda: any("asking for help" in t for t in self.tg.texts(1))))
+        self.assertTrue(wait_for(lambda: any("SOS sent" in t for t in self.tg.texts(60))))
+        # the other two buttons
+        self.wsay(60, "Repeat setup guide")
+        self.assertTrue(wait_for(lambda: sum("Welcome to PathGuide setup" in t for t in self.tg.texts(60)) == 2))
+        self.wsay(60, "Stop sharing location")
+        self.assertTrue(wait_for(lambda: any("stopped accepting" in t for t in self.tg.texts(60))))
+        self.wsay(60, "/unwearer")  # and removing the wearer takes the big buttons away
+        self.assertTrue(wait_for(lambda: self.bot.wearer.identity is None))
+        self.assertTrue(wait_for(lambda: self.tg.sent("sendMessage", 60)[-1].get("reply_markup") == {"remove_keyboard": True}))
+
+    def test_voice_guidance_sends_a_clip_with_every_step_and_is_remembered(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        code = self.api("POST", "/api/admin/wearer-code", token=ana, body={})[1]["code"]
+        self.wsay(60, "/initialize")
+        self.assertTrue(wait_for(lambda: self.voices(60) == ["welcome.ogg"]))
+        self.tg.tap(60, "ob:welcome:1")  # 1: voice guidance
+        self.assertTrue(wait_for(lambda: self.voices(60) == ["welcome.ogg", "code.ogg"]))
+        self.wsay(60, code)
+        self.assertTrue(wait_for(lambda: self.voices(60)[-1:] == ["location.ogg"]))
+        self.assertTrue(json.loads(Path(self.bot.settings_path).read_text())["wearer"]["voice"])  # remembered
+        self.assertTrue(self.bot.__class__(self.bot.cfg).wearer.identity["voice"])
+        self.tg.tap(60, "ob:location:3")
+        self.assertTrue(wait_for(lambda: self.voices(60)[-1:] == ["location_help.ogg"]))
+        # a person's own recording replaces a generated clip, and a missing clip never stops the guide
+        (self.bot.voice_dir / "location_wait.mp3").write_bytes(b"ID3 recorded by a person")
+        (self.bot.voice_dir / "location_wait.ogg").unlink()
+        self.tg.tap(60, "ob:location:1")
+        self.assertTrue(wait_for(lambda: len(self.tg.sent("sendAudio", 60)) == 1))
+        self.assertEqual(self.tg.sent("sendAudio", 60)[0]["_file"]["filename"], "location_wait.mp3")
+        self.bot.voice_dir = Path(self.tmp.name) / "no-clips-here"
+        self.wsay(60, "Repeat setup guide")
+        self.assertTrue(wait_for(lambda: sum("Welcome to PathGuide setup" in t for t in self.tg.texts(60)) == 2))
+        self.tg.tap(60, "ob:welcome:1")
+        self.assertTrue(wait_for(lambda: any("This phone is paired. Step 2" in t for t in self.tg.texts(60)) and len(self.tg.texts(60)) >= 6))
+
+    def test_a_setup_link_pairs_with_one_tap_and_a_dead_link_does_not(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        self.assertNotIn("link", self.api("POST", "/api/admin/wearer-code", token=ana, body={})[1])  # the bot's name is not known yet
+        self.bot.username = "pathguide_test_bot"
+        status, body = self.api("POST", "/api/admin/wearer-code", token=ana, body={})
+        self.assertEqual(body["link"], f"https://t.me/pathguide_test_bot?start=wearer-{body['code']}")
+        self.wsay(63, "/start wearer-000000")  # a wrong or old link
+        self.assertTrue(wait_for(lambda: any("did not work" in t for t in self.tg.texts(63))))
+        self.tg.push("message", {"message_id": 5, "chat": {"id": -900, "type": "group"}, "from": {"id": 62, "first_name": "Wen"},
+                                 "date": int(time.time()), "text": "/start wearer-" + body["code"]})  # the link in a group does nothing
+        time.sleep(0.5)
+        self.assertIsNone(self.bot.wearer.identity)
+        self.wsay(62, "/start wearer-" + body["code"])  # the real link: one tap, then only a choice is left
+        self.assertTrue(wait_for(lambda: any("now paired as the wearer's phone" in t for t in self.tg.texts(62))))
+        self.assertTrue(wait_for(lambda: any("Welcome to PathGuide setup" in t for t in self.tg.texts(62))))
+        self.assertEqual(self.bot.wearer.identity["chat_id"], "62")
+        self.assertNotIn("62", self.bot.caregivers)  # still not a caregiver
+        self.tg.tap(62, "ob:welcome:2")
+        self.assertTrue(wait_for(lambda: any("Step 2. Sharing your location" in t for t in self.tg.texts(62))))
+        self.wsay(64, "/start wearer-" + body["code"])  # a link works once
+        self.assertTrue(wait_for(lambda: any("did not work" in t for t in self.tg.texts(64))))
+        self.assertEqual(self.bot.wearer.identity["chat_id"], "62")
+        self.wsay(62, "/start wearer-111111")  # the wearer tapping a link again just starts the guide again
+        self.assertTrue(wait_for(lambda: sum("Welcome to PathGuide setup" in t for t in self.tg.texts(62)) == 2))
+
+    def test_the_guide_asks_about_route_learning_only_when_the_owner_turned_it_on(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        self.pair_wearer(ana, chat_id=60)
+        self.wsay(60, "/initialize")
+        self.assertTrue(wait_for(lambda: any("Welcome to PathGuide setup" in t for t in self.tg.texts(60))))
+        self.tg.tap(60, "ob:welcome:2")
+        self.assertTrue(wait_for(lambda: any("Step 2. Sharing your location" in t for t in self.tg.texts(60))))
+        self.wloc(60, mid=3000)  # route learning is off, so the next step is the SOS button
+        self.assertTrue(wait_for(lambda: any("Last step. Asking for help" in t for t in self.tg.texts(60))))
+        self.assertFalse(any("Usual routes" in t for t in self.tg.texts(60)))
+        self.api("POST", "/api/admin/routes/settings", token=ana, body={"enabled": True})
+        self.wsay(60, "Repeat setup guide")
+        self.assertTrue(wait_for(lambda: sum("Welcome to PathGuide setup" in t for t in self.tg.texts(60)) == 2))
+        self.tg.tap(60, "ob:welcome:2")
+        self.assertTrue(wait_for(lambda: sum("Step 2. Sharing your location" in t for t in self.tg.texts(60)) == 2))
+        self.wloc(60, mid=3001)
+        self.assertTrue(wait_for(lambda: any("Step 3. Usual routes" in t for t in self.tg.texts(60))))
+        self.assertEqual(self.buttons(60), ["1. Yes, learn my routes", "2. No, do not"])
+        self.tg.tap(60, "ob:routes:2")  # no: nothing is learned
+        self.assertTrue(wait_for(lambda: any("No routes will be learned" in t for t in self.tg.texts(60))))
+        self.assertIsNone(self.bot.routes.consent)
+        self.wsay(60, "Repeat setup guide")
+        self.tg.tap(60, "ob:welcome:2")
+        self.assertTrue(wait_for(lambda: sum("Step 2. Sharing your location" in t for t in self.tg.texts(60)) == 3))
+        self.wloc(60, mid=3002)
+        self.assertTrue(wait_for(lambda: sum("Step 3. Usual routes" in t for t in self.tg.texts(60)) == 2))
+        self.tg.tap(60, "ob:routes:1")  # yes: the wearer's own yes, from a button
+        self.assertTrue(wait_for(lambda: self.bot.routes.consent is not None))
+        self.assertEqual(self.bot.routes.consent["by"], "Wen")
+        self.assertTrue(wait_for(lambda: any("PathGuide will learn your usual routes" in t for t in self.tg.texts(60))))
+
     def test_a_simulated_position_is_never_carried_into_real_use(self):
         self.post({"type": "heartbeat", "source": "mock", "lat": 14.597, "lon": 121.0338, "battery": 40})
         self.assertEqual(self.phone_fix()["source"], "mock")
@@ -864,7 +1126,7 @@ class AlertBotTest(unittest.TestCase):
         d = Path(tempfile.mkdtemp(dir=self.tmp.name))
         cfg = dict(alert_bot.DEFAULTS, bot_token=TOKEN, pair_code="4821", device_key="k3y", listen_port=0, telegram_api=tg.url,
                    poll_timeout_sec=1, offline_after_sec=600, app_dir=str(self.app_dir), guardians_file=str(d / "g.json"),
-                   data_file=str(d / "c.json"), settings_file=str(d / "s.json"), **overrides)
+                   data_file=str(d / "c.json"), settings_file=str(d / "s.json"), routes_file=str(d / "r.json"), **overrides)
         bot, server = alert_bot.start(cfg)
 
         def stop():
@@ -1069,6 +1331,185 @@ class AlertBotTest(unittest.TestCase):
         self.assertEqual(edits[-1]["latitude"], 14.598)
         self.tg.text(1, "/stoptrack")
         self.assertTrue(wait_for(lambda: self.tg.sent("stopMessageLiveLocation", 1)))
+
+
+class RouteLearnerTest(unittest.TestCase):
+    """Familiar routes: pattern-based route recognition (alerts/pathguide_alerts/routes.py)."""
+
+    LAT0, LON0 = 14.5976, 121.0344
+
+    def setUp(self):
+        from pathguide_alerts import routes
+        self.routes = routes
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "routes.json"
+        self.rl = routes.RouteLearner(self.path)
+        self.now = time.time()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def on(self, consent=True):
+        self.rl.set_enabled(True)
+        if consent:
+            self.rl.give_consent("Wen")
+
+    def walk(self, k, source="phone", n=30, step=0.0002, dlat=0.0, dlon=0.0):
+        """One walk along a street, on its own day (k days ago), a position every 10 s. Returns the last timestamp."""
+        t0 = self.now - k * 86400
+        alert = None
+        for i in range(n):
+            alert = self.rl.observe(self.LAT0 + i * step + dlat, self.LON0 + dlon, t0 + i * 10, source) or alert
+        return t0 + (n - 1) * 10
+
+    def test_nothing_is_kept_until_the_owner_switches_it_on_and_the_wearer_says_yes(self):
+        self.walk(3)  # switched off: nothing is recorded
+        self.rl.tick(self.now + 5000)
+        self.assertEqual((self.rl.walks, self.rl.cur), ([], None))
+        self.on(consent=False)  # the owner's switch alone is not enough
+        self.walk(3)
+        self.rl.tick(self.now + 99999)
+        self.assertEqual((self.rl.walks, self.rl.recording), ([], False))
+        self.rl.give_consent("Wen")
+        self.walk(3, source="mock")  # simulated positions are never recorded
+        self.rl.tick(self.now + 99999)
+        self.assertEqual(self.rl.walks, [])
+        self.walk(3, source="phone")
+        self.rl.tick(self.now + 99999)
+        self.assertEqual(len(self.rl.walks), 1)
+        self.rl.set_enabled(False)  # switched off again: recording stops and a walk in progress is dropped
+        self.assertFalse(self.rl.recording)
+
+    def test_three_walks_make_a_familiar_route_and_a_short_one_is_not_a_walk(self):
+        self.on()
+        for k in (3, 2):
+            self.walk(k)
+        self.rl.tick(self.now - 86400 + 99999)
+        self.assertFalse(self.rl.ready())
+        self.assertEqual(self.rl.public()["cells"], [])  # not enough walks yet: nothing is drawn
+        self.walk(1)
+        self.rl.tick(self.now + 99999)
+        self.assertTrue(self.rl.ready())
+        cells = self.rl.public()["cells"]
+        self.assertGreaterEqual(len(cells), 15)
+        self.assertLess(max(abs(c[0] - self.LAT0) for c in cells), 0.01)
+        self.rl.delete_all()
+        self.on()
+        self.walk(1, n=3)  # a phone lying on a desk: fewer than 5 cells is not a walk
+        self.rl.tick(self.now + 99999)
+        self.assertEqual(self.rl.walks, [])
+
+    def test_a_sustained_departure_alerts_once_and_is_re_armed_by_returning(self):
+        self.on()
+        for k in (3, 2, 1):
+            self.walk(k)
+        self.rl.tick(self.now + 99999)
+        t = self.now + 100000
+        near = (self.LAT0 + 0.003, self.LON0 + 0.0003)  # on the street, about 30 m to the side: still familiar
+        self.assertIsNone(self.rl.observe(near[0], near[1], t, "phone"))
+        far = (self.LAT0 + 0.05, self.LON0 + 0.05)  # kilometres away
+        self.assertIsNone(self.rl.observe(far[0], far[1], t + 10, "phone"))      # just left: not yet
+        self.assertIsNone(self.rl.observe(far[0], far[1], t + 10 + 119, "phone"))  # 119 s: still not sustained
+        alert = self.rl.observe(far[0], far[1], t + 10 + 120, "phone")          # 2 minutes: alert
+        self.assertEqual(alert["minutes"], 2)
+        self.assertGreater(alert["meters"], 1000)
+        self.assertIsNone(self.rl.observe(far[0], far[1], t + 400, "phone"))     # one alert only
+        for i in range(8):  # back on the street for over a minute: re-armed
+            self.rl.observe(self.LAT0 + 0.003, self.LON0, t + 500 + i * 10, "phone")
+        self.assertIsNone(self.rl.observe(far[0], far[1], t + 700, "phone"))
+        self.assertIsNotNone(self.rl.observe(far[0], far[1], t + 700 + 120, "phone"))
+
+    def test_a_small_detour_is_not_a_departure_and_the_distance_and_time_are_the_clients_to_set(self):
+        self.on()
+        for k in (3, 2, 1):
+            self.walk(k)
+        self.rl.tick(self.now + 99999)
+        self.rl.set_setting("depart_min", 0)
+        t = self.now + 100000
+        self.assertIsNone(self.rl.observe(self.LAT0 + 0.003, self.LON0 + 0.0012, t, "phone"))  # ~130 m off: under the 150 m default
+        self.rl.set_setting("depart_m", 100)
+        self.assertIsNotNone(self.rl.observe(self.LAT0 + 0.003, self.LON0 + 0.0012, t + 1, "phone"))
+        self.assertTrue(self.routes.valid_setting("depart_min", 0))
+        for name, bad in (("familiar_walks", 1), ("familiar_walks", 21), ("depart_m", 49), ("depart_m", True), ("depart_min", 61), ("depart_min", "2"), ("depart_min", 1.5)):
+            self.assertFalse(self.routes.valid_setting(name, bad), (name, bad))
+
+    def test_a_simulated_position_is_checked_but_not_recorded(self):
+        self.on()
+        for k in (3, 2, 1):
+            self.walk(k)
+        self.rl.tick(self.now + 99999)
+        self.rl.set_setting("depart_min", 0)
+        before = len(self.rl.walks)
+        self.assertIsNotNone(self.rl.observe(self.LAT0 + 0.05, self.LON0, self.now + 100000, "mock"))
+        self.rl.tick(self.now + 999999)
+        self.assertEqual((len(self.rl.walks), self.rl.cur), (before, None))
+
+    def test_frequent_places_come_from_stops_on_different_days_and_a_guardian_can_name_them(self):
+        self.on()
+        for k in (2, 1):  # on two different days the wearer stands in one spot for six minutes, then walks on
+            t0 = self.now - k * 86400
+            for i in range(37):
+                self.rl.observe(self.LAT0, self.LON0, t0 + i * 10, "phone")
+            for i in range(10):
+                self.rl.observe(self.LAT0 + (i + 1) * 0.0003, self.LON0, t0 + 400 + i * 10, "phone")
+        self.rl.tick(self.now + 99999)
+        places = self.rl.places()
+        self.assertEqual((len(places), places[0]["days"], places[0]["label"]), (1, 2, None))
+        self.assertTrue(self.rl.label_place(places[0]["id"], "  Home\x00\x07  "))
+        self.assertEqual(self.rl.places()[0]["label"], "Home")  # control characters and spaces are removed
+        self.assertTrue(self.rl.label_place(places[0]["id"], "x" * 100))
+        self.assertEqual(len(self.rl.places()[0]["label"]), 40)
+        self.assertFalse(self.rl.label_place("deadbeef", "Nope"))
+        self.assertTrue(self.rl.label_place(places[0]["id"], ""))  # an empty name clears it
+        self.assertIsNone(self.rl.places()[0]["label"])
+
+    def test_only_cells_and_days_are_stored_and_old_walks_are_deleted_after_30_days(self):
+        self.on()
+        for k in (3, 2, 1):
+            self.walk(k)
+        self.rl.tick(self.now + 99999)
+        text = self.path.read_text(encoding="utf-8")
+        import re
+        self.assertIsNone(re.search(r"\d+\.\d+", text), "a stored coordinate or time with decimals")  # whole numbers only: grid cells
+        saved = json.loads(text)
+        self.assertEqual(set(saved), {"v", "enabled", "consent", "settings", "walks", "stops", "labels"})
+        self.assertEqual(set(saved["walks"][0]), {"day", "cells", "source"})
+        again = self.routes.RouteLearner(self.path)  # it survives a restart
+        self.assertEqual((again.enabled, again.consent["by"], len(again.walks)), (True, "Wen", 3))
+        self.rl.walks.append({"day": "2001-01-01", "cells": [[1, 1]] * 6, "source": "phone"})
+        self.rl.stops.append({"day": "2001-01-01", "cell": [1, 1]})
+        self.rl.prune()
+        self.assertEqual((len(self.rl.walks), len(self.rl.stops)), (3, 0))
+
+    def test_deleting_removes_everything_including_the_wearers_yes(self):
+        self.on()
+        for k in (3, 2, 1):
+            self.walk(k)
+        self.rl.tick(self.now + 99999)
+        self.assertTrue(self.rl.delete_all())
+        saved = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual((saved["walks"], saved["stops"], saved["labels"], saved["consent"]), ([], [], {}, None))
+        self.assertEqual((self.rl.recording, self.rl.enabled), (False, True))  # the owner's switch is the owner's
+        self.assertEqual(self.rl.public()["cells"], [])
+
+    def test_sample_walks_for_a_demo(self):
+        self.on(consent=False)
+        line = [[self.LAT0 + i * 0.0002, self.LON0] for i in range(20)]
+        self.assertEqual(self.rl.load_sample(line[:5]), 0)  # too short a route
+        self.assertEqual(self.rl.load_sample(line), 4)
+        status = self.rl.status()
+        self.assertEqual((status["walks"], status["has_sample"], status["places"]), (4, True, 1))
+        self.assertGreaterEqual(len(self.rl.public()["cells"]), 15)
+        self.rl.delete_all()
+        self.assertFalse(self.rl.status()["has_sample"])
+
+    def test_a_damaged_file_is_ignored_not_fatal(self):
+        self.path.write_text("{not json", encoding="utf-8")
+        again = self.routes.RouteLearner(self.path)
+        self.assertEqual((again.enabled, again.walks), (False, []))
+        self.path.write_text(json.dumps({"enabled": True, "walks": ["x", {"day": 5}], "settings": {"depart_m": "far"}}), encoding="utf-8")
+        again = self.routes.RouteLearner(self.path)
+        self.assertEqual((again.walks, again.settings["depart_m"]), ([], 150))
 
 
 if __name__ == "__main__":

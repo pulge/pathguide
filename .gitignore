@@ -4,6 +4,7 @@ alerts/config.json
 alerts/caregivers.json
 alerts/guardians.json
 alerts/settings.json
+alerts/routes.json
 *.env
 
 # build / runtime

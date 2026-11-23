@@ -38,6 +38,7 @@ def main():
         sys.exit(f"Can't listen on {cfg['listen_host']}:{cfg['listen_port']}: {e}. {see('T4')}")
     try:
         me = bot.tg.call("getMe")
+        bot.username = me.get("username")  # for the wearer's setup link
         log(f"Telegram OK: connected as @{me['username']} (the bot token works)")
     except (TelegramError, OSError) as e:
         log(f"WARNING: can't reach Telegram yet ({e}); will keep retrying. {explain(e)}")

@@ -110,7 +110,7 @@ The band could post `heartbeat` and `sos` to the bot over HTTPS by itself. That 
 
 | Check | How | Pass |
 |---|---|---|
-| Wearer's phone pairs | Admin > Caregivers > Wearer's phone > Make a wearer code. On the wearer's phone send the bot `/wearer <code>` (the 6-digit number in place of `<code>`, no brackets), e.g. `/wearer 123456` | The phone is told it is paired; Admin names it |
+| Wearer's phone pairs | Admin > Caregivers > Wearer's phone > Make a wearer code. Open the setup link on the wearer's phone and tap Start, or send the bot `/initialize` and type the 6 digits when asked (by hand: `/wearer <code>`, the 6 digits in place of `<code>`, no brackets) | The phone is told it is paired; Admin names it |
 | Location appears | In that chat, Attach > Location > **Share My Live Location**; allow precise and background location | The pin shows in the app and `/where` in Telegram gives the same place |
 | **Locked screen, Android and iPhone** | Lock the screen and walk about 5 minutes | The pin keeps moving. If it does not, the Telegram route fails and a dedicated wearer app is needed (ADR-0008) |
 | Standing still | Stop for 3 minutes | Note how often updates arrive; the app marks the pin old after 120 s |
@@ -135,7 +135,7 @@ Needs: the PC with the bot (kept awake, on the internet), and the wearer's phone
 4. **Wearer's phone, permissions** (wording varies a little by phone):
    - **Android:** Settings > Apps > Telegram > Permissions > Location: **Allow all the time**, **Use precise location** on. Settings > Apps > Telegram > Battery: **Unrestricted** (not Optimized). Location switched on.
    - **iPhone:** Settings > Privacy & Security > Location Services > Telegram: **Always**, **Precise Location** on. Settings > General > Background App Refresh: on, and on for Telegram. Low Power Mode off.
-5. **Wearer's phone, Telegram.** Open the bot's chat (a private chat, not a group). Send `/wearer <code>`, with your 6-digit code in place of `<code>` and no brackets (for example `/wearer 123456`). It answers that the account is paired as the wearer's phone, and Admin names the phone.
+5. **Wearer's phone, Telegram.** Open the bot's chat (a private chat, not a group). Open the setup link and tap Start, or send `/initialize` and type the 6 digits when asked. Follow the numbered buttons: voice or text, then sharing the location, then the SOS button. The phone is paired when the bot says so, and Admin names it.
 6. **Start sharing.** In the same chat tap the paperclip (Attach) > **Location** > **Share My Live Location** (not "Send My Current Location") and choose **for 1 hour** (or longer if offered). Within seconds the bot replies "Live location received" (once per share), the app shows the pin, Admin says "Sharing live location", `/where` from the caregiver phone gives the place, and the bot window prints `wearer phone location update ...` lines.
 7. **Baseline, screen on.** Go outside (GPS needs sky; indoors is unreliable). Walk 2 minutes with the screen on and Telegram open. Note how often the bot prints an update.
 8. **The test, screen locked.** Press the power button so the screen is off, put the phone in a pocket, and walk about **5 minutes** in a loop of at least 300 m. Do not unlock it. Have someone watch the PC window (or check it when you return).

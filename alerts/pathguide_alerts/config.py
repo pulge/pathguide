@@ -31,6 +31,8 @@ DEFAULTS = {
     "low_battery_pct": 20,
     "hazard_repeat_sec": 60,    # same hazard kind is sent to caregivers at most this often
     "admin_chat_ids": [],        # Telegram chat ids that are admins besides the first caregiver who paired
+    "voice_dir": "voice",               # voice clips for the wearer's guided setup (tools/make_voice_prompts.py makes them)
+    "routes_file": "routes.json",       # familiar routes: walks as grid cells and days, never a trail (gitignored)
     "settings_file": "settings.json",  # settings changed on the admin page (gitignored)
     "auth_mode": "auto",        # who must sign in: "auto" (not this computer), "always" (everyone), "off" (nobody; this computer only)
     "accept_mock_events": True,  # set false for real use: events marked source "mock" (fake device, tests) are refused
@@ -109,7 +111,7 @@ def load_config(path, env_file=None, environ=None):
         raise ValueError(f"PATHGUIDE_AUTH_MODE (auth_mode) must be auto, always or off, not {cfg['auth_mode']!r}")
     data_dir = (env.get("PATHGUIDE_DATA_DIR") or "").strip()
     if data_dir:  # one folder for all of the bot's own files, for a host with a lasting disk
-        for key in ("data_file", "guardians_file", "settings_file"):
+        for key in ("data_file", "guardians_file", "settings_file", "routes_file"):
             if not (env.get("PATHGUIDE_" + key.upper()) or "").strip():
                 cfg[key] = str(Path(data_dir) / Path(DEFAULTS[key]).name)
     return cfg

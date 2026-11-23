@@ -10,6 +10,7 @@ Exit code 0 means every check passed.
 """
 
 import shutil
+import os
 import subprocess
 import sys
 import tempfile

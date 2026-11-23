@@ -8,6 +8,7 @@ import { CODE_HINT, NETWORK_HINT } from "./hints.ts";
 import { renderFeed, type FeedEvent } from "./feed";
 import { HttpSource } from "./http-source";
 import { MockSource } from "./mock-source";
+import type { RoutesData } from "./source";
 import { ROUTE } from "./mock";
 import type { Snapshot, Source } from "./source";
 
@@ -62,6 +63,35 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: "&copy; OpenStreetMap contributors",
 }).addTo(map);
+
+// ---- familiar routes: where the wearer usually walks, learned from repeated walks (docs/PROTOCOL.md 6.8)
+const routeLayer = L.layerGroup().addTo(map);
+const placeIcon = L.divIcon({ className: "", html: '<div class="place-pin"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
+function drawRoutes(data: RoutesData | null): void {
+  routeLayer.clearLayers();
+  if (!data || !data.enabled) return;
+  for (const [lat, lon] of data.cells) {
+    L.circle([lat, lon], { radius: data.cell_m / 2 + 4, stroke: false, fillColor: "#2f6bff", fillOpacity: 0.22, interactive: false }).addTo(routeLayer);
+  }
+  for (const p of data.places) {
+    const tip = document.createElement("span"); // a text node, so a label typed by a guardian can never be read as markup
+    tip.textContent = p.label ?? `Frequent place (${p.days} days)`;
+    L.marker([p.lat, p.lon], { icon: placeIcon, keyboard: false }).bindTooltip(tip).addTo(routeLayer);
+  }
+}
+function startRoutes(http: HttpSource): void {
+  const refresh = async (): Promise<void> => {
+    if (authNeeded) return;
+    try {
+      drawRoutes(await http.routes());
+    } catch {
+      /* the next poll tries again */
+    }
+  };
+  document.addEventListener("pathguide:routes", () => void refresh()); // the Admin page changed something
+  void refresh();
+  setInterval(() => void refresh(), 30_000);
+}
 
 type PinState = "live" | "stale" | "sos";
 let marker: L.Marker | null = null;
@@ -476,6 +506,7 @@ async function main(): Promise<void> {
       render();
     },
   });
+  if (httpSource) startRoutes(httpSource);
   setInterval(render, 1000);
   render();
 }

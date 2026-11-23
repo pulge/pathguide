@@ -114,8 +114,9 @@
           <p id="admin-wearer-state" class="hint"></p>
           <button id="admin-wearer-new" class="ghost" type="button">Make a wearer code</button>
           <p id="admin-wearer-code" class="shown-code" role="status" hidden></p>
+          <p id="admin-wearer-link" class="hint" hidden>Easiest: open this link on the wearer's phone and tap Start: <a id="admin-wearer-anchor" href="#" rel="noopener"></a></p>
           <button id="admin-wearer-remove" class="ghost" type="button" hidden>Remove the wearer's phone</button>
-          <p class="hint">The band has no GPS, so the wearer's location comes from their own phone through Telegram Live Location. On the wearer's phone, send the bot <code>/wearer &lt;code&gt;</code> in one message, typing the 6-digit number from above in place of <code>&lt;code&gt;</code> without the brackets (for example <code>/wearer 123456</code>), then share Live Location in that chat. The code works once, for 10 minutes. Only the owner sees this.</p>
+          <p class="hint">The band has no GPS, so the wearer's location comes from their own phone through Telegram Live Location. The phone sets itself up with a guided chat made for a person who cannot see the screen: numbered buttons, and voice messages if they choose. Make a code, then open the link on the wearer's phone and tap Start, or have them send the bot <code>/initialize</code> and then the 6 digits. The code works once, for 10 minutes. Only the owner sees this.</p>
         </div>
         </section>
 
@@ -136,6 +137,34 @@
           <button id="admin-offline-save" class="ghost" type="button">Save</button>
         </div>
         <p class="hint">With no signal from the band for this long, caregivers get an offline alert. From 30 to 3600; the default is 90.</p>
+
+        <div id="admin-routes" hidden>
+          <h3>Familiar routes</h3>
+          <p id="admin-routes-state" class="hint"></p>
+          <div class="switch-row">
+            <button id="admin-routes-on" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="admin-routes-label"></button>
+            <span id="admin-routes-label">Learn the wearer's usual routes: <strong id="admin-routes-word">Off</strong></span>
+          </div>
+          <p class="hint">It keeps only a rough map of where the wearer walked (28 m squares) and the day, never a trail with times, for 30 days. It also needs the wearer's own yes: they send <code>/learnroutes</code> from their paired phone, and <code>/forgetroutes</code> deletes everything.</p>
+          <div class="field-row">
+            <label for="admin-routes-walks">A route is familiar after</label>
+            <input id="admin-routes-walks" type="number" inputmode="numeric" min="2" max="20" />
+            <span>walks</span>
+          </div>
+          <div class="field-row">
+            <label for="admin-routes-m">Tell caregivers when farther than</label>
+            <input id="admin-routes-m" type="number" inputmode="numeric" min="50" max="5000" step="50" />
+            <span>metres from them, for</span>
+            <input id="admin-routes-min" type="number" inputmode="numeric" min="0" max="60" aria-label="minutes" />
+            <span>minutes</span>
+            <button id="admin-routes-save" class="ghost" type="button">Save</button>
+          </div>
+          <div class="field-row">
+            <button id="admin-routes-sample" class="ghost" type="button">Load sample walks (demo)</button>
+            <button id="admin-routes-delete" class="ghost" type="button">Delete all route data</button>
+          </div>
+          <ul id="admin-places" class="rows"></ul>
+        </div>
 
         <h3>Check alerts</h3>
         <button id="admin-msg" class="ghost" type="button">Send a test message to Telegram</button>

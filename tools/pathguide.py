@@ -7,6 +7,7 @@
     python tools/pathguide.py start --fake-device --tunnel   # demo: simulated wearer + an HTTPS link for a phone
     python tools/pathguide.py fake                        # the simulated wearer, with the keyboard: s o b h q
     python tools/pathguide.py send sos|hazard|battery     # trigger a demo event on a running bot
+    python tools/pathguide.py send position 14.61 121.05  # put the simulated wearer at a latitude and longitude
 
 Standard library only. It never prints your bot token or device key, and it only fills in blanks in
 .env (it only fills in blanks, and never overwrites a value you set).
@@ -601,9 +602,16 @@ def cmd_send(args):
     route = json.loads((REPO / "tools" / "mock-route" / "route.json").read_text(encoding="utf-8"))["points"]
     lat, lon = route[3]
     base = {"lat": lat, "lon": lon, "source": "mock"}
+    coords = list(getattr(args, "coords", []) or [])
+    if args.what == "position":
+        if len(coords) != 2 or not (-90 <= coords[0] <= 90 and -180 <= coords[1] <= 180):
+            say(WARN, "send position needs a latitude and a longitude. Run this command: python tools/pathguide.py send position 14.61 121.05")
+            return 1
+        base = {"lat": coords[0], "lon": coords[1], "source": "mock"}
     event = {"sos": {"type": "sos", **base},
              "hazard": {"type": "hazard", "hazard": "obstacle_close", "distance_cm": 90, **base},
-             "battery": {"type": "heartbeat", "battery": 15, **base}}[args.what]
+             "battery": {"type": "heartbeat", "battery": 15, **base},
+             "position": {"type": "heartbeat", **base}}[args.what]
     req = urllib.request.Request(f"http://127.0.0.1:{cfg.get('listen_port', 8787)}/event", data=json.dumps(event).encode(),
                                  headers={"Content-Type": "application/json", "X-Device-Key": cfg.get("device_key", "")})
     try:
@@ -639,7 +647,8 @@ def main(argv=None):
     fk.add_argument("--interval", type=float, default=5, help="seconds between heartbeats (default 5)")
     fk.add_argument("--dry-run", action="store_true", help="show the command, and run nothing")
     se = sub.add_parser("send", help="send a demo event to a running bot")
-    se.add_argument("what", choices=["sos", "hazard", "battery"])
+    se.add_argument("what", choices=["sos", "hazard", "battery", "position"])
+    se.add_argument("coords", nargs="*", type=float, help="with position: the latitude and the longitude")
     args = p.parse_args(argv)
     return {"setup": cmd_setup, "check": cmd_check, "start": cmd_start, "fake": cmd_fake, "send": cmd_send}[args.cmd](args)
 

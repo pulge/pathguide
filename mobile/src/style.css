@@ -216,6 +216,9 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .admin-content [role="tabpanel"]:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
 #admin-result { flex: none; margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); }
 #admin-result:empty { display: none; }
+.place-pin { width: 16px; height: 16px; border-radius: 4px; transform: rotate(45deg); background: #f59e0b; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
+.field-row input.wide { width: 170px; }
+.field-row .grow { flex: 1 1 auto; }
 #admin-result .why { margin: 0; padding: 0 4px; border: 0; background: none; color: var(--acc); font-weight: 700; text-decoration: underline; cursor: help; min-height: 0; }
 #admin-result .why-detail { display: block; margin-top: 6px; }
 .admin-card h3 { margin: 20px 0 6px; font-size: 15px; font-weight: 700; }

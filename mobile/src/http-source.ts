@@ -1,6 +1,6 @@
 import type { FeedEvent } from "./feed";
 import { CODE_HINT, HintedError, NETWORK_HINT, statusHint } from "./hints.ts";
-import type { Handlers, Snapshot, Source } from "./source";
+import type { Handlers, RoutesData, Snapshot, Source } from "./source";
 
 const POLL_MS = 4000;
 const TOKEN_KEY = "pathguide.guardianToken";
@@ -157,11 +157,19 @@ export class HttpSource implements Source {
   adminSetTestData = (on: boolean): Promise<any> => this.adminCall("api/admin/settings", "POST", { accept_mock_events: on });
   adminSetOffline = (seconds: number): Promise<any> => this.adminCall("api/admin/settings", "POST", { offline_after_sec: seconds });
   adminNewPairCode = (): Promise<{ code: string }> => this.adminCall("api/admin/pair-code", "POST", {});
-  adminWearerCode = (): Promise<{ code: string; expires_in: number }> => this.adminCall("api/admin/wearer-code", "POST", {});
+  adminWearerCode = (): Promise<{ code: string; expires_in: number; link?: string }> => this.adminCall("api/admin/wearer-code", "POST", {});
   adminWearerRevoke = (): Promise<any> => this.adminCall("api/admin/wearer/revoke", "POST", {});
+  adminRoutes = (action: "settings" | "sample" | "delete", body: unknown = {}): Promise<any> => this.adminCall(`api/admin/routes/${action}`, "POST", body);
+  labelPlace = (id: string, label: string): Promise<any> => this.adminCall(`api/routes/places/${encodeURIComponent(id)}/label`, "POST", { label });
   adminSetAdmin = (caregiverId: string, on: boolean): Promise<any> =>
     this.adminCall(`api/admin/caregivers/${encodeURIComponent(caregiverId)}/admin`, "POST", { admin: on });
   adminTestMessage = (): Promise<any> => this.adminCall("api/admin/test-message", "POST", {});
+
+  /** The wearer's familiar routes and frequent places, or null if the bot has none to show. */
+  async routes(): Promise<RoutesData | null> {
+    const r = await fetch(url("api/routes"), { headers: this.auth(), cache: "no-store" });
+    return r.ok ? ((await r.json()) as RoutesData) : null;
+  }
 
   async ack(eventId: string): Promise<void> {
     const r = await fetch(url(`api/events/${encodeURIComponent(eventId)}/ack`), {

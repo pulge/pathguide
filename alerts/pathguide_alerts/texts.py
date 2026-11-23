@@ -2,6 +2,39 @@
 
 # All caregiver-facing text in one place so it can be translated to Filipino.
 TEXT = {
+    # --- guided setup for the wearer's phone (alerts/pathguide_alerts/onboarding.py). Short, plain, no symbols: a screen reader reads it aloud.
+    "ob_welcome": "Welcome to PathGuide setup. I will guide you in a few short steps. At each step, press a numbered button. Press 1 if you want me to also send a voice message at each step. Press 2 for text only.",
+    "ob_welcome_1": "1. Voice guidance on",
+    "ob_welcome_2": "2. Text only",
+    "ob_linked": "This phone is now paired as the wearer's phone.",
+    "ob_code": "Step 1. Pairing this phone. Ask the person who set up PathGuide for the 6 digit code. Then send just the 6 digits here, as a message. Or ask them to send you a setup link, and tap it.",
+    "ob_code_1": "1. Read this again",
+    "ob_code_2": "2. I need help",
+    "ob_code_help": "The person who set up PathGuide opens the PathGuide app, goes to Admin, then Caregivers, then Wearer's phone, and presses Make a wearer code. They give you the 6 digits, or a link to tap. The code works once, for 10 minutes. If it has expired, ask for a new one.",
+    "ob_location": "This phone is paired. Step 2. Sharing your location. In this chat, open the plus button or the paperclip. Choose Location. Then choose Share My Live Location, and choose for 8 hours. Do not choose Send My Current Location. When it works, I will tell you. Then press 1.",
+    "ob_location_1": "1. I started sharing",
+    "ob_location_2": "2. Read this again",
+    "ob_location_3": "3. I need help",
+    "ob_location_help": "On an iPhone, tap the plus button next to the message box, choose Location, then Share My Live Location. On Android, tap the paperclip, choose Location, then Share My Live Location. Allow Telegram to use your location, always, with precise location on. Ask a helper if you get stuck.",
+    "ob_location_wait": "I have not received your location yet. Make sure you chose Share My Live Location, and not Send My Current Location. Then press 1 again.",
+    "ob_location_ok": "Your location is being shared. Your caregivers can now see where you are.",
+    "ob_routes": "Step 3. Usual routes. PathGuide can remember the places you walk often, as a rough map, and tell your caregivers if you are far from your usual routes. It never keeps a trail with times, and it deletes everything after 30 days. You can stop it and delete it at any time. Press 1 to say yes. Press 2 to say no.",
+    "ob_routes_1": "1. Yes, learn my routes",
+    "ob_routes_2": "2. No, do not",
+    "ob_routes_yes": "Thank you. PathGuide will learn your usual routes. To stop it and delete everything, send forget routes, or ask the owner.",
+    "ob_routes_no": "OK. No routes will be learned.",
+    "ob_sos": "Last step. Asking for help. At the bottom of this chat there is now a big S O S button. Press it, then press 1 to confirm, and your caregivers are told at once, with your location. There are two more buttons: Repeat setup guide, and Stop sharing location. Press 1 when you understand.",
+    "ob_sos_1": "1. I understand",
+    "ob_sos_2": "2. Read this again",
+    "ob_keyboard": "The S O S button is now at the bottom of this chat.",
+    "ob_done": "Setup finished. This phone is paired. Your location is shared. To ask for help, press the S O S button at the bottom. To hear this guide again, press Repeat setup guide. Stay safe.",
+    "ob_sos_confirm": "Send an S O S to your caregivers now? Press 1 to send it. Press 2 to cancel.",
+    "ob_sos_confirm_1": "1. Send S O S now",
+    "ob_sos_confirm_2": "2. Cancel",
+    "ob_sos_cancelled": "Cancelled. No S O S was sent.",
+    "ob_kb_sos": "SOS - ask for help",
+    "ob_kb_repeat": "Repeat setup guide",
+    "ob_kb_stop": "Stop sharing location",
     "wearer_paired": ("This Telegram account is paired as the PathGuide wearer's phone. "
                       "Location you share here will be visible to the paired caregivers.\n\n"
                       "To begin, open Attach > Location > Share My Live Location in this chat. "
@@ -17,6 +50,12 @@ TEXT = {
                      "The owner makes the code in the app: Admin > Caregivers > Wearer's phone > Make a wearer code."),
     "wearer_sharing": ("Live location received. Your caregivers can now see where you are on the map. "
                        "Keep sharing on and keep this phone with you. Send /stoplocation to stop."),
+    "route_departure": "⚠️ The wearer has been away from their familiar routes for {minutes} min, about {meters} m from the nearest one.\n{loc}",
+    "routes_not_enabled": "The owner has not turned route learning on yet. Ask them to switch it on in the app (Admin > Device > Familiar routes), then send /learnroutes again.",
+    "routes_consent": ("OK. PathGuide will now remember the places you walk, as a rough map, so your caregivers are told if you are far from your usual routes. "
+                       "It keeps only a rough map of where you walked and the day, never a trail with times, and deletes it after 30 days. "
+                       "Send /forgetroutes at any time to stop it and delete everything."),
+    "routes_forgotten": "Done. PathGuide stopped learning your routes and deleted everything it had.",
     "wearer_bad_code": ("That wearer code did not work. Check that you typed /wearer, a space, then all 6 digits, with no brackets. "
                         "If it was right, the code may have expired or been used: ask the owner for a new one in Admin > Caregivers > Wearer's phone. It works once, for 10 minutes."),
     "wearer_save_failed": "The wearer setting could not be saved. Please try again or ask the owner to check the bot's data folder.",

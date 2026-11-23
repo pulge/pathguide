@@ -83,6 +83,10 @@ SOS                           // once, when the SOS button is pressed (debounced
 
 The band has no GPS, so the wearer's location comes from the wearer's own phone. The owner makes a code in the app (Admin > Caregivers > Wearer's phone) and the wearer sends the bot `/wearer <code>` from a private chat (the 6-digit number in place of `<code>`, no brackets), then shares **Live Location** in that chat. The wearer can send `/stoplocation` or `/unwearer`. Details and limits: [[0008-wearer-phone-location-via-telegram]] and PROTOCOL 6.7.
 
+## Setting up the wearer's phone
+
+The wearer may not be able to see the screen, so the phone sets itself up through a guided chat: the owner makes a code in the app (Admin > Caregivers > Wearer's phone) and either sends the wearer the link it shows, or the wearer sends the bot `/initialize` and types the 6 digits. Numbered buttons (press 1 or 2) and optional voice messages do the rest. Voice clips are in `alerts/voice/`; make them again with `python tools/make_voice_prompts.py`, or record the same file names yourself. Details: [[PROTOCOL]] 6.9.
+
 ## Limits to know
 
 - The bot needs **internet on the server PC**, e.g. through the "Pathguide" phone hotspot. No internet means no alerts. The device's obstacle alerts still work, because they don't go through Telegram.
@@ -100,4 +104,4 @@ The band has no GPS, so the wearer's location comes from the wearer's own phone.
 ```
 python tests/test_alert_bot.py
 ```
-Runs 59 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events, the guardian app API and codes, and live tracking.
+Runs 75 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events, the guardian app API and codes, and live tracking.

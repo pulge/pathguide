@@ -2,8 +2,10 @@
 
 import http.client
 import json
+import secrets
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 
 class TelegramError(Exception):
@@ -20,6 +22,22 @@ class Telegram:
             data=json.dumps(params).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
+        return self._open(req, http_timeout)
+
+    def send_file(self, method, field, path, http_timeout=60, **params):
+        """Upload a file (a voice clip) with sendVoice or sendAudio. `field` is "voice" or "audio"."""
+        boundary = "pathguide" + secrets.token_hex(12)
+        body = b""
+        for key, value in params.items():
+            value = value if isinstance(value, str) else json.dumps(value)
+            body += f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode("utf-8")
+        path = Path(path)
+        body += (f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="{path.name}"\r\n'
+                 "Content-Type: application/octet-stream\r\n\r\n").encode("utf-8") + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode("utf-8")
+        req = urllib.request.Request(self.base + method, data=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        return self._open(req, http_timeout)
+
+    def _open(self, req, http_timeout):
         try:
             with urllib.request.urlopen(req, timeout=http_timeout) as resp:
                 body = json.loads(resp.read())

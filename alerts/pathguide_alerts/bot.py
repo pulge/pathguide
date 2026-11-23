@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -12,7 +13,9 @@ from pathlib import Path
 from .config import PLACEHOLDERS
 from .events import EventLog
 from .hints import explain, see
+from .onboarding import CODE, LINK, Onboarding, labels
 from .pairing import CODE_TTL_SEC, AppPairing
+from .routes import LIMITS, RouteLearner, valid_setting
 from .telegram import Telegram, TelegramError
 from .texts import TEXT
 from .util import HERE, ago, log, maps_link, now_str
@@ -44,6 +47,12 @@ class AlertBot:
         self.fix_accuracy = None   # accuracy_m of the latest fix, if the sender gave one
         self.fix_source = None     # provenance belongs to the fix, not the latest device heartbeat
         self.wearer = WearerPhone()
+        self.username = None       # the bot's @name, for the wearer's setup link
+        voice = Path(cfg.get("voice_dir") or "voice")
+        self.voice_dir = voice if voice.is_absolute() else HERE / voice
+        self.onb = Onboarding(self)
+        routes = Path(cfg.get("routes_file") or "routes.json")
+        self.routes = RouteLearner(routes if routes.is_absolute() else HERE / routes)
         self.seen = {}             # source (gps or mock) -> time of the last event from it
         self.events = EventLog()   # feed for the guardian app (in memory only)
         settings = Path(cfg["settings_file"])
@@ -96,15 +105,28 @@ class AlertBot:
             log(f"can't save {self.data_path}: {e} (pairings are kept in memory only). {see('T5')}")
 
     # ---------- sending ----------
-    def send(self, chat_id, text, keyboard=None):
+    def send(self, chat_id, text, keyboard=None, markup=None):
         params = {"chat_id": int(chat_id), "text": text, "disable_web_page_preview": True}
         if keyboard:
             params["reply_markup"] = {"inline_keyboard": keyboard}
+        if markup:
+            params["reply_markup"] = markup   # a persistent keyboard (the wearer's SOS button) or a request to remove it
         try:
             return self.tg.call("sendMessage", **params)
         except (TelegramError, OSError) as e:
             log(f"send to {chat_id} failed: {e}. {explain(e)}")
             return None
+
+    def send_voice(self, chat_id, name):
+        """Send the voice clip `name` (alerts/voice/<name>.ogg, .mp3 or .m4a) if there is one. The text always carries the same words."""
+        path = next((p for p in (self.voice_dir / (name + ext) for ext in (".ogg", ".mp3", ".m4a")) if p.is_file()), None)
+        if path is None:
+            return
+        method, field = ("sendVoice", "voice") if path.suffix == ".ogg" else ("sendAudio", "audio")
+        try:
+            self.tg.send_file(method, field, path, chat_id=int(chat_id))
+        except (TelegramError, OSError) as e:
+            log(f"voice clip to {chat_id} failed: {e}. {explain(e)}")
 
     def send_pin(self, chat_id):
         if not self.fix:
@@ -192,6 +214,7 @@ class AlertBot:
                 self.fix = (lat, lon, time.time())
                 self.fix_accuracy = accuracy
                 self.fix_source = source
+                self._route_observe(lat, lon, time.time(), source)
                 self._update_live_locations()
             if etype == "sos":
                 self._trigger_sos()
@@ -278,6 +301,7 @@ class AlertBot:
     def _watchdog_tick(self):
         with self.lock:
             now = time.time()
+            self.routes.tick(now)
             if (self.last_seen and not self.offline_alerted
                     and now - self.last_seen > self.cfg["offline_after_sec"]):
                 self.offline_alerted = True
@@ -333,32 +357,43 @@ class AlertBot:
         cmd = cmd.split("@")[0].lower()
         paired = chat_id in self.caregivers
 
+        link = LINK.match(arg.strip()) if cmd == "/start" else None
+        if cmd == "/initialize" or (cmd == "/start" and link):
+            if not self.wearer.private_sender(msg):
+                return
+            if link and not self.wearer.is_wearer(msg):
+                # a setup link carries the code: pair now, then the guide asks voice or text and goes on
+                return self._wearer_code(msg, link.group(1), from_link=True)
+            return self.onb.start(msg)
+        if self.onb.waiting_for_code(chat_id) and CODE.match(text) and self.wearer.private_sender(msg):
+            return self._wearer_code(msg, text)   # the 6 digits as a plain message: nothing else to type
+        if self.wearer.is_wearer(msg) and text in labels():
+            return self._wearer_button(msg, text)
         if cmd == "/wearer":
             if not arg.strip():
                 # a bare /wearer is a question, not a guess: it must not use up one of the code's five tries
                 if self.wearer.private_sender(msg):
                     self.send(chat_id, TEXT["wearer_usage"])
                 return
-            try:
-                accepted = self.wearer.pair(msg, arg.strip(), self._save_settings)
-            except OSError:
-                return self.send(chat_id, TEXT["wearer_save_failed"])
-            if accepted:
-                self.fix = self.fix_accuracy = self.fix_source = None
-                self.send(chat_id, TEXT["wearer_paired"])
-            elif self.wearer.private_sender(msg):
-                self.send(chat_id, TEXT["wearer_bad_code"])
-            return
+            return self._wearer_code(msg, arg.strip())
         if "location" in msg:
             self.handle_phone_location(msg)
             return
         if self.wearer.is_wearer(msg):
             if cmd == "/sos":
                 # The band has no SOS button yet: the wearer's own phone can raise it. It says nothing about the band (no heartbeat, no source).
-                if not self.caregivers:
-                    return self.send(chat_id, TEXT["wearer_sos_nobody"])
-                self._trigger_sos()
-                return self.send(chat_id, TEXT["wearer_sos_sent"])
+                return self._wearer_sos(chat_id)
+            if cmd == "/learnroutes":
+                if not self.routes.enabled:
+                    return self.send(chat_id, TEXT["routes_not_enabled"])
+                if not self.routes.give_consent(self.wearer.identity["name"]):
+                    return self.send(chat_id, TEXT["wearer_save_failed"])
+                log("the wearer said yes to route learning")
+                return self.send(chat_id, TEXT["routes_consent"])
+            if cmd == "/forgetroutes":
+                self.routes.delete_all()
+                log("the wearer deleted the learned routes")
+                return self.send(chat_id, TEXT["routes_forgotten"])
             if cmd == "/stoplocation":
                 self.wearer.stop()
                 return self.send(chat_id, TEXT["wearer_stopped"])
@@ -367,7 +402,8 @@ class AlertBot:
                     self.revoke_wearer()
                 except OSError:
                     return self.send(chat_id, TEXT["wearer_save_failed"])
-                return self.send(chat_id, TEXT["wearer_removed"])
+                self.onb.chats.pop(chat_id, None)
+                return self.send(chat_id, TEXT["wearer_removed"], markup={"remove_keyboard": True})
             if not paired:
                 return self.send(chat_id, TEXT["wearer_paired"])
 
@@ -458,6 +494,44 @@ class AlertBot:
         else:
             self.send(chat_id, TEXT["help"])
 
+    def _wearer_code(self, msg, code, from_link=False):
+        """Try a wearer code typed as /wearer, sent as 6 digits, or carried by a setup link."""
+        chat_id = str(msg["chat"]["id"])
+        try:
+            accepted = self.wearer.pair(msg, code, self._save_settings)
+        except OSError:
+            return self.send(chat_id, TEXT["wearer_save_failed"])
+        if accepted:
+            self.fix = self.fix_accuracy = self.fix_source = None
+            if from_link:
+                self.send(chat_id, TEXT["ob_linked"])
+                self.onb.chats[chat_id] = {"step": "welcome", "voice": False}
+                self.onb.say(chat_id, "welcome")   # next: voice or text, then the location step
+            elif not self.onb.paired(chat_id):
+                self.send(chat_id, TEXT["wearer_paired"])
+        elif self.wearer.private_sender(msg):
+            self.send(chat_id, TEXT["wearer_bad_code"])
+
+    def _wearer_sos(self, chat_id):
+        if not self.caregivers:
+            return self.send(chat_id, TEXT["wearer_sos_nobody"])
+        self._trigger_sos()
+        return self.send(chat_id, TEXT["wearer_sos_sent"])
+
+    def _wearer_button(self, msg, text):
+        """The three big buttons at the bottom of the wearer's chat. SOS asks to be confirmed, so a slip does not alarm everyone."""
+        chat_id = str(msg["chat"]["id"])
+        if text == TEXT["ob_kb_sos"]:
+            rows = [[{"text": TEXT["ob_sos_confirm_1"], "callback_data": "sos:yes"}], [{"text": TEXT["ob_sos_confirm_2"], "callback_data": "sos:no"}]]
+            self.send(chat_id, TEXT["ob_sos_confirm"], rows)
+            if self.onb.chats.get(chat_id, {}).get("voice"):
+                self.send_voice(chat_id, "sos_confirm")
+        elif text == TEXT["ob_kb_repeat"]:
+            self.onb.start(msg)
+        else:
+            self.wearer.stop()
+            self.send(chat_id, TEXT["wearer_stopped"])
+
     def handle_phone_location(self, msg):
         # Called only from Telegram updates, never from the device HTTP endpoint.
         with self.lock:
@@ -466,9 +540,11 @@ class AlertBot:
             if fix:
                 if self.wearer.message_id != before:
                     # the first accepted update of a new share: tell the wearer it worked, once (not on every update)
-                    self.send(str(msg["chat"]["id"]), TEXT["wearer_sharing"])
+                    if not self.onb.location_ok(str(msg["chat"]["id"])):
+                        self.send(str(msg["chat"]["id"]), TEXT["wearer_sharing"])
                 self.fix = (fix["lat"], fix["lon"], fix["ts"])
                 self.fix_accuracy, self.fix_source = fix["accuracy_m"], "phone"
+                self._route_observe(fix["lat"], fix["lon"], fix["ts"], "phone")
                 # a timestamped record of when updates arrive, for the locked-screen test (no coordinates are printed)
                 log(f"wearer phone location update (accuracy {fix['accuracy_m']} m, sent {max(0, int(time.time() - fix['ts']))} s ago)")
                 self._update_live_locations()
@@ -476,13 +552,66 @@ class AlertBot:
                   and not (msg.get("location") or {}).get("live_period")):
                 self.send(str(msg["chat"]["id"]), TEXT["wearer_live_needed"])
 
+    def _route_observe(self, lat, lon, ts, source):
+        """Feed a position to route learning. Never lets it break the position path, and never blocks an alert."""
+        try:
+            alert = self.routes.observe(lat, lon, ts, source)
+        except Exception as e:
+            log(f"route learning skipped a position: {e!r}")
+            return
+        if alert:
+            log(f"the wearer is {alert['meters']} m from the familiar routes")
+            self._log_event("route_departure", alert)
+            self.broadcast(TEXT["route_departure"].format(minutes=alert["minutes"], meters=alert["meters"], loc=self.loc_text()))
+
+    def admin_routes(self, action, body):
+        """The owner's route learning controls. Returns (http status, reply). Call with the lock held."""
+        if action == "settings":
+            known = {"enabled", *LIMITS}
+            if not isinstance(body, dict) or not body or set(body) - known:
+                return 400, {"ok": False, "error": 'send any of {"enabled": true or false, "familiar_walks": 2 to 20, "depart_m": 50 to 5000, "depart_min": 0 to 60}'}
+            if "enabled" in body and not isinstance(body["enabled"], bool):
+                return 400, {"ok": False, "error": "enabled must be true or false"}
+            for name in LIMITS:
+                if name in body and not valid_setting(name, body[name]):
+                    return 400, {"ok": False, "error": f"{name} must be a whole number from {LIMITS[name][0]} to {LIMITS[name][1]}"}
+            ok = True
+            if "enabled" in body:
+                ok = self.routes.set_enabled(body["enabled"]) and ok
+                log(f"route learning is now {'on' if body['enabled'] else 'off'}")
+            for name in LIMITS:
+                if name in body:
+                    ok = self.routes.set_setting(name, body[name]) and ok
+            if not ok:
+                return 500, {"ok": False, "error": "could not save the route settings; try again"}
+        elif action == "sample":
+            if not self.routes.enabled:
+                return 400, {"ok": False, "error": "turn route learning on first"}
+            try:
+                points = json.loads((HERE.parent / "tools" / "mock-route" / "route.json").read_text(encoding="utf-8"))["points"]
+            except (OSError, ValueError, KeyError):
+                return 500, {"ok": False, "error": "the sample route file tools/mock-route/route.json is missing"}
+            if not self.routes.load_sample(points):
+                return 500, {"ok": False, "error": "the sample route is too short"}
+        elif action == "delete":
+            if not self.routes.delete_all():
+                return 500, {"ok": False, "error": "could not save the deletion; try again"}
+            log("the owner deleted the learned routes")
+        else:
+            return 404, {"ok": False, "error": "not found"}
+        return 200, {"ok": True, "routes": self.routes.status()}
+
     def revoke_wearer(self):
         with self.lock:
             self.wearer.revoke(self._save_settings)
+            self.routes.delete_all()  # the wearer's yes goes with the wearer
             self.fix = self.fix_accuracy = self.fix_source = None
 
     def handle_callback(self, cb):
         chat_id = str(cb["message"]["chat"]["id"]) if cb.get("message") else str(cb["from"]["id"])
+        data = cb.get("data", "")
+        if data.startswith("ob:") or data in ("sos:yes", "sos:no"):
+            return self._wearer_callback(cb, chat_id, data)
         name = cb.get("from", {}).get("first_name", "A caregiver")
         data = cb.get("data", "")
         reply = TEXT["ack_old"]
@@ -496,6 +625,21 @@ class AlertBot:
                 reply = TEXT["ack_thanks"]
         try:
             self.tg.call("answerCallbackQuery", callback_query_id=cb["id"], text=reply)
+        except (TelegramError, OSError):
+            pass
+
+    def _wearer_callback(self, cb, chat_id, data):
+        """The numbered buttons of the guided setup, and the SOS confirmation. Only the wearer's phone can press the second kind."""
+        with self.lock:
+            handled = self.onb.callback(chat_id, data) if data.startswith("ob:") else False
+            if data in ("sos:yes", "sos:no") and self.wearer.identity and self.wearer.identity["chat_id"] == chat_id:
+                if data == "sos:yes":
+                    self._wearer_sos(chat_id)
+                else:
+                    self.send(chat_id, TEXT["ob_sos_cancelled"])
+                handled = True
+        try:
+            self.tg.call("answerCallbackQuery", callback_query_id=cb["id"], text="OK" if handled else "Not available")
         except (TelegramError, OSError):
             pass
 
@@ -704,6 +848,7 @@ class AlertBot:
                            "last_test_ago": ago(self.seen.get("mock")), "battery": self.battery},
                 "settings": self.admin_settings(),
                 "wearer": self.wearer.overview(),
+                "routes": self.routes.status(),
             }
 
     def send_test_message(self):

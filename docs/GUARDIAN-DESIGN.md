@@ -235,3 +235,13 @@ Every screen of the mock mode works against the real bot, because both speak the
 | Pan, zoom, follow, theme, the sheet, the alert feed, sign-in and Admin | The browser and the bot only | Tested in a browser (84 checks) |
 
 Two thresholds differ on purpose: the pin turns stale after 6 s in the mock, 30 s for the band and **120 s for the wearer's phone**, which Telegram updates less often while the wearer stands still (tune on a real phone).
+
+## 15. Familiar routes
+
+The map can learn where the wearer usually walks, so caregivers are told when they are far from it ([[PROTOCOL]] 6.8, [[0009-familiar-routes|ADR-0009]]). **Admin > Device > Familiar routes** (owner only) holds the switch, three numbers (walks before a route is familiar, metres, minutes), **Load sample walks (demo)**, **Delete all route data** (press twice) and the list of frequent places, each with a box to name it. On the map, familiar routes are a light blue corridor and frequent places are orange markers (hover for the name). Departures arrive as a warning in the alert feed ("Away from familiar routes") and in Telegram.
+
+Privacy is the design: it is off until the owner switches it on and the wearer says yes; it keeps only 28 m squares and days, never a trail with times; it deletes after 30 days; the wearer can delete everything at any moment; and removing the wearer's phone deletes it too.
+
+## 16. The wearer's guided setup
+
+The wearer's phone is set up by a person who cannot see the screen, so it is a chat guide, not a form ([[PROTOCOL]] 6.9). The owner makes a code in Admin and gets a link; the wearer opens it, or sends `/initialize`. Numbered buttons (press 1 or 2) and optional voice messages carry the rest: voice or text, sharing the location, usual routes, and a big SOS button that asks to be confirmed. Plain words and no symbols, because a screen reader reads every character aloud.

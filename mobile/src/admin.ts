@@ -13,6 +13,7 @@ interface Overview {
   phones: Phone[];
   device: { online: boolean; last_event_ago: number | null; last_real_ago: number | null; last_test_ago: number | null; battery: number | null };
   settings: { accept_mock_events: boolean; offline_after_sec: number };
+  routes?: { enabled: boolean; consent: boolean; consent_by: string | null; recording: boolean; walks: number; needed: number; familiar_cells: number; places: number; has_sample: boolean; settings: { familiar_walks: number; depart_m: number; depart_min: number }; retention_days: number };
   wearer?: { paired: boolean; name: string | null; sharing: boolean; last_location_ago: number | null };
 }
 
@@ -50,9 +51,26 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
   const pairBtn = $<HTMLButtonElement>("admin-pair-new");
   const pairCodeEl = $("admin-pair-code");
   const wearerBox = $("admin-wearer");
+  const routesBox = $("admin-routes");
+  const routesState = $("admin-routes-state");
+  const routesOn = $<HTMLButtonElement>("admin-routes-on");
+  const routesWord = $("admin-routes-word");
+  const routesWalks = $<HTMLInputElement>("admin-routes-walks");
+  const routesM = $<HTMLInputElement>("admin-routes-m");
+  const routesMin = $<HTMLInputElement>("admin-routes-min");
+  const routesSave = $<HTMLButtonElement>("admin-routes-save");
+  const routesSample = $<HTMLButtonElement>("admin-routes-sample");
+  const routesDelete = $<HTMLButtonElement>("admin-routes-delete");
+  const placesEl = $("admin-places");
+  let routesAreOn = false;
+  let placesShown = "";
+  let deleteArmed = 0;
+  const tellMap = (): void => void document.dispatchEvent(new Event("pathguide:routes"));
   const wearerState = $("admin-wearer-state");
   const wearerNew = $<HTMLButtonElement>("admin-wearer-new");
   const wearerCodeEl = $("admin-wearer-code");
+  const wearerLinkEl = $("admin-wearer-link");
+  const wearerAnchor = $<HTMLAnchorElement>("admin-wearer-anchor");
   const wearerRemove = $<HTMLButtonElement>("admin-wearer-remove");
   const contentEl = $("admin-content");
   const tabs = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -194,6 +212,7 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
     if (document.activeElement !== offlineEl) offlineEl.value = String(ov.settings.offline_after_sec);
     pairBox.hidden = !ov.me.owner;
     wearerBox.hidden = !ov.me.owner;
+    renderRoutes(ov);
     const w = ov.wearer;
     wearerState.textContent = !w || !w.paired
       ? "No phone is paired as the wearer's, so there is no wearer location."
@@ -203,6 +222,63 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
     accepting = ov.settings.accept_mock_events;
     switchEl.setAttribute("aria-checked", String(accepting));
     switchWordEl.textContent = accepting ? "On" : "Off";
+  }
+
+  function renderRoutes(ov: Overview): void {
+    const r = ov.routes;
+    routesBox.hidden = !ov.me.owner || !r;
+    if (!r) return;
+    routesAreOn = r.enabled;
+    routesOn.setAttribute("aria-checked", String(r.enabled));
+    routesWord.textContent = r.enabled ? "On" : "Off";
+    routesState.textContent = !r.enabled
+      ? "Off. Nothing is being kept."
+      : !r.consent
+        ? `On, but not recording: the wearer has not said yes yet. They press 1 in the setup guide, or send /learnroutes.${r.walks ? ` ${r.walks} walk${r.walks === 1 ? "" : "s"} kept.` : ""}`
+        : `Recording, with ${r.consent_by ?? "the wearer"}'s yes. ${r.walks} walk${r.walks === 1 ? "" : "s"} kept (${r.needed} make a route familiar), ${r.familiar_cells} familiar squares, ${r.places} frequent place${r.places === 1 ? "" : "s"}.${r.has_sample ? " Includes sample walks." : ""}`;
+    if (document.activeElement !== routesWalks) routesWalks.value = String(r.settings.familiar_walks);
+    if (document.activeElement !== routesM) routesM.value = String(r.settings.depart_m);
+    if (document.activeElement !== routesMin) routesMin.value = String(r.settings.depart_min);
+    routesSample.disabled = !r.enabled;
+    void http
+      .routes()
+      .then((data) => {
+        const list = data?.places ?? [];
+        const sig = JSON.stringify(list.map((p) => [p.id, p.label]));
+        if (sig === placesShown || placesEl.contains(document.activeElement)) return; // not while someone is typing a name
+        placesShown = sig;
+        placesEl.replaceChildren(
+          ...list.map((p) => {
+            const li = el("li");
+            const text = el("div", "grow");
+            text.append(el("strong", "", p.label ?? "Frequent place"), el("small", "", `Stopped here on ${p.days} different days`));
+            const input = el("input", "wide");
+            input.type = "text";
+            input.maxLength = 40;
+            input.placeholder = "Name it, e.g. Home";
+            input.value = p.label ?? "";
+            input.setAttribute("aria-label", "Name for this place");
+            const save = el("button", "ghost", "Save name");
+            save.type = "button";
+            save.addEventListener("click", async () => {
+              save.disabled = true;
+              try {
+                await http.labelPlace(p.id, input.value);
+                say(input.value.trim() ? `Named "${input.value.trim()}".` : "Name removed.");
+                placesShown = "";
+                tellMap();
+                await refresh();
+              } catch (e) {
+                fail(e);
+              }
+              save.disabled = false;
+            });
+            li.append(text, input, save);
+            return li;
+          }),
+        );
+      })
+      .catch(() => {});
   }
 
   async function refresh(): Promise<void> {
@@ -219,6 +295,8 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
     pairCodeEl.textContent = "";
     wearerCodeEl.hidden = true;
     wearerCodeEl.textContent = "";
+    wearerLinkEl.hidden = true;
+    wearerAnchor.textContent = "";
     window.clearInterval(timer);
     document.removeEventListener("keydown", onKey);
     $("admin-open").focus({ preventScroll: true });
@@ -281,7 +359,13 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
       const r = await http.adminWearerCode();
       wearerCodeEl.textContent = r.code;
       wearerCodeEl.hidden = false;
-      say(`On the wearer's phone, open the bot in Telegram and send: /wearer ${r.code}. Type exactly that, with the number. It works once, for ${Math.round(r.expires_in / 60)} minutes.`);
+      const ok = typeof r.link === "string" && r.link.startsWith("https://t.me/");
+      wearerLinkEl.hidden = !ok;
+      if (ok) {
+        wearerAnchor.href = r.link!;
+        wearerAnchor.textContent = r.link!;
+      }
+      say(`${ok ? "Open the link below on the wearer's phone and tap Start. Or on" : "On"} the wearer's phone, open the bot in Telegram, send /initialize, and type these 6 digits when asked: ${r.code}. It works once, for ${Math.round(r.expires_in / 60)} minutes.`);
     } catch (e) {
       fail(e);
     }
@@ -297,6 +381,63 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
       fail(e);
     }
     wearerRemove.disabled = false;
+  });
+  routesOn.addEventListener("click", async () => {
+    try {
+      await http.adminRoutes("settings", { enabled: !routesAreOn });
+      say(routesAreOn ? "Route learning is off. What was kept stays until you delete it." : "Route learning is on. It starts recording when the wearer says yes.");
+      tellMap();
+      await refresh();
+    } catch (e) {
+      fail(e);
+    }
+  });
+  routesSave.addEventListener("click", async () => {
+    const body = { familiar_walks: Number(routesWalks.value), depart_m: Number(routesM.value), depart_min: Number(routesMin.value) };
+    routesSave.disabled = true;
+    try {
+      await http.adminRoutes("settings", body);
+      say(`Saved: a route is familiar after ${body.familiar_walks} walks; caregivers are told at ${body.depart_m} m away for ${body.depart_min} min.`);
+      tellMap();
+      await refresh();
+    } catch (e) {
+      fail(e);
+    }
+    routesSave.disabled = false;
+  });
+  routesSample.addEventListener("click", async () => {
+    routesSample.disabled = true;
+    try {
+      await http.adminRoutes("sample");
+      say("Four sample walks were added so you can see the map learn. Delete all route data removes them.");
+      placesShown = "";
+      tellMap();
+      await refresh();
+    } catch (e) {
+      fail(e);
+    }
+    routesSample.disabled = false;
+  });
+  routesDelete.addEventListener("click", async () => {
+    if (!deleteArmed || Date.now() > deleteArmed) {
+      deleteArmed = Date.now() + 5000; // a second click within 5 seconds confirms: this cannot be undone
+      routesDelete.textContent = "Click again to delete everything";
+      window.setTimeout(() => {
+        if (Date.now() > deleteArmed) routesDelete.textContent = "Delete all route data";
+      }, 5100);
+      return;
+    }
+    deleteArmed = 0;
+    routesDelete.textContent = "Delete all route data";
+    try {
+      await http.adminRoutes("delete");
+      say("All route data was deleted, and the wearer's yes was withdrawn.");
+      placesShown = "";
+      tellMap();
+      await refresh();
+    } catch (e) {
+      fail(e);
+    }
   });
   closeBtn.addEventListener("click", close);
 

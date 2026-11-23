@@ -290,6 +290,40 @@ class DocsForPowerShellTest(unittest.TestCase):
         self.assertEqual(bad, [], "these lines use bash-only syntax and fail in PowerShell 5.1 (use ';' or separate lines)")
 
 
+class GuidedSetupWordsTest(unittest.TestCase):
+    """The wearer's guided setup is for a person who cannot see the screen: plain words, numbered buttons, and voice clips that match."""
+
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "alerts"))
+        from pathguide_alerts.texts import TEXT
+        from pathguide_alerts.onboarding import VOICE_STEPS
+        self.text, self.steps = TEXT, VOICE_STEPS
+        self.repo = Path(__file__).resolve().parents[1]
+
+    def test_every_numbered_button_says_its_number_first_and_everything_is_plain_text(self):
+        import re
+        buttons = {k: v for k, v in self.text.items() if re.fullmatch(r"ob_[a-z_]+_[1-3]", k)}
+        self.assertGreaterEqual(len(buttons), 12)
+        for key, label in buttons.items():
+            self.assertTrue(label.startswith(key[-1] + ". "), f"{key}: '{label}' must start with its number")
+        for key, value in ((k, v) for k, v in self.text.items() if k.startswith("ob_")):
+            self.assertTrue(all(ord(c) < 128 for c in value), f"{key} has a symbol or emoji a screen reader would read out loud")
+
+    def test_every_spoken_step_has_a_clip_that_matches_its_words(self):
+        import hashlib
+        manifest = json.loads((self.repo / "alerts" / "voice" / "manifest.json").read_text(encoding="utf-8"))
+        stale = []
+        for name in self.steps:
+            clip = self.repo / "alerts" / "voice" / f"{name}.ogg"
+            digest = hashlib.sha256(self.text["ob_" + name].encode("utf-8")).hexdigest()
+            if not clip.is_file() or clip.stat().st_size < 1000 or manifest["clips"].get(name) != digest:
+                stale.append(name)
+        self.assertEqual(stale, [], "these clips are missing or no longer match their words: run python tools/make_voice_prompts.py")
+
+    def test_the_wearer_texts_name_the_command_to_start(self):
+        self.assertIn("/initialize", (self.repo / "docs" / "DEMO-KIT.md").read_text(encoding="utf-8"))
+
+
 class RealBotProbeTest(unittest.TestCase):
     """The helper must recognise a REAL current bot in every sign-in mode. (In the default mode this computer is let in without a code, so the bot answers 200, not 401.)"""
 

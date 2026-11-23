@@ -54,8 +54,9 @@ internal sealed class BotNotifier : IDisposable
         string? key = Environment.GetEnvironmentVariable("PATHGUIDE_DEVICE_KEY");
         try
         {
-            string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                                       "Pathguide", "alert-bot.json");
+            // PATHGUIDE_ALERT_BOT_FILE names another settings file (used by the tests, or a shared folder)
+            string file = Environment.GetEnvironmentVariable("PATHGUIDE_ALERT_BOT_FILE")
+                          ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pathguide", "alert-bot.json");
             if (File.Exists(file))
             {
                 var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(file), JsonOptions);
