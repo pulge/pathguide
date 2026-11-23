@@ -13,6 +13,9 @@ __pycache__/
 *.tmp
 *.log
 
+# Private notes (your own checklists; never committed)
+docs/*.private.md
+
 # Obsidian (keep app.json, ignore per-user workspace state)
 .obsidian/workspace*.json
 .obsidian/cache
