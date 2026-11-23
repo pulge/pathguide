@@ -48,14 +48,17 @@
 
 
 #define STREAM_JPEG_QUALITY 12
-// Low-latency performance mode: 1280x720. UXGA is available on the sensor,
-// but its larger frames make real-time Wi-Fi viewing noticeably delayed.
-#define MAX_FRAME_SIZE FRAMESIZE_HD
+// Frame size sent to the server. 640x480 (VGA) is plenty for SmolVLM, which downsizes
+// images to a few hundred pixels anyway, and it cuts Wi-Fi transfer time and inference
+// time compared with 1280x720. Try FRAMESIZE_QVGA (320x240) after benchmarking
+// (docs/TESTING.md). Larger sizes (SVGA, HD) only slow the response down.
+#define MAX_FRAME_SIZE FRAMESIZE_VGA
 
+// Fallback order if the sensor rejects MAX_FRAME_SIZE: never larger than the previous entry.
 static const framesize_t FRAME_SIZE_LADDER[] = {
     MAX_FRAME_SIZE,
-    FRAMESIZE_SVGA,
     FRAMESIZE_VGA,
+    FRAMESIZE_QVGA,
 };
 
 static framesize_t activeFrameSize = FRAMESIZE_VGA;

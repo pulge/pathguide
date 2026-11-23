@@ -106,6 +106,6 @@ Pick the smallest model whose accuracy is acceptable. Response time is the team'
 
 ## Frame size
 
-SmolVLM splits large images into more tiles, which means more tokens and slower answers. The firmware currently
-sends 1280×720 frames. Resizing to the model's working size (about 384–512 px on the long side) on the
-ESP32 (`FRAMESIZE_VGA` or smaller) saves both Wi-Fi time and inference time. Measure both.
+SmolVLM splits large images into more tiles, which means more tokens and slower answers. The baseline firmware sent 1280×720 frames; it now sends
+640×480 (`FRAMESIZE_VGA`, R-01). Going closer to the model's working size (about 384–512 px on the long side,
+e.g. `FRAMESIZE_QVGA`) may save more Wi-Fi time and inference time. Measure both.

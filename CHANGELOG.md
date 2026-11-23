@@ -23,8 +23,12 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - Fake device script for demonstrating caregiver alerts without hardware.
 - Project docs: spec, architecture, protocol, hardware, AI model, testing, refactor plan, ADRs.
 
+### Changed
+- Firmware: camera frames are now 640×480 instead of 1280×720 (R-01). Faster Wi-Fi transfer and faster AI
+  analysis; compiled, not yet tested on a device.
+
 ### Planned for the 2026-11-25 sprint
-- Firmware: smaller camera frames, on-device LiDAR vibration warning, Wi-Fi reconnect.
+- Firmware: on-device LiDAR vibration warning, Wi-Fi reconnect.
 - Server: shorter, prioritized AI alert wording; "crowded" detection through the prompt.
 - BH1750 automatic flashlight (if the sensor is available).
 

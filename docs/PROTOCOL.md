@@ -39,7 +39,7 @@ Don't rename them; see [[REFACTOR]] R-10.
 - Then the device sends frames back to back, as fast as it can:
   `[4-byte big-endian length][JPEG bytes]`
 - Frames without a JPEG start (`FF D8`) or end (`FF D9`) marker are dropped. If a send stalls for more than 1 s, the device closes the connection to keep the framing intact.
-- Current frame: 1280×720 (`FRAMESIZE_HD`), JPEG quality 12, 2 frame buffers in PSRAM, newest frame wins.
+- Current frame: 640×480 (`FRAMESIZE_VGA`), JPEG quality 12, 2 frame buffers in PSRAM, newest frame wins. (Baseline was 1280×720; changed in R-01. Each frame carries its own JPEG dimensions, so the framing is unchanged.)
 
 ## 3. Audio: TCP 10000 (CURRENT)
 
