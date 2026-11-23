@@ -1,0 +1,146 @@
+// Alert feed in the shape of docs/PROTOCOL.md section 6.3. Mock-only for now: events are
+// created here instead of arriving from a backend.
+import type { Fix } from "./mock";
+
+export type EventType = "sos" | "sos_ack" | "offline" | "online" | "low_battery" | "hazard";
+export type Severity = "info" | "warning" | "critical";
+
+export interface FeedEvent {
+  v: 1;
+  id: string;
+  ts: number;
+  type: EventType;
+  severity: Severity;
+  lat: number | null;
+  lon: number | null;
+  battery: number | null;
+  detail: Record<string, unknown>;
+  ack: { by: string; ts: number } | null;
+}
+
+const SEVERITY: Record<EventType, Severity> = {
+  sos: "critical",
+  sos_ack: "info",
+  offline: "warning",
+  online: "info",
+  low_battery: "warning",
+  hazard: "warning",
+};
+
+// Same hazard kind inside this window is kept out of the feed (PROTOCOL 6.4, default pending Q11).
+export const HAZARD_REPEAT_MS = 60_000;
+
+export function describe(ev: FeedEvent): string {
+  switch (ev.type) {
+    case "sos":
+      return "SOS: the wearer is asking for help";
+    case "sos_ack":
+      return `${String(ev.detail.by ?? "A guardian")} is responding`;
+    case "offline":
+      return "Device offline: no updates received";
+    case "online":
+      return "Device is back online";
+    case "low_battery":
+      return `Battery is low (${String(ev.detail.pct ?? ev.battery ?? "?")}%)`;
+    case "hazard": {
+      const cm = ev.detail.distance_cm;
+      return typeof cm === "number" ? `Obstacle warning: about ${cm} cm ahead` : "Obstacle warning: close ahead";
+    }
+  }
+}
+
+export class Feed {
+  events: FeedEvent[] = []; // newest first
+  private seq = 0;
+  private lastHazard = new Map<string, number>();
+
+  private onChange: () => void;
+
+  // Plain field, not a parameter property: Node's built-in TypeScript stripping runs the tests.
+  constructor(onChange: () => void) {
+    this.onChange = onChange;
+  }
+
+  add(type: EventType, fix: Fix | null, detail: Record<string, unknown> = {}): FeedEvent | null {
+    if (type === "hazard") {
+      const kind = String(detail.hazard ?? "");
+      if (Date.now() - (this.lastHazard.get(kind) ?? 0) < HAZARD_REPEAT_MS) return null;
+      this.lastHazard.set(kind, Date.now());
+    }
+    const ev: FeedEvent = {
+      v: 1,
+      id: `mock-${String(++this.seq).padStart(4, "0")}`,
+      ts: Date.now(),
+      type,
+      severity: SEVERITY[type],
+      lat: fix?.lat ?? null,
+      lon: fix?.lon ?? null,
+      battery: fix?.battery ?? null,
+      detail,
+      ack: null,
+    };
+    this.events.unshift(ev);
+    this.onChange();
+    return ev;
+  }
+
+  /** A guardian taps "I'm responding" on an SOS. Adds a sos_ack event; one ack per SOS. */
+  ack(id: string, by: string, fix: Fix | null): void {
+    const sos = this.events.find((e) => e.id === id);
+    if (!sos || sos.type !== "sos" || sos.ack) return;
+    sos.ack = { by, ts: Date.now() };
+    this.add("sos_ack", fix, { by, sos_id: id });
+  }
+}
+
+function clock(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+export function renderFeed(
+  list: HTMLElement,
+  feed: Feed,
+  handlers: { onAck: (id: string) => void; onSelect: (ev: FeedEvent) => void },
+): void {
+  list.replaceChildren();
+  if (feed.events.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "empty";
+    empty.textContent = "No alerts yet.";
+    list.append(empty);
+    return;
+  }
+  for (const ev of feed.events) {
+    const li = document.createElement("li");
+    li.className = `ev ${ev.severity}`;
+
+    const text = document.createElement("button");
+    text.type = "button";
+    text.className = "ev-main";
+    text.disabled = ev.lat === null;
+    const when = document.createElement("span");
+    when.className = "when";
+    when.textContent = clock(ev.ts);
+    const what = document.createElement("span");
+    what.textContent = describe(ev);
+    text.append(when, what);
+    text.addEventListener("click", () => handlers.onSelect(ev));
+    li.append(text);
+
+    if (ev.type === "sos") {
+      if (ev.ack) {
+        const done = document.createElement("span");
+        done.className = "acked";
+        done.textContent = `Acknowledged by ${ev.ack.by}`;
+        li.append(done);
+      } else {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "I'm responding";
+        btn.addEventListener("click", () => handlers.onAck(ev.id));
+        li.append(btn);
+      }
+    }
+    list.append(li);
+  }
+}

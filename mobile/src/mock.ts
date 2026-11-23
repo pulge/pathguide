@@ -28,6 +28,10 @@ export class MockWalker {
   private t = 0;
   private battery = 100;
 
+  setBattery(pct: number): void {
+    this.battery = pct;
+  }
+
   step(seconds: number): Fix {
     let remaining = WALK_SPEED_MPS * seconds;
     for (;;) {

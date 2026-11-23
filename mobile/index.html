@@ -14,6 +14,15 @@
       <span id="mode" class="badge">Mock mode</span>
     </header>
     <div id="map" role="application" aria-label="Wearer location map"></div>
+    <section class="feed" aria-label="Alerts">
+      <div class="sim" role="group" aria-label="Mock controls">
+        <span>Simulate:</span>
+        <button type="button" data-sim="sos">SOS</button>
+        <button type="button" data-sim="hazard">Obstacle</button>
+        <button type="button" data-sim="battery">Low battery</button>
+      </div>
+      <ul id="feed" aria-live="polite"></ul>
+    </section>
     <footer class="panel">
       <p id="status" aria-live="polite">Waiting for the first update...</p>
       <button id="toggle" type="button">Stop updates</button>
