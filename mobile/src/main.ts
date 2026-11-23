@@ -40,10 +40,11 @@ function render(): void {
     wasStale = stale;
   }
   const secs = Math.round(age / 1000);
+  const batt = last.battery === null ? "unknown" : `${last.battery}%`;
   statusEl.className = stale ? "stale" : "";
   statusEl.textContent = stale
-    ? `No update for ${secs}s. Showing last known position. Battery ${last.battery}%.`
-    : `Last update ${secs}s ago | Battery ${last.battery}%`;
+    ? `No update for ${secs}s. Showing last known position. Battery ${batt}.`
+    : `Last update ${secs}s ago | Battery ${batt}`;
 }
 
 onFix(walker.step(0));

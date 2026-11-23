@@ -1,10 +1,13 @@
 // Synthetic wearer. Same loop as alerts/fake_device.py so the two mock sources agree.
-// A "fix" is the contract shape: { ts (ms), lat, lon, battery }.
+// A "fix" follows docs/PROTOCOL.md section 6.2.
 export interface Fix {
-  ts: number;
+  v: 1;
+  ts: number; // ms since the Unix epoch, set by the receiver
   lat: number;
   lon: number;
-  battery: number;
+  accuracy_m: number | null;
+  battery: number | null; // 0-100
+  source: "gps" | "mock";
 }
 
 export const ROUTE: [number, number][] = [
@@ -47,10 +50,13 @@ export class MockWalker {
     const b = ROUTE[this.seg + 1];
     this.battery = Math.max(5, this.battery - 0.02 * seconds);
     return {
+      v: 1,
       ts: Date.now(),
       lat: a[0] + (b[0] - a[0]) * this.t,
       lon: a[1] + (b[1] - a[1]) * this.t,
+      accuracy_m: null,
       battery: Math.round(this.battery),
+      source: "mock",
     };
   }
 }
