@@ -125,7 +125,7 @@ Same `POST /event`, same `X-Device-Key`. New optional fields:
 | `hazard` | string | only with `type: "hazard"`. Today only `obstacle_close` exists (from `LOCAL,OBSTACLE`). More kinds wait for Q11. |
 | `distance_cm` | integer | optional, with `hazard` |
 | `accuracy_m` | number | optional GPS accuracy estimate, from the module's HDOP or `null` |
-| `source` | `"gps"` or `"mock"` | default `"gps"`. The fake device and the app's mock mode send `"mock"`. |
+| `source` | `"gps"` or `"mock"` | default `"gps"`. The fake device and the app's mock mode send `"mock"`. With `accept_mock_events` set to false in the bot's config, the bot answers 400 to `source: "mock"`, so test data cannot reach a real session. |
 
 `lat` and `lon` keep the section 5 rules: both or neither, within range, never exactly 0,0. If the GPS has no fix (`fix = 0` in `GPS,...`), send **no** `lat` or `lon`. Never send a zero or last-guess position as a fresh fix. Time comes from the receiver: any device clock value is ignored.
 
@@ -186,6 +186,7 @@ Guards: 5 wrong guesses while a code is waiting cancel every waiting code, so a 
 | Latest fix, battery, online/offline | `GET /api/state` | `{ "v": 1, "server_ts": ms, "fix": Fix or null, "online": bool, "battery": int or null, "source": "gps"/"mock"/null, "sos_active": bool }` |
 | Feed | `GET /api/events?since=<id>` | `{ "v": 1, "events": [Event, ...] }`, **oldest first**, at most 50. With no `since`, the latest 50. |
 | Acknowledge SOS | `POST /api/events/<id>/ack` (no body needed) | `{ "ok": true, "event": Event }`. A second call changes nothing. 404 if `<id>` is not an SOS. |
+| Sign out this phone | `POST /api/signout` | `{ "ok": true }`. Ends only the calling phone's session. |
 
 - Use `server_ts` and `fix.ts` (both from the bot's clock) to work out how old a fix is. Never compare `fix.ts` with the phone's own clock.
 - Event ids look like `0001764072030000-000012`: receive time in ms, then a counter. They sort as text and keep increasing after a bot restart.

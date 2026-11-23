@@ -108,7 +108,7 @@ NFR-4 governs the current prototype. Before retaining any real trail, agree with
 | NFR-1 | **Response time:** first warning for a close obstacle < 300 ms (on-device path). AI voice alert: measure the baseline first, then target a clear improvement. Exact target TBD after the baseline. | Not measured. |
 | NFR-2 | **Measurable:** every response-time claim has before/after numbers taken with the method in [[TESTING]]. | No before/after numbers recorded yet in [[TESTING]]. |
 | NFR-3 | **Runs offline:** obstacle detection and voice alerts don't need internet. Only caregiver alerts need internet. | Unchanged. The app and the bot need internet only for caregivers. |
-| NFR-4 | **Privacy:** only paired caregivers get locations; locations aren't stored on disk; user consent is needed (RA 10173). | Partly. Positions and the app feed stay in memory, and only caregivers paired in Telegram can sign in. No consent flow or privacy notice yet. |
+| NFR-4 | **Privacy:** only paired caregivers get locations; locations aren't stored on disk; user consent is needed (RA 10173). | Partly. Positions and the app feed stay in memory, and only caregivers paired in Telegram can sign in. A draft privacy notice shows once in the app (wording needs the team adviser's approval). No consent flow. |
 | NFR-5 | **No secrets in source code.** | Kept. `secrets.h`, `config.json`, `caregivers.json` and `guardians.json` are gitignored. |
 | NFR-6 | **Explainable:** the team can explain every component to the panel, using the handover materials. | Partly: documentation exists. The team has not been walked through it. |
 
