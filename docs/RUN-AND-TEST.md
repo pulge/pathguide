@@ -192,15 +192,15 @@ Checked 2026-11-23 (design build, headless Microsoft Edge screenshots, light and
 
 ```powershell
 python tools/pathguide.py setup                          # first time, and after pulling updates
-python tools/pathguide.py check                          # is everything ready? is the RIGHT bot running?
+python tools/pathguide.py check                          # is everything ready? is the RIGHT bot running? does Telegram accept the token?
 python tools/pathguide.py start                          # the bot, which also serves the app
 python tools/pathguide.py start --fake-device --tunnel   # demo: simulated wearer + an HTTPS link for a phone
 python tools/pathguide.py send sos                       # also: hazard, battery (a demo event on a running bot)
 ```
 
 - **setup** checks Python and Node, creates `alerts/config.json` if it is missing (asking for your BotFather token with hidden typing), and fills in only the blanks: a random device key and a 6-digit pair code. The public example values (`482193` and `change-this-...`) count as blanks and are replaced. It then runs `npm install` and `npm run build` only when needed. It never prints your token or device key and never overwrites a value you set.
-- **check** says what is ready and what is running on port 8787. If an **old** bot is still running (one started before an update), it says so and prints the command to stop it.
-- **start** refuses to start next to an old bot, starts the bot, optionally the simulated wearer and a temporary phone link, and prints the addresses. Ctrl+C stops everything it started.
+- **check** says what is ready and what is running on port 8787, and asks Telegram whether the bot token works (`--no-network` skips that). If an **old** bot is still running (one started before an update), it says so and prints the command to stop it.
+- **start** refuses to start next to an old bot, starts the bot, prints a summary box (Telegram connected or not, how many caregivers are paired, whether the app is served), hides the noisy lines from the phone link and the simulated wearer (`--verbose` shows them), adds a pointer to Troubleshooting under known problems, optionally the simulated wearer and a temporary phone link, and prints the addresses. Ctrl+C stops everything it started.
 - **What to re-run after an update:** `python tools/pathguide.py setup` (rebuilds the app if the source changed), then stop and restart the bot. Python does not reload code, so a bot that is already running keeps the old version.
 
 ### Which address do I open?
@@ -226,6 +226,73 @@ This starts a real alert bot with a **fake** Telegram (no real caregiver is mess
 6. **Caregivers** lists everyone paired in Telegram. **Make admin** gives a caregiver the Admin button too (they get a Telegram message). Only the owner sees **Remove admin**. Admins listed in `config.json` (`admin_chat_ids`) are changed there.
 
 Checked 2026-11-23: the bot passes 37 automated tests (roles, an owner who can never be removed, admins adding admins, admin-only access, no secrets in the overview, signing out a phone, the test data switch surviving a restart, the test message), and the browser flow above passes 44 checks. Screenshots of the login page and the Admin dialog were looked at in headless Edge. **Not yet checked on a real phone.**
+
+## 7. Troubleshooting
+
+The bot and the helper print a pointer such as `See docs/RUN-AND-TEST.md, Troubleshooting T3`. Find the heading with that id below. The ids never change, even when the text around them does.
+
+### How do I know Telegram is set up?
+
+Four checks, from weakest to strongest:
+
+1. `python tools/pathguide.py check` prints `Telegram: connected as @yourbot (the bot token works)`. The token is valid and this computer can reach Telegram.
+2. When the bot starts it prints `Telegram OK: connected as @yourbot`, and the helper repeats it in its summary box.
+3. The bot prints `N caregiver(s) already paired`. A number above 0 means someone has paired.
+4. **Admin, then Send a test message to Telegram** says `Sent to 2 of 2 caregivers` and the message appears on the phones. This is the only check that proves a message is really delivered.
+
+### T1 Cannot reach Telegram
+
+Seen as: `WARNING: can't reach Telegram yet`, or `getUpdates failed: <urlopen error ...>`.
+Causes: no internet, a Wi-Fi sign-in page (captive portal), DNS or a firewall. Open `https://api.telegram.org` in a browser: it should answer with a short line of text. The bot keeps retrying with longer waits, so it recovers on its own when the network returns. The band's own obstacle warning never depends on any of this.
+
+### T2 The bot token is missing or Telegram rejected it
+
+Seen as: `Set bot_token in ...`, or `Unauthorized`, or `Not Found` from Telegram.
+The token is empty, mistyped, or was regenerated. In Telegram open **@BotFather**, choose your bot, copy the token again, and paste it into `alerts/config.json` as `bot_token` (no spaces, keep the quotes). Or run `python tools/pathguide.py setup`, which asks for it with hidden typing. Then restart the bot.
+
+### T3 Another program is using the same bot token
+
+Seen as: `Conflict: terminated by other getUpdates request`.
+Telegram lets only one program read a bot's messages. An old window running `alert_bot.py`, a second `pathguide.py start`, or a cloud copy is still alive. Find and stop all but one:
+
+```powershell
+Get-CimInstance Win32_Process -Filter "name='python.exe'" | Where-Object { $_.CommandLine -like '*alert_bot*' } | Select-Object ProcessId, CommandLine
+Stop-Process -Id <ProcessId>
+```
+
+### T4 The port is already in use, or an old bot is running
+
+Seen as: `Can't listen on 127.0.0.1:8787`, or the address shows `{"ok": false, "error": "not found"}`.
+A bot started before an update keeps running the old code. `python tools/pathguide.py check` says so. Stop it, then start again:
+
+```powershell
+Get-NetTCPConnection -LocalPort 8787 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess }
+```
+
+### T5 A config or data file problem
+
+Seen as: `Can't read config ...`, `can't read caregivers.json`, `can't save ...`, or the simulated wearer printing `FAILED 401`.
+A `.json` file has a typo (a missing quote or an extra comma). To see the exact line: `python -c "import json; json.load(open('alerts/config.json'))"`. A damaged data file is moved aside as `*.corrupt` and the bot starts empty, so pairings must be redone. `FAILED 401` means the device key the sender uses is not the bot's `device_key`: restart both with `python tools/pathguide.py start`. `python tools/pathguide.py setup` fills in blank keys without touching what you set.
+
+### T6 Nobody receives alerts
+
+Seen as: `SOS: could not reach any caregiver on Telegram`, `send to ... failed`, or `Nobody is paired yet`.
+Check in this order: (1) the bot says at least 1 caregiver is paired; if not, each person sends the bot `/start` and the pair code from `config.json`; (2) the person pressed **Start** in the bot's chat and has not blocked it (`Forbidden`, `chat not found`); (3) the computer has internet (T1); (4) Admin, then **Send a test message to Telegram**. The Admin page's Caregivers list shows who is paired.
+
+### T7 The app page is missing, or says it cannot reach the server
+
+Seen as: `Guardian app is not built`, a `not found` page, or "Cannot reach the guardian server".
+Run `python tools/pathguide.py setup` (it builds the app), restart the bot, and open the **root** address `http://127.0.0.1:8787/`, not `/event` (that one is for the PathGuide server, not a page). An old bot (T4) also gives `not found`. The address `http://localhost:4173/` has no bot behind it and can only show `?mock=1`.
+
+### T8 The sign-in code does not work
+
+Seen as: "That code did not work. Send /appcode in Telegram for a new one."
+A code works once, for 10 minutes, and 5 wrong guesses cancel every waiting code. Send `/appcode` to the bot again and type the new 4 digits. If the bot answers "not paired", pair first with `/start` and the pair code. If you were the owner and `/unpair` was refused, that is on purpose.
+
+### T9 The phone link (tunnel) has problems
+
+Seen as: `[tunnel] ERR ... i/o timeout`, or the link does not open on the phone.
+The temporary link changes every time you start, and a phone that installed the app from an old link must open the new one. A single DNS timeout line often recovers by itself: wait 30 seconds. If it stays down, stop and start again, try another network (some networks block the UDP traffic the link uses), and check that `python tools/pathguide.py check` shows `cloudflared is installed`. Run with `--verbose` to see everything the link prints.
 
 ## Keep this guide current
 

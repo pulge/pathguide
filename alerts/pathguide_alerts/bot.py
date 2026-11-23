@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .config import PLACEHOLDERS
 from .events import EventLog
+from .hints import explain, see
 from .pairing import CODE_TTL_SEC, AppPairing
 from .telegram import Telegram, TelegramError
 from .texts import TEXT
@@ -75,7 +76,7 @@ class AlertBot:
             return {}
         except (ValueError, AttributeError, OSError) as e:
             # Don't crash at startup, and don't destroy the evidence: set the bad file aside.
-            log(f"can't read {self.data_path}: {e}; starting with no caregivers")
+            log(f"can't read {self.data_path}: {e}; starting with no caregivers. {see('T5')}")
             try:
                 os.replace(self.data_path, self.data_path.with_suffix(".corrupt"))
             except OSError:
@@ -89,7 +90,7 @@ class AlertBot:
                            encoding="utf-8")
             os.replace(tmp, self.data_path)
         except OSError as e:
-            log(f"can't save {self.data_path}: {e} (pairings are kept in memory only)")
+            log(f"can't save {self.data_path}: {e} (pairings are kept in memory only). {see('T5')}")
 
     # ---------- sending ----------
     def send(self, chat_id, text, keyboard=None):
@@ -99,7 +100,7 @@ class AlertBot:
         try:
             return self.tg.call("sendMessage", **params)
         except (TelegramError, OSError) as e:
-            log(f"send to {chat_id} failed: {e}")
+            log(f"send to {chat_id} failed: {e}. {explain(e)}")
             return None
 
     def send_pin(self, chat_id):
@@ -109,7 +110,7 @@ class AlertBot:
             self.tg.call("sendLocation", chat_id=int(chat_id),
                          latitude=self.fix[0], longitude=self.fix[1])
         except (TelegramError, OSError) as e:
-            log(f"pin to {chat_id} failed: {e}")
+            log(f"pin to {chat_id} failed: {e}. {explain(e)}")
 
     def broadcast(self, text, keyboard=None, pin=False, exclude=None):
         sent = []
@@ -251,7 +252,7 @@ class AlertBot:
         delivered = self.broadcast(text, keyboard, pin=True)
         s["messages"] += delivered
         if self.caregivers and not delivered:
-            log("SOS: could not reach any caregiver on Telegram (is the PC online?)")
+            log(f"SOS: could not reach any caregiver on Telegram (is the PC online?). {see('T6')}")
         if not self.caregivers:
             log("SOS raised but NO caregivers are paired!")
 
@@ -295,7 +296,8 @@ class AlertBot:
             except (TelegramError, OSError) as e:
                 failures += 1
                 delay = min(3 * failures, 30)   # back off while Telegram or the network is down
-                log(f"getUpdates failed: {e}; retrying in {delay}s")
+                hint = f" {explain(e)}" if failures in (1, 10) else ""  # explained at the first failure, then once more
+                log(f"getUpdates failed: {e}; retrying in {delay}s.{hint}")
                 self.stop_event.wait(delay)
                 continue
             failures = 0

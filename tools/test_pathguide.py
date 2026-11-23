@@ -107,6 +107,50 @@ class PathguideToolTest(unittest.TestCase):
         self.assertTrue(any("empty or still the example" in t for t in marks))
         self.assertTrue(any("bot_token is empty" in t for t in marks))  # the example token placeholder counts as unset
 
+    def test_telegram_check_reports_ok_a_rejected_token_and_no_connection(self):
+        ok = stub_server(200, {"ok": True, "result": {"username": "mybot"}})
+        bad = stub_server(401, {"ok": False, "error_code": 401, "description": "Unauthorized"})
+        try:
+            good, text = pathguide.telegram_check("SECRET-TOKEN", api=f"http://127.0.0.1:{ok.server_port}")
+            self.assertEqual((good, "@mybot" in text), (True, True))
+            good, text = pathguide.telegram_check("SECRET-TOKEN", api=f"http://127.0.0.1:{bad.server_port}")
+            self.assertFalse(good)
+            self.assertIn("Troubleshooting T2", text)
+        finally:
+            ok.shutdown()
+            bad.shutdown()
+        free = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+        port = free.server_port
+        free.server_close()
+        good, text = pathguide.telegram_check("SECRET-TOKEN", api=f"http://127.0.0.1:{port}")
+        self.assertFalse(good)
+        self.assertIn("Troubleshooting T1", text)
+        self.assertNotIn("SECRET-TOKEN", text)
+
+    def test_the_status_summary_is_read_from_the_bots_own_log_lines(self):
+        st = pathguide.Status()
+        for line in ["[21:56:07] Telegram OK: connected as @pathguide_test_bot (the bot token works)",
+                     "[21:56:07] Guardian app: open http://127.0.0.1:8787/ in a browser.",
+                     "[21:56:07] 1 caregiver(s) already paired. Ctrl+C to stop."]:
+            st.feed(line)
+        self.assertEqual((st.telegram[0], st.caregivers, st.app, st.done.is_set()), (True, 1, True, True))
+        bad = pathguide.Status()
+        bad.feed("[21:56:07] WARNING: can't reach Telegram yet (<urlopen error>); will keep retrying. See docs/RUN-AND-TEST.md, Troubleshooting T1.")
+        self.assertFalse(bad.telegram[0])
+
+    def test_noise_is_hidden_and_a_known_problem_gets_one_pointer(self):
+        r = pathguide.Reporter()
+        self.assertFalse(r.show("fake", "[MOCK MODE] heartbeat 14.59784,121.03377 batt 99% ok"))
+        self.assertTrue(r.show("fake", "[MOCK MODE] heartbeat 14.5,121.0 batt 99% FAILED 401 {}"))
+        self.assertFalse(r.show("tunnel", "2026-11-23T13:56:12Z INF precheck component=DNS"))
+        self.assertTrue(r.show("tunnel", "2026-11-23T13:56:17Z ERR Failed to initialize DNS local resolver"))
+        self.assertTrue(r.show("bot", "anything the bot says"))
+        self.assertTrue(pathguide.Reporter(verbose=True).show("tunnel", "INF anything"))
+        first = r.hint("2026-11-23T13:56:17Z ERR Failed to initialize DNS local resolver error=i/o timeout")
+        self.assertIn("Troubleshooting T9", first)
+        self.assertIsNone(r.hint("ERR i/o timeout again"))  # once per problem, not on every line
+        self.assertIsNone(r.hint("See docs/RUN-AND-TEST.md, Troubleshooting T3 already said it"))
+
     def test_start_dry_run_changes_nothing_and_needs_a_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             missing = Path(tmp) / "none.json"

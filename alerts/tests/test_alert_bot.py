@@ -517,6 +517,29 @@ class AlertBotTest(unittest.TestCase):
         self.assertEqual(status, 405)
         self.assertIn("guardian app is at /", body["error"])
 
+    def test_telegram_errors_are_explained_with_a_pointer_to_the_docs(self):
+        from pathguide_alerts.hints import explain, telegram_topic
+        cases = {"Conflict: terminated by other getUpdates request; make sure that only one bot instance is running": "T3",
+                 "Unauthorized": "T2", "Not Found": "T2", "Bad Request: chat not found": "T6",
+                 "Forbidden: bot was blocked by the user": "T6", "<urlopen error [Errno 11001] getaddrinfo failed>": "T1",
+                 "bad response from Telegram: Expecting value": "T1"}
+        for message, topic in cases.items():
+            self.assertEqual(telegram_topic(message), topic, message)
+            self.assertIn(f"Troubleshooting {topic}", explain(message))
+
+    def test_every_pointer_in_the_code_has_a_heading_in_the_docs(self):
+        import re
+        from pathguide_alerts.hints import TOPICS
+        root = Path(__file__).resolve().parents[2]
+        doc = (root / "docs" / "RUN-AND-TEST.md").read_text(encoding="utf-8")
+        for topic in TOPICS:
+            self.assertRegex(doc, rf"(?m)^### {topic} ", f"docs/RUN-AND-TEST.md has no heading for {topic}")
+        used = set()
+        for path in [root / "alerts" / "alert_bot.py", *(root / "alerts" / "pathguide_alerts").glob("*.py"), root / "tools" / "pathguide.py"]:
+            used |= set(re.findall(r"see\(\W?(T\d)\W?\)", path.read_text(encoding="utf-8")))
+        self.assertTrue(used, "no pointers found: the pattern is out of date")
+        self.assertLessEqual(used, set(TOPICS), "a pointer names a topic that does not exist")
+
     def test_mock_events_can_be_turned_off(self):
         self.assertEqual(self.post({"type": "heartbeat", "source": "mock"}), 200)
         self.bot.cfg["accept_mock_events"] = False

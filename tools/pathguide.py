@@ -33,6 +33,9 @@ DEFAULT_CONFIG = ALERTS / "config.json"
 EXAMPLE_CONFIG = ALERTS / "config.example.json"
 TUNNEL_URL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
+sys.path.insert(0, str(ALERTS))
+from pathguide_alerts import hints  # noqa: E402  (the same pointers the bot prints: T1 to T9 in docs/RUN-AND-TEST.md)
+
 OK, WARN, TODO = "[ ok ]", "[ !! ]", "[ .. ]"
 
 
@@ -95,6 +98,86 @@ def config_findings(cfg):
     out.append((OK if cfg.get("listen_host", "127.0.0.1") in ("127.0.0.1", "localhost") else WARN,
                 "only this computer can reach the bot (a tunnel connects locally)" if cfg.get("listen_host", "127.0.0.1") in ("127.0.0.1", "localhost") else f"the bot listens on {cfg.get('listen_host')}: anyone on the Wi-Fi can reach it"))
     return out
+
+
+# ---------------------------------------------------------------- Telegram
+def telegram_check(token, api="https://api.telegram.org", timeout=8):
+    """(ok, text): does this bot token work from this computer? The text never contains the token."""
+    try:
+        with urllib.request.urlopen(f"{api.rstrip('/')}/bot{token}/getMe", timeout=timeout) as r:
+            body = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.loads(e.read())
+        except ValueError:
+            body = {"ok": False, "description": f"HTTP {e.code}"}
+    except (OSError, ValueError) as e:
+        return False, hints.explain(str(e).replace(token, "***"))
+    if isinstance(body, dict) and body.get("ok"):
+        return True, f"connected as @{(body.get('result') or {}).get('username', '?')} (the bot token works)"
+    return False, hints.explain(str(body.get("description", "unknown error")).replace(token, "***") if isinstance(body, dict) else "unexpected response")
+
+
+class Status:
+    """What the bot's own log lines say about its start-up, gathered as they go by."""
+
+    def __init__(self):
+        self.telegram = None      # (ok, text)
+        self.caregivers = None
+        self.app = None
+        self.done = threading.Event()   # set when the bot has printed its last start-up line
+
+    def feed(self, line):
+        m = re.search(r"Telegram OK: connected as @(\S+)", line)
+        if m:
+            self.telegram = (True, f"connected as @{m.group(1)} (the bot token works)")
+        elif "can't reach Telegram" in line:
+            self.telegram = (False, line.split("WARNING: ", 1)[-1])
+        m = re.search(r"(\d+) caregiver\(s\) already paired", line)
+        if m:
+            self.caregivers = int(m.group(1))
+            self.done.set()
+        if "Guardian app: open" in line:
+            self.app = True
+        elif "Guardian app is not built" in line:
+            self.app = False
+
+
+# Output of the other programs (the phone link, the simulated wearer) that deserves a pointer.
+TOOL_HINTS = [
+    (re.compile(r"Failed to initialize DNS|i/o timeout|failed to dial|Unable to reach the origin", re.I), "T9",
+     "The phone link had a network problem. It may recover by itself; if the link does not open on your phone, stop and start again."),
+    (re.compile(r"FAILED 401|bad device key"), "T5",
+     "The simulated wearer's device key does not match the bot's device_key. Stop both and start again with this tool."),
+    (re.compile(r"Address already in use|WinError 10048|Can't listen"), "T4", "Something else is using the bot's port."),
+]
+
+
+class Reporter:
+    """Decides which child output is worth showing, and adds a pointer to the docs for known problems (once each)."""
+
+    def __init__(self, verbose=False):
+        self.verbose = verbose
+        self.status = Status()
+        self.pointed = set()
+
+    def show(self, label, line):
+        if self.verbose or label == "bot":
+            return True
+        if label == "tunnel":  # the phone link prints dozens of lines; only problems and the connection matter
+            return " ERR " in line or " WRN " in line or "Registered tunnel connection" in line
+        if label == "fake":
+            return not re.search(r"heartbeat .* ok$", line)
+        return True
+
+    def hint(self, line):
+        if "Troubleshooting T" in line:
+            return None  # the program already pointed to the docs
+        for pattern, topic, advice in TOOL_HINTS:
+            if pattern.search(line) and topic not in self.pointed:
+                self.pointed.add(topic)
+                return f"{advice} {hints.see(topic)}"
+        return None
 
 
 # ---------------------------------------------------------------- what is running on the port
@@ -216,6 +299,15 @@ def cmd_check(args):
                "other": (WARN, f"something that is not the PathGuide bot is using port {port}")}[state]
     say(*meaning)
     bad += state in ("old", "other")
+    token = cfg.get("bot_token", "")
+    if args.no_network:
+        say(TODO, "Telegram not checked (--no-network)")
+    elif is_blank(cfg, "bot_token"):
+        pass  # already reported above
+    else:
+        good, text = telegram_check(token, cfg.get("telegram_api", "https://api.telegram.org"))
+        say(OK if good else WARN, "Telegram: " + text)
+        bad += not good
     say(OK if shutil.which("cloudflared") else TODO, "cloudflared is installed (for a phone link)" if shutil.which("cloudflared") else "cloudflared is not installed (only needed for --tunnel)")
     return 1 if bad else 0
 
@@ -226,7 +318,7 @@ class Children:
     def __init__(self):
         self.procs = []
 
-    def start(self, label, cmd, cwd, on_line=None):
+    def start(self, label, cmd, cwd, on_line=None, report=None):
         proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUNBUFFERED": "1"})
         self.procs.append((label, proc))
@@ -235,7 +327,10 @@ class Children:
             for line in proc.stdout:
                 line = line.rstrip()
                 if line:
-                    print(f"[{label}] {line}", flush=True)
+                    if report is None or report.show(label, line):
+                        print(f"[{label}] {line}", flush=True)
+                    if report is not None and (advice := report.hint(line)):
+                        print(f"[hint] {advice}", flush=True)
                     if on_line:
                         on_line(line)
         threading.Thread(target=pump, daemon=True).start()
@@ -286,9 +381,10 @@ def cmd_start(args):
 
     kids = Children()
     urls = []
+    report = Reporter(verbose=args.verbose)
     try:
         if state == "none":
-            bot = kids.start("bot", bot_cmd, ALERTS)
+            bot = kids.start("bot", bot_cmd, ALERTS, on_line=report.status.feed, report=report)
             for _ in range(60):
                 time.sleep(0.5)
                 if probe(port) == "new":
@@ -302,9 +398,9 @@ def cmd_start(args):
         else:
             say(OK, f"a current bot is already running on port {port}; starting only the extras")
         if args.fake_device:
-            kids.start("fake", fake_cmd, ALERTS)
+            kids.start("fake", fake_cmd, ALERTS, report=report)
         if tunnel_cmd:
-            kids.start("tunnel", tunnel_cmd, REPO, on_line=lambda ln: urls.append(m.group(0)) if (m := TUNNEL_URL.search(ln)) else None)
+            kids.start("tunnel", tunnel_cmd, REPO, on_line=lambda ln: urls.append(m.group(0)) if (m := TUNNEL_URL.search(ln)) else None, report=report)
             for _ in range(60):
                 if urls:
                     break
@@ -312,8 +408,23 @@ def cmd_start(args):
         if not kids.procs:
             say(OK, f"nothing to start: the bot is already running. Open http://127.0.0.1:{port}/")
             return 0
+        if state == "none":
+            report.status.done.wait(10)  # the bot reports Telegram just after its server is up
         print()
         print("=" * 64)
+        st = report.status
+        if state == "none":
+            if st.telegram is None:
+                print(f" Telegram:      {TODO} no answer yet: read the [bot] lines above")
+            else:
+                print(f" Telegram:      {OK if st.telegram[0] else WARN} {st.telegram[1]}")
+            if st.caregivers is not None:
+                print(f" Caregivers:    {OK if st.caregivers else TODO} " + (f"{st.caregivers} paired" if st.caregivers else
+                      f"nobody paired yet: send /start and the pair code to the bot ({hints.see('T6')})"))
+            if st.app is not None:
+                print(f" Guardian app:  {OK if st.app else WARN} " + ("served by the bot" if st.app else f"not built ({hints.see('T7')})"))
+        else:
+            print(f" The bot was already running, so look at its own window for its Telegram line.")
         print(f" On this computer:  http://127.0.0.1:{port}/")
         if urls:
             print(f" On your phone:     {urls[0]}   (changes every time you start)")
@@ -363,8 +474,10 @@ def main(argv=None):
     s = sub.add_parser("setup", help="check tools, create or complete config.json, install and build the app")
     s.add_argument("--bot-token", help="the BotFather token (otherwise you are asked, with hidden typing)")
     s.add_argument("--no-build", action="store_true", help="skip npm install and the app build")
-    sub.add_parser("check", help="report what is ready and what is running")
+    ck = sub.add_parser("check", help="report what is ready and what is running")
+    ck.add_argument("--no-network", action="store_true", help="do not ask Telegram whether the bot token works")
     st = sub.add_parser("start", help="start the bot (which serves the app)")
+    st.add_argument("--verbose", action="store_true", help="show every line from the phone link and the simulated wearer")
     st.add_argument("--fake-device", action="store_true", help="also run the simulated wearer")
     st.add_argument("--tunnel", action="store_true", help="also open a temporary HTTPS link for a phone (needs cloudflared)")
     st.add_argument("--dry-run", action="store_true", help="show what would run, and change nothing")

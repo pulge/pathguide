@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pathguide_alerts.bot import AlertBot  # noqa: F401  (re-exported for tests and callers)
 from pathguide_alerts.config import DEFAULTS, load_config
+from pathguide_alerts.hints import explain, see
 from pathguide_alerts.server import app_root, make_handler, start  # noqa: F401
 from pathguide_alerts.telegram import Telegram, TelegramError  # noqa: F401
 from pathguide_alerts.texts import TEXT  # noqa: F401
@@ -19,31 +20,34 @@ def main():
     try:
         cfg = load_config(cfg_path)
     except (ValueError, TypeError, OSError) as e:
-        sys.exit(f"Can't read config {cfg_path}: {e}")
+        sys.exit(f"Can't read config {cfg_path}: {e}. {see('T5')}")
     if not cfg["bot_token"]:
-        sys.exit(f"Set bot_token in {cfg_path} (get one from @BotFather on Telegram).")
+        sys.exit(f"Set bot_token in {cfg_path} (get one from @BotFather on Telegram). {see('T2')}")
     if not cfg["pair_code"]:
         cfg["pair_code"] = f"{secrets.randbelow(10**6):06d}"
         log(f"No pair_code set; using {cfg['pair_code']} for this run only")
     if not cfg["device_key"] and cfg["listen_host"] not in ("127.0.0.1", "localhost"):
-        sys.exit("Set device_key when listen_host is not 127.0.0.1.")
+        sys.exit(f"Set device_key when listen_host is not 127.0.0.1. {see('T5')}")
 
     try:
         bot, server = start(cfg)
     except (OSError, ValueError, OverflowError) as e:
-        sys.exit(f"Can't listen on {cfg['listen_host']}:{cfg['listen_port']}: {e}")
+        sys.exit(f"Can't listen on {cfg['listen_host']}:{cfg['listen_port']}: {e}. {see('T4')}")
     try:
         me = bot.tg.call("getMe")
-        log(f"Bot @{me['username']} is running")
+        log(f"Telegram OK: connected as @{me['username']} (the bot token works)")
     except (TelegramError, OSError) as e:
-        log(f"WARNING: can't reach Telegram yet ({e}); will keep retrying")
+        log(f"WARNING: can't reach Telegram yet ({e}); will keep retrying. {explain(e)}")
     base = f"http://{cfg['listen_host']}:{cfg['listen_port']}/"
     log(f"The PathGuide server posts device events to {base}event (POST only; not a page to open)")
     if app_root(cfg):
         log(f"Guardian app: open {base} in a browser. Send /appcode to this bot in Telegram for the sign-in code.")
     else:
-        log(f"Guardian app is not built, so {base} shows nothing. Run: cd mobile && npm run build")
-    log(f"Caregivers pair by sending:  /start {cfg['pair_code']}")
+        log(f"Guardian app is not built, so {base} shows nothing. Run: python tools/pathguide.py setup. {see('T7')}")
+    if bot.caregivers:
+        log("Caregivers pair by sending /start and the pair_code from config.json to the bot in Telegram")
+    else:  # only now is the code shown, because the first person has to use it
+        log(f"Nobody is paired yet. In Telegram, send this bot:  /start {cfg['pair_code']}   {see('T6')}")
     log(f"{len(bot.caregivers)} caregiver(s) already paired. Ctrl+C to stop.")
     try:
         while True:
