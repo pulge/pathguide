@@ -26,14 +26,14 @@ It's one Python file using only the standard library: no `pip install`, Python 3
 ```
 alert_bot.py          the bot + HTTP endpoint for device events
 fake_device.py        fake PathGuide (walking GPS, SOS key) for demos without hardware
-config.example.json   copy to config.json
+config.example.json   older way: copy to config.json (the .env file at the top of the repository now wins)
 tests/                end-to-end test against a fake Telegram API (no internet needed)
 ```
 
 ## Setup (about 5 minutes)
 
 1. In Telegram, open **@BotFather** → `/newbot` → pick a name, e.g. *PathGuide Alerts*. Copy the token.
-2. Copy `config.example.json` to `config.json`. Paste the token, and set your own `pair_code` and `device_key`.
+2. Run `python tools/pathguide.py setup` from the repository folder. It creates `.env`, asks for the token, and generates a `pair_code` and a `device_key` (by hand: copy `.env.example` to `.env` and fill it in).
 3. Run the bot on the PC that runs the PathGuide server (it needs internet):
    ```
    python alert_bot.py

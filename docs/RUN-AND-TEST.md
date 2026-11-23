@@ -33,16 +33,13 @@ Use Python 3.9 or newer. If Windows recognizes `py` instead of `python`, use `py
 ## 2. Get a test SOS on a phone
 
 1. Use a test bot and a phone with Telegram. In Telegram, send `/newbot` to **@BotFather**, follow the prompts and copy the token. The PC needs internet for this step.
-2. In the first PowerShell window, create the local configuration if needed, then open it.
+2. In the first PowerShell window, run the setup. It creates `.env`, asks for the BotFather token (typing is hidden), and generates a pair code and a device key.
 
    ```powershell
-   if (!(Test-Path .\alerts\config.json)) {
-       Copy-Item .\alerts\config.example.json .\alerts\config.json
-   }
-   notepad .\alerts\config.json
+   python tools/pathguide.py setup
    ```
 
-   Set `bot_token` to the BotFather token, choose a private `pair_code` for the phone and set `device_key` to a long random string for the fake device. Keep the example's `127.0.0.1` and port `8787` for this same-PC demo. Save the file. Git ignores the local configuration.
+   Keep the default `127.0.0.1` and port `8787` for this same-PC demo. Git ignores `.env`. You can open it in Notepad afterwards to change anything (see "Where the settings live" below).
 
 3. In that window, run the bot and leave it running.
 
@@ -55,8 +52,7 @@ Use Python 3.9 or newer. If Windows recognizes `py` instead of `python`, use `py
 4. Open a second PowerShell window. Use `Get-Location` to check its folder against the full path shown in the first window before you started the bot. If they differ, use `Set-Location -LiteralPath` followed by the first window's path in quotes. Then start the fake device using that copy's saved key.
 
    ```powershell
-   $deviceKey = (Get-Content -Raw .\alerts\config.json | ConvertFrom-Json).device_key
-   python .\alerts\fake_device.py --key $deviceKey
+   python tools/pathguide.py start --fake-device
    ```
 
 5. In the fake-device terminal, look for `[MOCK MODE] heartbeat` ending in `ok`. The label also appears at startup and when you send a test SOS. Paired phones can receive real Telegram notifications during this demo. Press **Enter** after each fake-device key.
@@ -171,7 +167,7 @@ Checked 2026-11-23: the first screen was confirmed on an iPhone (map, pin, stale
 Live data is the default. Simulated data appears only when the address has `?mock=1` (the demo above). If the app cannot find a guardian server it says "Cannot reach the guardian server" and offers a **Preview in Mock mode** button; it never drops into mock mode on its own, so a guardian cannot mistake a simulated wearer for the real one. In the demo, **Exit Mock mode** goes back to live data.
 
 1. Build the app: `cd mobile && npm run build`.
-2. Leave `"app_dir"` in `alerts/config.json` at its default (`../mobile/dist`). There is no app password to set. Use a `pair_code` of at least 6 characters, because anyone who gets paired can ask for app codes.
+2. There is no app password to set. Use a pair code of at least 6 characters (`setup` generates one), because anyone who gets paired can ask for app codes.
 3. Start the bot as in step 2 (**restart it after any update: a bot that is already running keeps the old code**, and its address then answers `not found`), then the fake device in a second window: `cd alerts && python fake_device.py --key <device_key>`.
 4. In Telegram, pair as in step 2 and send `/appcode`. The bot replies with a code like `PG-4821`. Open `http://localhost:8787/` on the PC (or the phone's tunnel address) and read the privacy notice in the centred dialog and tap **I understand** (once per phone). A **Sign in** step follows in the same dialog: type the 4 digits once. These two steps and the Sign out button exist only in live mode; the `?mock=1` demo has no sign-in. The phone stays signed in. Expected:
    - a **Test data** tag shows (the fake device sends `source: "mock"`; real GPS data has no tag), the chip says **Live**, and the pin walks the street loop;
@@ -181,24 +177,40 @@ Live data is the default. Simulated data appears only when the address has `?moc
    - pressing `o` for about 15 seconds (use `offline_after_sec` to change it; the default is 90 s) adds "Device offline", and the status line says "Device offline. Showing last known position";
    - stop the bot: the status line says "Cannot reach the server. Showing the last update";
    - tap **Sign out** (top right of the panel, next to the status chip): the Sign in dialog comes back, and the old session no longer works (the same code cannot be reused; ask `/appcode` again).
-   - for real use, set `"accept_mock_events": false` in `alerts/config.json`: the fake device then gets a 400 and cannot feed the session.
+   - for real use, set `PATHGUIDE_ACCEPT_MOCK_EVENTS=false` in `.env` (or turn it off on the Admin page): the fake device then gets a 400 and cannot feed the session.
 5. For a phone, put an HTTPS tunnel in front of port 8787, for example `cloudflared tunnel --url http://localhost:8787`, and open the address it prints. Anyone who has that address can load the app, but only a signed-in phone gets data. Stop the tunnel when you finish.
 
 Checked 2026-11-23: the bot's API, short codes (expiry, single use, cancelling after 5 wrong guesses, `/unpair`, restart), acknowledgement and app hosting pass 22 automated tests. Before the code sign-in was added, `curl` against a running bot with the fake device showed the page served, a 401 without credentials, and the fake device's street position. The code entry screen has not been looked at.
 
 Checked 2026-11-23 (design build, headless Microsoft Edge screenshots, light and dark): mock mode on a 390 px-wide phone layout (live, no signal, SOS, sheet open) and on a laptop layout; the live screen with no server (privacy notice, "Cannot reach the server"); and a full live run, where a script paired a phone with a real code, sent a position, low battery, obstacle and SOS to the real bot, and the live screens showed all of it. The app's **Acknowledge SOS** reached the bot (the SOS closed and "Ana is responding" appeared in the feed). **Not yet checked on a real phone:** touch behavior, the iPhone home-screen app, and the real-GPS case.
 
+### Where the settings live (one file)
+
+Everything you configure is in **one file at the top of the repository: `.env`**. It is created from `.env.example` by `python tools/pathguide.py setup`, it holds secrets, and Git never commits it. Edit it with any text editor.
+
+| What | Where it is written | How |
+|---|---|---|
+| Telegram bot token, pair code, device key, port, test data, admins, data folder | `.env` | you edit it, or `setup` fills the blanks |
+| The Windows desktop app: bot address and device key | `%LOCALAPPDATA%\Pathguide\alert-bot.json` | `python tools/pathguide.py setup --windows-app` writes it from `.env` |
+| The band's Wi-Fi name and password | `firmware/pathguide/secrets.h` | put them in `.env`, then `python tools/pathguide.py setup --firmware` writes it (it never replaces an existing file unless you add `--force`) |
+| A cloud host later | its settings page | the same `PATHGUIDE_...` names, see [[0007-deployment-and-device-integration|ADR-0007]] |
+
+How a setting is chosen, strongest first: a real environment variable, then `.env`, then the older `alerts/config.json` if you still have one, then the built-in default. A blank value in `.env` means "not set" and never wipes out a value from a weaker source. If you already have a working `alerts/config.json`, `setup` copies its settings into `.env` (and leaves the old file as it was); after that `.env` is the file to edit.
+
+`python tools/pathguide.py check` tells you when the Windows app's key no longer matches the bot's, which is the usual cause of "401 bad device key".
+
 ### The easy way: one helper script
 
 ```powershell
-python tools/pathguide.py setup                          # first time, and after pulling updates
+python tools/pathguide.py setup                          # first time, and after pulling updates (creates and fills .env)
+python tools/pathguide.py setup --windows-app --firmware # also write the Windows app's alert-bot.json and the firmware's secrets.h from .env
 python tools/pathguide.py check                          # is everything ready? is the RIGHT bot running? does Telegram accept the token?
 python tools/pathguide.py start                          # the bot, which also serves the app
 python tools/pathguide.py start --fake-device --tunnel   # demo: simulated wearer + an HTTPS link for a phone
 python tools/pathguide.py send sos                       # also: hazard, battery (a demo event on a running bot)
 ```
 
-- **setup** checks Python and Node, creates `alerts/config.json` if it is missing (asking for your BotFather token with hidden typing), and fills in only the blanks: a random device key and a 6-digit pair code. The public example values (`482193` and `change-this-...`) count as blanks and are replaced. It then runs `npm install` and `npm run build` only when needed. It never prints your token or device key and never overwrites a value you set.
+- **setup** checks Python and Node, creates `.env` from `.env.example` if it is missing (copying the settings of an older `alerts/config.json` into it, and asking for your BotFather token with hidden typing), and fills in only the blanks: a random device key and a 6-digit pair code. The public example values (`482193` and `change-this-...`) count as blanks and are replaced. It then runs `npm install` and `npm run build` only when needed. It never prints your token or device key and never overwrites a value you set.
 - **check** says what is ready and what is running on port 8787, and asks Telegram whether the bot token works (`--no-network` skips that). If an **old** bot is still running (one started before an update), it says so and prints the command to stop it.
 - **start** refuses to start next to an old bot, starts the bot, prints a summary box (Telegram connected or not, how many caregivers are paired, whether the app is served), hides the noisy lines from the phone link and the simulated wearer (`--verbose` shows them), adds a pointer to Troubleshooting under known problems, optionally the simulated wearer and a temporary phone link, and prints the addresses. Ctrl+C stops everything it started.
 - **What to re-run after an update:** `python tools/pathguide.py setup` (rebuilds the app if the source changed), then stop and restart the bot. Python does not reload code, so a bot that is already running keeps the old version.
@@ -256,7 +268,7 @@ Causes: no internet, a Wi-Fi sign-in page (captive portal), DNS or a firewall. O
 ### T2 The bot token is missing or Telegram rejected it
 
 Seen as: `Set bot_token in ...`, or `Unauthorized`, or `Not Found` from Telegram.
-The token is empty, mistyped, or was regenerated. In Telegram open **@BotFather**, choose your bot, copy the token again, and paste it into `alerts/config.json` as `bot_token` (no spaces, keep the quotes). Or run `python tools/pathguide.py setup`, which asks for it with hidden typing. Then restart the bot.
+The token is empty, mistyped, or was regenerated. In Telegram open **@BotFather**, choose your bot, copy the token again, and paste it into `.env` as `PATHGUIDE_BOT_TOKEN=` (no spaces, no quotes needed). Or run `python tools/pathguide.py setup`, which asks for it with hidden typing. Then restart the bot.
 
 ### T3 Another program is using the same bot token
 
@@ -280,12 +292,12 @@ Get-NetTCPConnection -LocalPort 8787 -State Listen | ForEach-Object { Stop-Proce
 ### T5 A config or data file problem
 
 Seen as: `Can't read config ...`, `can't read caregivers.json`, `can't save ...`, or the simulated wearer printing `FAILED 401`.
-A `.json` file has a typo (a missing quote or an extra comma). To see the exact line: `python -c "import json; json.load(open('alerts/config.json'))"`. A damaged data file is moved aside as `*.corrupt` and the bot starts empty, so pairings must be redone. `FAILED 401` means the device key the sender uses is not the bot's `device_key`: restart both with `python tools/pathguide.py start`. `python tools/pathguide.py setup` fills in blank keys without touching what you set.
+A settings file has a mistake. In `.env` it is usually a value that should be a number or true/false (the message names the setting); an older `alerts/config.json` can have a missing quote or extra comma (`python -c "import json; json.load(open('alerts/config.json'))"` shows the line). A damaged data file is moved aside as `*.corrupt` and the bot starts empty, so pairings must be redone. `FAILED 401` means the device key the sender uses is not the bot's `device_key`: restart both with `python tools/pathguide.py start`. `python tools/pathguide.py setup` fills in blank keys without touching what you set.
 
 ### T6 Nobody receives alerts
 
 Seen as: `SOS: could not reach any caregiver on Telegram`, `send to ... failed`, or `Nobody is paired yet`.
-Check in this order: (1) the bot says at least 1 caregiver is paired; if not, each person sends the bot `/start` and the pair code from `config.json`; (2) the person pressed **Start** in the bot's chat and has not blocked it (`Forbidden`, `chat not found`); (3) the computer has internet (T1); (4) Admin, then **Send a test message to Telegram**. The Admin page's Caregivers list shows who is paired.
+Check in this order: (1) the bot says at least 1 caregiver is paired; if not, each person sends the bot `/start` and the pair code (`PATHGUIDE_PAIR_CODE` in `.env`); (2) the person pressed **Start** in the bot's chat and has not blocked it (`Forbidden`, `chat not found`); (3) the computer has internet (T1); (4) Admin, then **Send a test message to Telegram**. The Admin page's Caregivers list shows who is paired.
 
 ### T7 The app page is missing, or says it cannot reach the server
 

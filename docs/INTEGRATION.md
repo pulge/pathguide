@@ -54,14 +54,14 @@ The AI answer, the stoplight state and the camera are not sent. Which hazards ca
 
 ## Set it up
 
-1. In `alerts/config.json`, make sure `device_key` is set (`python tools/pathguide.py setup` generates one). Start the bot.
-2. On the laptop that runs `Pathguide.exe`, create `%LOCALAPPDATA%\Pathguide\alert-bot.json`:
+1. Make sure the device key is set in `.env` (`python tools/pathguide.py setup` generates one). Start the bot.
+2. On the laptop that runs `Pathguide.exe`, run `python tools/pathguide.py setup --windows-app`. It writes `%LOCALAPPDATA%\Pathguide\alert-bot.json` from `.env`, and `python tools/pathguide.py check` later warns if the two keys stop matching. By hand, that file looks like this:
 
    ```json
-   { "url": "http://127.0.0.1:8787", "deviceKey": "the device_key from alerts/config.json" }
+   { "url": "http://127.0.0.1:8787", "deviceKey": "the PATHGUIDE_DEVICE_KEY from .env" }
    ```
 
-   (Or set the environment variables `PATHGUIDE_BOT_URL` and `PATHGUIDE_DEVICE_KEY`.) If the bot runs on another computer, use its address.
+   (Or set the environment variables `PATHGUIDE_BOT_URL` and `PATHGUIDE_DEVICE_KEY`.) If the bot runs on another computer, put its address in `.env` as `PATHGUIDE_BOT_URL` before running setup.
 3. Add the hooks to the window code. They are five small additions, saved as a patch that has been checked to apply cleanly:
 
    ```powershell

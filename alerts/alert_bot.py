@@ -22,7 +22,7 @@ def main():
     except (ValueError, TypeError, OSError) as e:
         sys.exit(f"Can't read config {cfg_path}: {e}. {see('T5')}")
     if not cfg["bot_token"]:
-        sys.exit(f"Set bot_token in {cfg_path} (get one from @BotFather on Telegram). {see('T2')}")
+        sys.exit(f"Set PATHGUIDE_BOT_TOKEN in .env (get a token from @BotFather on Telegram), or bot_token in {cfg_path}. {see('T2')}")
     if not cfg["pair_code"]:
         cfg["pair_code"] = f"{secrets.randbelow(10**6):06d}"
         log(f"No pair_code set; using {cfg['pair_code']} for this run only")
@@ -45,7 +45,7 @@ def main():
     else:
         log(f"Guardian app is not built, so {base} shows nothing. Run: python tools/pathguide.py setup. {see('T7')}")
     if bot.caregivers:
-        log("Caregivers pair by sending /start and the pair_code from config.json to the bot in Telegram")
+        log("Caregivers pair by sending /start and the pair code (PATHGUIDE_PAIR_CODE in .env) to the bot in Telegram")
     else:  # only now is the code shown, because the first person has to use it
         log(f"Nobody is paired yet. In Telegram, send this bot:  /start {cfg['pair_code']}   {see('T6')}")
     log(f"{len(bot.caregivers)} caregiver(s) already paired. Ctrl+C to stop.")

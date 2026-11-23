@@ -42,7 +42,7 @@ The next proposed delivery is a standalone guardian mobile app. Its first milest
 Start with the [Windows run and test guide](docs/RUN-AND-TEST.md). It walks through the offline test, a test SOS on a phone, firmware compilation and a bench check with Wi-Fi off.
 
 **Alert bot:** see [`alerts/README.md`](alerts/README.md). Create a bot with @BotFather, copy
-`config.example.json` to `config.json`, then run `python alert_bot.py`.
+`.env.example` to `.env` (or run `python tools/pathguide.py setup`, which does it for you), then run `python tools/pathguide.py start`.
 
 **Firmware:** open `firmware/pathguide/` in Arduino IDE 2.x. Board: *ESP32S3 Dev Module*, PSRAM *OPI*.
 **First, copy `firmware/pathguide/secrets.example.h` to `secrets.h` in the same folder and enter your hotspot

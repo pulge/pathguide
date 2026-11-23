@@ -70,7 +70,7 @@ class Walker:
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--url", default="http://127.0.0.1:8787/event")
-    p.add_argument("--key", default="", help="must match device_key in config.json")
+    p.add_argument("--key", default="", help="must match PATHGUIDE_DEVICE_KEY in .env")
     p.add_argument("--interval", type=float, default=5, help="seconds between heartbeats")
     args = p.parse_args()
 

@@ -8,7 +8,7 @@
     python tools/pathguide.py send sos|hazard|battery     # trigger a demo event on a running bot
 
 Standard library only. It never prints your bot token or device key, and it only fills in blanks in
-alerts/config.json (it never overwrites a value you set).
+.env (it only fills in blanks, and never overwrites a value you set).
 """
 
 import argparse
@@ -31,10 +31,14 @@ ALERTS = REPO / "alerts"
 MOBILE = REPO / "mobile"
 DEFAULT_CONFIG = ALERTS / "config.json"
 EXAMPLE_CONFIG = ALERTS / "config.example.json"
+ENV_FILE = REPO / ".env"
+ENV_EXAMPLE = REPO / ".env.example"
+FIRMWARE_DIR = REPO / "firmware" / "pathguide"
 TUNNEL_URL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 sys.path.insert(0, str(ALERTS))
 from pathguide_alerts import hints  # noqa: E402  (the same pointers the bot prints: T1 to T9 in docs/RUN-AND-TEST.md)
+from pathguide_alerts.config import load_config, read_env_file  # noqa: E402  (the loader the bot itself uses)
 
 OK, WARN, TODO = "[ ok ]", "[ !! ]", "[ .. ]"
 
@@ -78,8 +82,91 @@ def read_config(path):
         return None
 
 
-def write_config(path, cfg):
-    Path(path).write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+ENV_NAMES = {key: "PATHGUIDE_" + key.upper() for key in
+             ("bot_token", "pair_code", "device_key", "listen_host", "listen_port", "admin_chat_ids", "accept_mock_events", "offline_after_sec")}
+
+
+def effective_config(args):
+    """The settings the bot will really use: defaults, config.json, .env, then real environment variables."""
+    return load_config(Path(args.config), env_file=Path(args.env))
+
+
+def have_settings(args):
+    return Path(args.env).exists() or Path(args.config).exists()
+
+
+def update_env(path, updates):
+    """Set NAME=value lines in a .env file, keeping every other line and every comment as it is."""
+    path = Path(path)
+    lines = path.read_text(encoding="utf-8-sig").splitlines() if path.exists() else []
+    pending = dict(updates)
+    for i, line in enumerate(lines):
+        if "=" in line and not line.lstrip().startswith("#"):
+            key = line.split("=", 1)[0].strip().removeprefix("export ").strip()
+            if key in pending:
+                lines[i] = f"{key}={pending.pop(key)}"
+    lines += [f"{key}={value}" for key, value in pending.items()]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def migrate_from_config_json(config_path):
+    """Settings in an older alerts/config.json that are worth carrying into .env. Never the public example values."""
+    old = read_config(config_path) or {}
+    ph = placeholders()
+    out = {}
+    for key, name in ENV_NAMES.items():
+        value = old.get(key)
+        if value in (None, "", []) or (key in ("bot_token", "pair_code", "device_key") and is_blank(old, key, ph)):
+            continue
+        out[name] = ",".join(map(str, value)) if isinstance(value, list) else str(value).lower() if isinstance(value, bool) else str(value)
+    return out
+
+
+# ---- the two files that live outside the repository's own settings
+def windows_app_file():
+    base = os.environ.get("LOCALAPPDATA")
+    return Path(base) / "Pathguide" / "alert-bot.json" if base else None
+
+
+def write_windows_app(cfg, env):
+    target = windows_app_file()
+    if target is None:
+        return WARN, "this is not Windows, so there is no folder for the desktop app's alert-bot.json"
+    url = (env.get("PATHGUIDE_BOT_URL") or "").strip() or f"http://127.0.0.1:{cfg.get('listen_port', 8787)}"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps({"url": url, "deviceKey": cfg.get("device_key", "")}, indent=2) + "\n", encoding="utf-8")
+    return OK, f"wrote {target} for the Windows desktop app (it holds the device key: keep it private)"
+
+
+def windows_app_state(cfg):
+    """(mark, text) about the desktop app's alert-bot.json. Keys are compared, never shown. None if not on Windows."""
+    target = windows_app_file()
+    if target is None:
+        return None
+    if not target.exists():
+        return TODO, "the Windows desktop app does not send alerts yet: python tools/pathguide.py setup --windows-app"
+    try:
+        saved = json.loads(target.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return WARN, f"{target} cannot be read: python tools/pathguide.py setup --windows-app"
+    if saved.get("deviceKey") == cfg.get("device_key"):
+        return OK, "the Windows desktop app's alert-bot.json has the bot's device key"
+    return WARN, "the Windows desktop app's alert-bot.json has a DIFFERENT device key (alerts would be refused with 401): python tools/pathguide.py setup --windows-app"
+
+
+def write_firmware_secrets(env, force=False):
+    ssid, password = (env.get("PATHGUIDE_WIFI_SSID") or "").strip(), env.get("PATHGUIDE_WIFI_PASSWORD") or ""
+    target = FIRMWARE_DIR / "secrets.h"
+    if not ssid or not password:
+        return WARN, "PATHGUIDE_WIFI_SSID and PATHGUIDE_WIFI_PASSWORD are not both set in .env, so secrets.h was not written"
+    if target.exists() and not force:
+        return WARN, f"{target.name} already exists and was left alone (add --force to replace it)"
+    esc = lambda text: text.replace("\\", "\\\\").replace('"', '\\"')
+    target.write_text("// Written by tools/pathguide.py from .env. Git ignores this file so the Wi-Fi password never reaches the repo.\n"
+                      "#pragma once\n"
+                      f'#define SECRET_WIFI_SSID "{esc(ssid)}"\n'
+                      f'#define SECRET_WIFI_PASS "{esc(password)}"\n', encoding="utf-8")
+    return OK, f"wrote {target.name} for the firmware (Wi-Fi name and password from .env)"
 
 
 def config_findings(cfg):
@@ -247,21 +334,38 @@ def cmd_setup(args):
     say(OK if good else WARN, text)
     ok = ok and good
 
-    path = Path(args.config)
-    cfg = read_config(path)
-    if cfg is None:
-        cfg = json.loads(EXAMPLE_CONFIG.read_text(encoding="utf-8"))
-        say(TODO, f"creating {path}")
+    env_path = Path(args.env)
+    if not env_path.exists():
+        shutil.copy(ENV_EXAMPLE, env_path)
+        say(TODO, f"created {env_path.name} from {ENV_EXAMPLE.name}")
+        carried = migrate_from_config_json(Path(args.config))
+        if carried:
+            update_env(env_path, carried)
+            say(OK, f"copied {len(carried)} setting(s) from the older {Path(args.config).name} into {env_path.name}; "
+                    f"{env_path.name} now wins and {Path(args.config).name} is left as it was")
+    cfg = effective_config(args)
     if is_blank(cfg, "bot_token"):
         token = args.bot_token or getpass.getpass("Paste the bot token from @BotFather (typing is hidden): ").strip()
-        cfg["bot_token"] = token
-    cfg, filled = ensure_config(cfg)
-    write_config(path, cfg)
+        if token:
+            update_env(env_path, {ENV_NAMES["bot_token"]: token})
+    cfg = effective_config(args)
+    fresh, filled = ensure_config(cfg)
     if filled:
-        say(OK, "generated " + " and ".join(filled) + " (kept in config.json, which Git ignores)")
+        update_env(env_path, {ENV_NAMES[k]: fresh[k] for k in filled})
+        say(OK, "generated " + " and ".join(filled) + f" (kept in {env_path.name}, which Git ignores; the bot shows the pair code while nobody is paired)")
+    cfg = effective_config(args)
     for mark, text in config_findings(cfg):
         say(mark, text)
         ok = ok and mark != TODO
+    env = read_env_file(env_path)
+    if args.windows_app:
+        mark, text = write_windows_app(cfg, env)
+        say(mark, text)
+        ok = ok and mark != WARN
+    if args.firmware:
+        mark, text = write_firmware_secrets(env, args.force)
+        say(mark, text)
+        ok = ok and mark != WARN
 
     if good and not args.no_build:
         installed = MOBILE / "node_modules" / ".package-lock.json"  # npm rewrites this file on every install
@@ -280,11 +384,11 @@ def cmd_setup(args):
 
 
 def cmd_check(args):
-    cfg = read_config(args.config)
     bad = 0
-    if cfg is None:
-        say(TODO, f"{args.config} does not exist. Run: python tools/pathguide.py setup")
+    if not have_settings(args):
+        say(TODO, f"there is no {Path(args.env).name} yet. Run: python tools/pathguide.py setup")
         return 1
+    cfg = effective_config(args)
     for mark, text in config_findings(cfg):
         say(mark, text)
         bad += mark == TODO
@@ -308,6 +412,12 @@ def cmd_check(args):
         good, text = telegram_check(token, cfg.get("telegram_api", "https://api.telegram.org"))
         say(OK if good else WARN, "Telegram: " + text)
         bad += not good
+    app_state = windows_app_state(cfg)
+    if app_state:
+        say(*app_state)
+        bad += app_state[0] == WARN
+    say(OK if (FIRMWARE_DIR / "secrets.h").exists() else TODO,
+        "firmware secrets.h exists (the band's Wi-Fi)" if (FIRMWARE_DIR / "secrets.h").exists() else "firmware secrets.h is missing: set the Wi-Fi in .env, then python tools/pathguide.py setup --firmware")
     say(OK if shutil.which("cloudflared") else TODO, "cloudflared is installed (for a phone link)" if shutil.which("cloudflared") else "cloudflared is not installed (only needed for --tunnel)")
     return 1 if bad else 0
 
@@ -349,10 +459,11 @@ class Children:
 
 
 def cmd_start(args):
-    cfg = read_config(args.config)
-    if cfg is None or not cfg.get("bot_token"):
-        say(TODO, "no config yet. Run: python tools/pathguide.py setup")
+    cfg = effective_config(args)
+    if is_blank(cfg, "bot_token"):
+        say(TODO, "no bot token yet. Run: python tools/pathguide.py setup")
         return 1
+    os.environ["PATHGUIDE_ENV_FILE"] = str(Path(args.env).resolve())  # the bot we start reads the same .env
     port = cfg.get("listen_port", 8787)
     if not app_is_built():
         say(TODO, "the guardian app is not built. Run: python tools/pathguide.py setup")
@@ -444,10 +555,10 @@ def cmd_start(args):
 
 
 def cmd_send(args):
-    cfg = read_config(args.config)
-    if cfg is None:
-        say(TODO, "no config yet. Run: python tools/pathguide.py setup")
+    if not have_settings(args):
+        say(TODO, "no settings yet. Run: python tools/pathguide.py setup")
         return 1
+    cfg = effective_config(args)
     route = json.loads((REPO / "tools" / "mock-route" / "route.json").read_text(encoding="utf-8"))["points"]
     lat, lon = route[3]
     base = {"lat": lat, "lon": lon, "source": "mock"}
@@ -469,11 +580,15 @@ def cmd_send(args):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to config.json (default: alerts/config.json)")
+    p.add_argument("--env", default=str(ENV_FILE), help="path to the .env file (default: .env in the repository folder)")
+    p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to an older config.json, still read if present (default: alerts/config.json)")
     sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("setup", help="check tools, create or complete config.json, install and build the app")
+    s = sub.add_parser("setup", help="check tools, create or complete .env, install and build the app")
     s.add_argument("--bot-token", help="the BotFather token (otherwise you are asked, with hidden typing)")
     s.add_argument("--no-build", action="store_true", help="skip npm install and the app build")
+    s.add_argument("--windows-app", action="store_true", help="also write the Windows desktop app's alert-bot.json (bot address and device key)")
+    s.add_argument("--firmware", action="store_true", help="also write firmware/pathguide/secrets.h from the Wi-Fi settings in .env")
+    s.add_argument("--force", action="store_true", help="with --firmware: replace an existing secrets.h")
     ck = sub.add_parser("check", help="report what is ready and what is running")
     ck.add_argument("--no-network", action="store_true", help="do not ask Telegram whether the bot token works")
     st = sub.add_parser("start", help="start the bot (which serves the app)")

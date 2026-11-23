@@ -66,7 +66,7 @@ docs/                   spec, architecture, protocol, hardware, model, testing, 
 
 ```bash
 # Alert bot
-cd alerts && python alert_bot.py                 # needs config.json (copy config.example.json)
+cd alerts && python alert_bot.py                 # needs .env (python tools/pathguide.py setup creates it)
 cd alerts && python tests/test_alert_bot.py      # end-to-end tests, no internet needed
 python tools/pathguide.py setup|check|start        # set up, check and run the bot and guardian app (see docs/RUN-AND-TEST.md)
 python tools/test_pathguide.py                   # tests for that helper
@@ -96,7 +96,7 @@ dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x6
    Never rename them during a sprint.
 3. **Backward compatible commands.** `MOTOR,<ms>`, `FLASH,0` and `FLASH,1` must keep working. Add new forms; don't replace old ones.
 4. **No secrets in git.** Wi-Fi password, bot token, pair code and device key go in gitignored files
-   (`firmware/pathguide/secrets.h`, `alerts/config.json`).
+   (`.env`, which also feeds `firmware/pathguide/secrets.h` and the Windows app's `alert-bot.json`; older: `alerts/config.json`).
 5. **Keep a known-good build.** Before a demo, tag the last working firmware and server (`git tag demo-YYYYMMDD`).
    No new features within 12 hours of a demo, only fixes.
 6. **Don't invent facts about hardware or the server.** If something is marked UNKNOWN in the docs, ask; don't assume.

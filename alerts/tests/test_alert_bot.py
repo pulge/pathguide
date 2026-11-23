@@ -540,6 +540,50 @@ class AlertBotTest(unittest.TestCase):
         self.assertTrue(used, "no pointers found: the pattern is out of date")
         self.assertLessEqual(used, set(TOPICS), "a pointer names a topic that does not exist")
 
+    def test_env_files_are_read_simply(self):
+        from pathguide_alerts.config import parse_env_text
+        text = "\ufeff# a comment\n\nPATHGUIDE_BOT_TOKEN=123:abc-DEF\nexport PATHGUIDE_PAIR_CODE = \"482 100\"\nPATHGUIDE_X='single'\nNOEQUALS\nPATHGUIDE_URL=http://a/b?c=d\n"
+        got = parse_env_text(text.lstrip("\ufeff"))
+        self.assertEqual(got, {"PATHGUIDE_BOT_TOKEN": "123:abc-DEF", "PATHGUIDE_PAIR_CODE": "482 100", "PATHGUIDE_X": "single",
+                               "PATHGUIDE_URL": "http://a/b?c=d"})
+
+    def test_settings_come_from_config_then_env_file_then_real_environment(self):
+        from pathguide_alerts.config import load_config
+        d = Path(self.tmp.name)
+        (d / "c.json").write_text(json.dumps({"bot_token": "from-config", "listen_port": 1111, "offline_after_sec": 5}), encoding="utf-8")
+        (d / ".env").write_text("PATHGUIDE_BOT_TOKEN=from-env-file\nPATHGUIDE_OFFLINE_AFTER_SEC=\nPATHGUIDE_PAIR_CODE=777777\n", encoding="utf-8")
+        cfg = load_config(d / "c.json", env_file=d / ".env", environ={})
+        self.assertEqual((cfg["bot_token"], cfg["pair_code"]), ("from-env-file", "777777"))  # .env beats config.json
+        self.assertEqual((cfg["listen_port"], cfg["offline_after_sec"]), (1111, 5))  # a blank line in .env does not wipe out the config.json value
+        cfg = load_config(d / "c.json", env_file=d / ".env", environ={"PATHGUIDE_BOT_TOKEN": "from-real-env"})
+        self.assertEqual(cfg["bot_token"], "from-real-env")  # a real environment variable beats .env
+        self.assertEqual(load_config(d / "missing.json", env_file=d / "missing.env", environ={})["listen_port"], 8787)  # neither file is needed
+
+    def test_environment_values_get_the_right_type(self):
+        from pathguide_alerts.config import load_config
+        d = Path(self.tmp.name)
+        env = {"PATHGUIDE_ACCEPT_MOCK_EVENTS": "false", "PATHGUIDE_LISTEN_PORT": "9000", "PATHGUIDE_ADMIN_CHAT_IDS": "5, 6 ,,7"}
+        cfg = load_config(d / "none.json", env_file=d / "none.env", environ=env)
+        self.assertIs(cfg["accept_mock_events"], False)  # the text "false" must not become True
+        self.assertEqual((cfg["listen_port"], cfg["admin_chat_ids"]), (9000, ["5", "6", "7"]))
+        for text, want in (("TRUE", True), ("yes", True), ("0", False), ("Off", False)):
+            self.assertIs(load_config(d / "none.json", env_file=d / "none.env", environ={"PATHGUIDE_ACCEPT_MOCK_EVENTS": text})["accept_mock_events"], want)
+        with self.assertRaisesRegex(ValueError, "PATHGUIDE_ACCEPT_MOCK_EVENTS must be true or false"):
+            load_config(d / "none.json", env_file=d / "none.env", environ={"PATHGUIDE_ACCEPT_MOCK_EVENTS": "maybe"})
+        with self.assertRaisesRegex(ValueError, "PATHGUIDE_LISTEN_PORT must be a whole number"):
+            load_config(d / "none.json", env_file=d / "none.env", environ={"PATHGUIDE_LISTEN_PORT": "eighty"})
+
+    def test_one_data_folder_and_a_chosen_env_file(self):
+        from pathguide_alerts.config import load_config
+        d = Path(self.tmp.name)
+        cfg = load_config(d / "none.json", env_file=d / "none.env", environ={"PATHGUIDE_DATA_DIR": str(d / "disk")})
+        self.assertEqual([Path(cfg[k]) for k in ("data_file", "guardians_file", "settings_file")],
+                         [d / "disk" / "caregivers.json", d / "disk" / "guardians.json", d / "disk" / "settings.json"])
+        cfg = load_config(d / "none.json", env_file=d / "none.env", environ={"PATHGUIDE_DATA_DIR": str(d / "disk"), "PATHGUIDE_DATA_FILE": "mine.json"})
+        self.assertEqual(cfg["data_file"], "mine.json")  # an explicit file name still wins
+        (d / "elsewhere.env").write_text("PATHGUIDE_BOT_TOKEN=chosen\n", encoding="utf-8")
+        self.assertEqual(load_config(d / "none.json", environ={"PATHGUIDE_ENV_FILE": str(d / "elsewhere.env")})["bot_token"], "chosen")
+
     def test_mock_events_can_be_turned_off(self):
         self.assertEqual(self.post({"type": "heartbeat", "source": "mock"}), 200)
         self.bot.cfg["accept_mock_events"] = False

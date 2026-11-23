@@ -64,7 +64,7 @@ For a polished demo this is enough. Before real use, the known gaps are: session
 
 ## Changes a cloud host needs (not built yet)
 
-- Read the settings from environment variables as well as `config.json` (bot token, pair code, device key, accept test data), and take the port from the host's `PORT`.
+- **Settings from environment variables: done.** Every setting can be a `PATHGUIDE_...` variable (a real one, or a line in `.env`), including `PATHGUIDE_DATA_DIR` for the folder on a lasting disk. Still to do: map the host's own `PORT` to `PATHGUIDE_LISTEN_PORT` in the container start command (reading `PORT` automatically was left out on purpose, because other tools set it on a developer's computer).
 - Listen on all interfaces behind the host's HTTPS, and keep the three state files on a lasting disk (a path from an environment variable).
 - A Dockerfile that builds the app with Node, then runs the bot with Python, and a `render.yaml` for option C.
 - Trust the host's proxy header for the client address if a per-address limit is ever added.

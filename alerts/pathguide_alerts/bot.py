@@ -454,7 +454,7 @@ class AlertBot:
         except FileNotFoundError:
             pass
         except (ValueError, AttributeError, OSError) as e:
-            log(f"can't read {self.settings_path}: {e}; using config.json values")
+            log(f"can't read {self.settings_path}: {e}; using the values from .env and config.json")
 
     def set_accept_mock(self, value):
         """Turn acceptance of test data (source "mock") on or off, and keep the choice across restarts."""
@@ -505,7 +505,7 @@ class AlertBot:
             if actor_chat_id != self.owner:
                 return 403, "only the owner can remove an admin"
             if str(target) in {str(c) for c in self.cfg.get("admin_chat_ids", [])}:
-                return 400, "this admin is set in config.json (admin_chat_ids); remove it there"
+                return 400, "this admin is set in .env (PATHGUIDE_ADMIN_CHAT_IDS) or config.json; change it there"
             if target not in self.admins:
                 return 200, "was not an admin"
             self.admins.discard(target)
@@ -527,7 +527,7 @@ class AlertBot:
         key_detail = ("Set. The PathGuide server must send it as X-Device-Key." if key_ok else "Not set, or still the example value from the repository: any device on the network can post events. Set device_key.")
         checks = [
             ("telegram", "ok" if cfg.get("bot_token") else "todo", "Telegram bot",
-             "The bot token is set." if cfg.get("bot_token") else "Set bot_token in alerts/config.json."),
+             "The bot token is set." if cfg.get("bot_token") else "Set PATHGUIDE_BOT_TOKEN in .env."),
             ("caregivers", "ok" if self.caregivers else "todo", "Caregivers",
              f"{len(self.caregivers)} paired." if self.caregivers else "Nobody is paired. Send /start and the pair code to the bot in Telegram."),
             ("pair_code", "ok" if pair_ok else "warn", "Pair code", pair_detail),

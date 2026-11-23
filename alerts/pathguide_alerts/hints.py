@@ -39,7 +39,7 @@ def explain(err):
     topic = telegram_topic(err)
     meaning = {
         "T1": "The bot cannot talk to Telegram (internet, DNS, or a Wi-Fi sign-in page).",
-        "T2": "Telegram rejected the bot token. Copy it again from @BotFather into bot_token.",
+        "T2": "Telegram rejected the bot token. Copy it again from @BotFather into PATHGUIDE_BOT_TOKEN in .env.",
         "T3": "Another program is polling Telegram with this same bot token. Stop the other one.",
         "T6": "Telegram would not deliver to that chat. The person may need to send /start to the bot again.",
     }[topic]

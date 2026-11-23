@@ -3,15 +3,18 @@
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pathguide  # noqa: E402
+from pathguide_alerts.config import read_env_file  # noqa: E402
 
 
 def stub_server(status, body):
@@ -34,6 +37,26 @@ def stub_server(status, body):
 
 
 class PathguideToolTest(unittest.TestCase):
+    def setUp(self):
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("PATHGUIDE_")}
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        clean["LOCALAPPDATA"] = str(self.dir / "localappdata")  # the Windows app's folder is a temporary one
+        patcher = mock.patch.dict(os.environ, clean, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.tmp.cleanup)
+        firmware = mock.patch.object(pathguide, "FIRMWARE_DIR", self.dir / "firmware")
+        firmware.start()
+        self.addCleanup(firmware.stop)
+        (self.dir / "firmware").mkdir()
+        self.env = self.dir / ".env"
+        self.config = self.dir / "config.json"
+
+    def cli(self, *argv):
+        """Run the helper against this test's own .env and config.json."""
+        return self.run_cli("--env", str(self.env), "--config", str(self.config), *argv)
+
     def run_cli(self, *argv):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -76,25 +99,96 @@ class PathguideToolTest(unittest.TestCase):
         self.assertEqual(pathguide.TUNNEL_URL.search(line).group(0), "https://heather-donald-choose-final.trycloudflare.com")
         self.assertIsNone(pathguide.TUNNEL_URL.search("INF Requesting new quick Tunnel on trycloudflare.com..."))
 
-    def test_setup_creates_a_config_with_generated_keys_and_prints_no_secrets(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "config.json"
-            code, out = self.run_cli("--config", str(path), "setup", "--bot-token", "999:VERY-SECRET-TOKEN", "--no-build")
-            cfg = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(cfg["bot_token"], "999:VERY-SECRET-TOKEN")
-        self.assertGreaterEqual(len(cfg["device_key"]), 20)
-        self.assertEqual(len(cfg["pair_code"]), 6)
+    def test_setup_creates_env_with_generated_keys_and_prints_no_secrets(self):
+        code, out = self.cli("setup", "--bot-token", "999:VERY-SECRET-TOKEN", "--no-build")
+        env = read_env_file(self.env)
+        self.assertEqual(env["PATHGUIDE_BOT_TOKEN"], "999:VERY-SECRET-TOKEN")
+        self.assertGreaterEqual(len(env["PATHGUIDE_DEVICE_KEY"]), 20)
+        self.assertRegex(env["PATHGUIDE_PAIR_CODE"], r"^\d{6}$")
         self.assertNotIn("VERY-SECRET-TOKEN", out)
-        self.assertNotIn(cfg["device_key"], out)
+        self.assertNotIn(env["PATHGUIDE_DEVICE_KEY"], out)
         self.assertIn("generated device_key and pair_code", out)
+        self.assertIn("PATHGUIDE_LISTEN_PORT=8787", self.env.read_text(encoding="utf-8"))  # the rest of the template is kept, with its comments
+        self.assertIn("# PathGuide settings", self.env.read_text(encoding="utf-8"))
 
     def test_setup_keeps_what_is_already_set(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "config.json"
-            path.write_text(json.dumps({"bot_token": "t", "device_key": "keep-me", "pair_code": "123456"}), encoding="utf-8")
-            self.run_cli("--config", str(path), "setup", "--no-build")
-            cfg = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual((cfg["device_key"], cfg["pair_code"]), ("keep-me", "123456"))
+        self.env.write_text("PATHGUIDE_BOT_TOKEN=t\nPATHGUIDE_DEVICE_KEY=keep-me\nPATHGUIDE_PAIR_CODE=123456\n# my note\n", encoding="utf-8")
+        self.cli("setup", "--no-build")
+        env = read_env_file(self.env)
+        self.assertEqual((env["PATHGUIDE_DEVICE_KEY"], env["PATHGUIDE_PAIR_CODE"]), ("keep-me", "123456"))
+        self.assertIn("# my note", self.env.read_text(encoding="utf-8"))
+
+    def test_setup_carries_an_older_config_json_into_env_and_leaves_it_alone(self):
+        original = json.dumps({"bot_token": "111:FROM-OLD-CONFIG", "pair_code": "135790", "device_key": "old-real-key",
+                               "listen_port": 8790, "accept_mock_events": False, "admin_chat_ids": ["5", "6"]})
+        self.config.write_text(original, encoding="utf-8")
+        code, out = self.cli("setup", "--no-build")
+        env = read_env_file(self.env)
+        self.assertEqual((env["PATHGUIDE_BOT_TOKEN"], env["PATHGUIDE_PAIR_CODE"], env["PATHGUIDE_DEVICE_KEY"]),
+                         ("111:FROM-OLD-CONFIG", "135790", "old-real-key"))
+        self.assertEqual((env["PATHGUIDE_LISTEN_PORT"], env["PATHGUIDE_ACCEPT_MOCK_EVENTS"], env["PATHGUIDE_ADMIN_CHAT_IDS"]), ("8790", "false", "5,6"))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), original)  # the old file is not touched
+        self.assertNotIn("FROM-OLD-CONFIG", out)
+        self.assertNotIn("generated", out)  # nothing needed generating: the old values were real
+
+    def test_setup_does_not_carry_the_public_example_values(self):
+        self.config.write_text(pathguide.EXAMPLE_CONFIG.read_text(encoding="utf-8"), encoding="utf-8")
+        self.cli("setup", "--bot-token", "1:t", "--no-build")
+        env = read_env_file(self.env)
+        example = json.loads(pathguide.EXAMPLE_CONFIG.read_text(encoding="utf-8"))
+        self.assertNotEqual(env["PATHGUIDE_PAIR_CODE"], example["pair_code"])
+        self.assertNotEqual(env["PATHGUIDE_DEVICE_KEY"], example["device_key"])
+
+    def test_windows_app_file_is_written_from_env_and_checked(self):
+        self.cli("setup", "--bot-token", "1:t", "--no-build", "--windows-app")
+        saved = json.loads((self.dir / "localappdata" / "Pathguide" / "alert-bot.json").read_text(encoding="utf-8"))
+        env = read_env_file(self.env)
+        self.assertEqual(saved, {"url": "http://127.0.0.1:8787", "deviceKey": env["PATHGUIDE_DEVICE_KEY"]})
+        cfg = pathguide.load_config(self.config, env_file=self.env)
+        self.assertEqual(pathguide.windows_app_state(cfg)[0], pathguide.OK)
+        saved["deviceKey"] = "someone-changed-it"
+        (self.dir / "localappdata" / "Pathguide" / "alert-bot.json").write_text(json.dumps(saved), encoding="utf-8")
+        mark, text = pathguide.windows_app_state(cfg)
+        self.assertEqual(mark, pathguide.WARN)
+        self.assertIn("DIFFERENT", text)
+        self.assertNotIn("someone-changed-it", text)  # keys are compared, never shown
+        self.assertNotIn(env["PATHGUIDE_DEVICE_KEY"], text)
+
+    def test_windows_app_file_uses_the_bot_address_from_env(self):
+        self.env.write_text("PATHGUIDE_BOT_TOKEN=t\nPATHGUIDE_DEVICE_KEY=k\nPATHGUIDE_PAIR_CODE=123456\nPATHGUIDE_BOT_URL=https://pathguide.example.com\n", encoding="utf-8")
+        self.cli("setup", "--no-build", "--windows-app")
+        saved = json.loads((self.dir / "localappdata" / "Pathguide" / "alert-bot.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["url"], "https://pathguide.example.com")
+
+    def test_firmware_secrets_are_written_escaped_and_never_overwritten_without_force(self):
+        self.env.write_text('PATHGUIDE_BOT_TOKEN=t\nPATHGUIDE_DEVICE_KEY=k\nPATHGUIDE_PAIR_CODE=123456\n'
+                            'PATHGUIDE_WIFI_SSID=My "Home" Wi-Fi\nPATHGUIDE_WIFI_PASSWORD=pa\\ss"word\n', encoding="utf-8")
+        code, out = self.cli("setup", "--no-build", "--firmware")
+        header = (self.dir / "firmware" / "secrets.h").read_text(encoding="utf-8")
+        self.assertIn('#define SECRET_WIFI_SSID "My \\"Home\\" Wi-Fi"', header)
+        self.assertIn('#define SECRET_WIFI_PASS "pa\\\\ss\\"word"', header)
+        self.assertNotIn("pa\\ss", out)  # the password is not printed
+        (self.dir / "firmware" / "secrets.h").write_text("// hand edited\n", encoding="utf-8")
+        code, out = self.cli("setup", "--no-build", "--firmware")
+        self.assertEqual((self.dir / "firmware" / "secrets.h").read_text(encoding="utf-8"), "// hand edited\n")
+        self.assertIn("left alone", out)
+        self.cli("setup", "--no-build", "--firmware", "--force")
+        self.assertIn("SECRET_WIFI_SSID", (self.dir / "firmware" / "secrets.h").read_text(encoding="utf-8"))
+
+    def test_firmware_secrets_need_both_wifi_settings(self):
+        self.env.write_text("PATHGUIDE_BOT_TOKEN=t\nPATHGUIDE_DEVICE_KEY=k\nPATHGUIDE_PAIR_CODE=123456\nPATHGUIDE_WIFI_SSID=OnlyAName\n", encoding="utf-8")
+        code, out = self.cli("setup", "--no-build", "--firmware")
+        self.assertFalse((self.dir / "firmware" / "secrets.h").exists())
+        self.assertIn("not both set", out)
+
+    def test_the_effective_settings_follow_the_documented_order(self):
+        self.config.write_text(json.dumps({"bot_token": "from-config", "listen_port": 1111}), encoding="utf-8")
+        self.env.write_text("PATHGUIDE_BOT_TOKEN=from-env-file\n", encoding="utf-8")
+        args = type("A", (), {"config": str(self.config), "env": str(self.env)})()
+        cfg = pathguide.effective_config(args)
+        self.assertEqual((cfg["bot_token"], cfg["listen_port"]), ("from-env-file", 1111))  # .env beats config.json; the rest still comes through
+        with mock.patch.dict(os.environ, {"PATHGUIDE_BOT_TOKEN": "from-real-env"}):
+            self.assertEqual(pathguide.effective_config(args)["bot_token"], "from-real-env")  # a real variable beats both
 
     def test_the_public_example_values_are_replaced_not_kept(self):
         example = json.loads(pathguide.EXAMPLE_CONFIG.read_text(encoding="utf-8"))
@@ -154,7 +248,7 @@ class PathguideToolTest(unittest.TestCase):
     def test_start_dry_run_changes_nothing_and_needs_a_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             missing = Path(tmp) / "none.json"
-            code, out = self.run_cli("--config", str(missing), "start", "--dry-run")
+            code, out = self.run_cli("--env", str(Path(tmp) / "none.env"), "--config", str(missing), "start", "--dry-run")
             self.assertEqual(code, 1)
             self.assertIn("setup", out)
 
