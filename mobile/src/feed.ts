@@ -100,7 +100,7 @@ function clock(ts: number): string {
 export function renderFeed(
   list: HTMLElement,
   events: FeedEvent[], // newest first
-  handlers: { onAck: (id: string) => void; onSelect: (ev: FeedEvent) => void },
+  handlers: { onSelect: (ev: FeedEvent) => void },
 ): void {
   list.replaceChildren();
   if (events.length === 0) {
@@ -127,20 +127,12 @@ export function renderFeed(
     text.addEventListener("click", () => handlers.onSelect(ev));
     li.append(text);
 
-    if (ev.type === "sos") {
-      if (ev.ack) {
-        const done = document.createElement("span");
-        done.className = "acked";
-        done.textContent = `Acknowledged by ${ev.ack.by}`;
-        li.append(done);
-      } else {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.textContent = "I'm responding";
-        btn.addEventListener("click", () => handlers.onAck(ev.id));
-        li.append(btn);
-      }
-    }
+    if (ev.type === "sos" && ev.ack) {
+      const done = document.createElement("span");
+      done.className = "acked";
+      done.textContent = `Acknowledged by ${ev.ack.by}`;
+      li.append(done);
+    } // an SOS that is still open is acknowledged from the red block at the top of the panel
     list.append(li);
   }
 }

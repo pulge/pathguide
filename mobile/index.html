@@ -3,52 +3,88 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b5fff" />
+    <meta name="theme-color" content="#1F5EFF" />
     <title>PathGuide Guardian</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   </head>
   <body>
-    <header class="bar">
-      <h1>PathGuide</h1>
-      <span id="mode" class="badge">Mock mode</span>
-    </header>
-    <section id="privacy" class="connect privacy" hidden aria-label="Privacy notice">
-      <h2>About location data</h2>
-      <p>PathGuide shows you where the wearer is, their battery level, and alerts such as SOS, offline and obstacle warnings, so you can look after them.</p>
-      <ul>
-        <li>Only caregivers paired in the PathGuide Telegram bot can sign in.</li>
-        <li>The latest position and recent alerts are kept in memory on the team's computer. They are not saved as a trail, and they are cleared when the bot restarts.</li>
-        <li>Alerts, including a position, also reach caregivers through Telegram.</li>
-        <li>Use this only to help the wearer. Do not share screenshots or codes.</li>
-        <li>To stop, tap Sign out, or send /unpair in Telegram to remove all your phones.</li>
-      </ul>
-      <p>The wearer, or their parent or guardian, must have agreed to this. Ask the PathGuide team if you are not sure.</p>
-      <button id="privacy-ok" type="button">I understand</button>
-    </section>
-    <form id="connect" class="connect" hidden>
-      <label for="token">Code from Telegram</label>
-      <input id="token" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="PG-1234" required />
-      <button type="submit">Connect</button>
-      <small>Send <b>/appcode</b> to the PathGuide bot in Telegram to get a code.</small>
-      <p id="connect-msg" role="alert"></p>
-    </form>
     <div id="map" role="application" aria-label="Wearer location map"></div>
-    <section class="feed" aria-label="Alerts">
-      <div id="sim" class="sim" role="group" aria-label="Mock controls">
-        <span>Simulate:</span>
-        <button type="button" data-sim="sos">SOS</button>
-        <button type="button" data-sim="hazard">Obstacle</button>
-        <button type="button" data-sim="battery">Low battery</button>
+
+    <div class="controls" role="group" aria-label="Map controls">
+      <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+      <button id="zoom-out" type="button" aria-label="Zoom out">&minus;</button>
+      <button id="follow" type="button" aria-label="Follow the wearer" aria-pressed="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Read by screen readers only when the state changes, not every second. -->
+    <p id="announce" class="sr-only" aria-live="polite"></p>
+
+    <aside id="sheet" class="sheet" aria-label="Wearer status">
+      <button id="handle" class="handle" type="button" aria-expanded="false" aria-controls="more" aria-label="Show alerts"><span></span></button>
+
+      <header class="head">
+        <h1>PathGuide</h1>
+        <span id="mock-tag" class="tag" hidden>Mock mode</span>
+        <span id="chip" class="chip notconnected">Not connected</span>
+      </header>
+
+      <section id="privacy" class="box" hidden aria-label="Privacy notice">
+        <h2 class="sec">About location data</h2>
+        <p>PathGuide shows you where the wearer is, their battery level, and alerts such as SOS, offline and obstacle warnings, so you can look after them.</p>
+        <ul>
+          <li>Only caregivers paired in the PathGuide Telegram bot can sign in.</li>
+          <li>The latest position and recent alerts are kept in memory on the team's computer. They are not saved as a trail, and they are cleared when the bot restarts.</li>
+          <li>Alerts, including a position, also reach caregivers through Telegram.</li>
+          <li>Use this only to help the wearer. Do not share screenshots or codes.</li>
+          <li>To stop, tap Sign out, or send /unpair in Telegram to remove all your phones.</li>
+        </ul>
+        <p>The wearer, or their parent or guardian, must have agreed to this. Ask the PathGuide team if you are not sure.</p>
+        <button id="privacy-ok" class="primary" type="button">I understand</button>
+      </section>
+
+      <form id="connect" class="box" hidden>
+        <label for="token">Code from Telegram</label>
+        <input id="token" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="PG-1234" required />
+        <button class="primary" type="submit">Connect</button>
+        <small>Send <b>/appcode</b> to the PathGuide bot in Telegram to get a code.</small>
+        <p id="connect-msg" class="problem" role="alert"></p>
+      </form>
+
+      <section id="sos-block" class="sos-block" hidden aria-label="SOS">
+        <h2>SOS pressed</h2>
+        <p id="sos-text"></p>
+        <button id="sos-ack" class="danger" type="button">Acknowledge SOS</button>
+      </section>
+
+      <h2 id="headline" class="headline">Connect to your wearer</h2>
+      <p id="status" class="status"></p>
+      <dl class="facts">
+        <div><dt>Last update</dt><dd id="fact-age">-</dd></div>
+        <div><dt>Battery</dt><dd id="fact-batt">-</dd></div>
+      </dl>
+
+      <div id="more" class="more">
+        <h2 class="sec">Alerts</h2>
+        <ul id="feed"></ul>
+        <div id="sim" class="sim" role="group" aria-label="Mock controls" hidden>
+          <button id="toggle" type="button">Drop signal</button>
+          <button type="button" data-sim="sos">Trigger SOS</button>
+          <button type="button" data-sim="hazard">Obstacle</button>
+          <button type="button" data-sim="battery">Low battery</button>
+        </div>
       </div>
-      <ul id="feed" aria-live="polite"></ul>
-    </section>
-    <footer class="panel">
-      <p id="status" aria-live="polite">Waiting for the first update...</p>
-      <a id="alt-link" hidden></a>
-      <button id="signout" type="button" hidden>Sign out</button>
-      <button id="toggle" type="button">Stop updates</button>
-    </footer>
+      <div class="foot">
+        <a id="alt-link" hidden></a>
+        <button id="signout" type="button" hidden>Sign out</button>
+      </div>
+    </aside>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

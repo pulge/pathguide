@@ -1,5 +1,7 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "@fontsource/atkinson-hyperlegible/latin-400.css";
+import "@fontsource/atkinson-hyperlegible/latin-700.css";
 import "./style.css";
 import { renderFeed, type FeedEvent } from "./feed";
 import { HttpSource } from "./http-source";
@@ -8,11 +10,21 @@ import { ROUTE } from "./mock";
 import type { Snapshot, Source } from "./source";
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const sheetEl = $("sheet");
+const handleEl = $<HTMLButtonElement>("handle");
+const chipEl = $("chip");
+const mockTagEl = $("mock-tag");
+const headlineEl = $("headline");
 const statusEl = $("status");
-const toggleEl = $<HTMLButtonElement>("toggle");
+const factAgeEl = $("fact-age");
+const factBattEl = $("fact-batt");
+const sosBlockEl = $("sos-block");
+const sosTextEl = $("sos-text");
+const sosAckEl = $<HTMLButtonElement>("sos-ack");
 const feedEl = $("feed");
-const modeEl = $("mode");
 const simEl = $("sim");
+const toggleEl = $<HTMLButtonElement>("toggle");
+const followEl = $<HTMLButtonElement>("follow");
 const connectEl = $<HTMLFormElement>("connect");
 const tokenEl = $<HTMLInputElement>("token");
 const connectMsgEl = $("connect-msg");
@@ -20,6 +32,7 @@ const privacyEl = $("privacy");
 const privacyOkEl = $<HTMLButtonElement>("privacy-ok");
 const signoutEl = $<HTMLButtonElement>("signout");
 const altLinkEl = $<HTMLAnchorElement>("alt-link");
+const announceEl = $("announce");
 
 // Bump the number when the notice wording changes, so everyone sees the new text once.
 const PRIVACY_KEY = "pathguide.privacyAck.v1";
@@ -31,18 +44,53 @@ function privacyAcked(): boolean {
   }
 }
 
-const map = L.map("map");
+const LAPTOP_MIN_WIDTH = 820; // matches the CSS breakpoint
+const PANEL_RIGHT_EDGE = 16 + 372; // the laptop panel: inset plus width
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---- map ----
+const map = L.map("map", { zoomControl: false, minZoom: 4, maxZoom: 19 });
 map.fitBounds(L.latLngBounds(ROUTE), { padding: [30, 30] });
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: "&copy; OpenStreetMap contributors",
 }).addTo(map);
 
-const pinIcon = (stale: boolean) =>
-  L.divIcon({ className: "", html: `<div class="pin${stale ? " stale" : ""}"></div>`, iconSize: [18, 18] });
+type PinState = "live" | "stale" | "sos";
 let marker: L.Marker | null = null;
-let markerStale = false;
+let markerState: PinState | null = null;
+const pinIcon = (state: PinState) =>
+  L.divIcon({
+    className: "",
+    html: `<div class="pin ${state}"><span class="ring"></span><span class="dot"></span></div>`,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+  });
 
+// The pin sits in the middle of the free map area: right of the panel on a laptop, 34% from the top
+// on a phone, so the sheet never covers it.
+function followTo(at: L.LatLng): void {
+  const size = map.getSize();
+  const wide = window.innerWidth >= LAPTOP_MIN_WIDTH;
+  const wantX = wide ? PANEL_RIGHT_EDGE + (size.x - PANEL_RIGHT_EDGE) / 2 : size.x / 2;
+  const wantY = wide ? size.y / 2 : size.y * 0.34;
+  const zoom = map.getZoom();
+  const centre = map.project(at, zoom).subtract(L.point(wantX - size.x / 2, wantY - size.y / 2));
+  map.setView(map.unproject(centre, zoom), zoom, { animate: !reducedMotion, duration: 0.9, easeLinearity: 1 });
+}
+
+let following = true;
+function setFollowing(on: boolean): void {
+  following = on;
+  followEl.setAttribute("aria-pressed", String(on));
+  if (on && marker) followTo(marker.getLatLng());
+}
+map.on("dragstart", () => setFollowing(false));
+followEl.addEventListener("click", () => setFollowing(true));
+$("zoom-in").addEventListener("click", () => map.zoomIn());
+$("zoom-out").addEventListener("click", () => map.zoomOut());
+
+// ---- state ----
 let source: Source;
 let snapshot: Snapshot | null = null;
 let connected = true;
@@ -52,11 +100,116 @@ let events: FeedEvent[] = [];
 let note = "";
 let noteUntil = 0;
 
-/** Show the privacy notice first (live data only), then the code box when a sign-in is needed. */
-function syncSignIn(): void {
-  const needPrivacy = source.kind === "http" && !privacyAcked();
-  privacyEl.hidden = !needPrivacy;
-  connectEl.hidden = needPrivacy || !authNeeded;
+type Kind = "notconnected" | "live" | "nosignal" | "sos";
+interface View {
+  kind: Kind;
+  headline: string;
+  status: string;
+  age: string;
+  battery: string;
+  pin: PinState | null;
+  sos: FeedEvent | null;
+}
+
+const CHIP: Record<Kind, string> = { notconnected: "Not connected", live: "Live", nosignal: "No signal", sos: "SOS" };
+
+function agoText(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  return `${Math.floor(s / 3600)} h ago`;
+}
+
+function compute(): View {
+  const sos = events.find((e) => e.type === "sos" && !e.ack) ?? null;
+  const none = { age: "-", battery: "-", pin: null, sos } as const;
+
+  if (authNeeded) {
+    return { kind: "notconnected", headline: "Connect to your wearer", status: "Sign in to see where they are.", ...none };
+  }
+  if (!snapshot) {
+    return connected
+      ? { kind: "notconnected", headline: "Waiting for the wearer", status: "Waiting for the first update...", ...none }
+      : { kind: "notconnected", headline: "Cannot reach the server", status: connectionMessage || "Cannot reach the server.", ...none };
+  }
+
+  const battery = snapshot.battery === null ? "unknown" : `${snapshot.battery}%`;
+  const fix = snapshot.fix;
+  if (!fix) {
+    return {
+      kind: sos ? "sos" : "nosignal",
+      headline: sos ? "Needs help" : snapshot.online ? "Waiting for a position" : "No signal",
+      status: snapshot.online ? "Connected. The device has no GPS position yet." : "The device is not connected.",
+      age: "-", battery, pin: null, sos,
+    };
+  }
+
+  const ageMs = (snapshot.ageAtReceiptMs ?? 0) + (Date.now() - snapshot.receivedAt);
+  const stale = ageMs > source.staleAfterMs || !snapshot.online || !connected;
+  const seenAt = new Date(Date.now() - ageMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const why = !connected ? connectionMessage || "Cannot reach the server." : !snapshot.online ? "The device stopped reporting." : "No recent update.";
+  const base = { age: agoText(ageMs), battery, sos };
+  if (sos) {
+    return { kind: "sos", headline: "Needs help", status: stale ? `Last seen at ${seenAt}. ${why}` : "Position updating.", pin: "sos", ...base };
+  }
+  if (stale) return { kind: "nosignal", headline: "No signal", status: `Last seen at ${seenAt}. ${why}`, pin: "stale", ...base };
+  return { kind: "live", headline: "Online", status: "Position updating.", pin: "live", ...base };
+}
+
+function setText(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+let lastAnnounced = "";
+function render(): void {
+  const v = compute();
+  const testData = source.kind === "http" && snapshot?.source === "mock";
+  mockTagEl.hidden = source.kind === "http" && !testData;
+  setText(mockTagEl, source.kind === "mock" ? "Mock mode" : "Test data");
+  chipEl.className = `chip ${v.kind}`;
+  setText(chipEl, CHIP[v.kind]);
+  setText(headlineEl, v.headline);
+  setText(statusEl, note && Date.now() < noteUntil ? `${v.status} ${note}` : v.status);
+  setText(factAgeEl, v.age);
+  setText(factBattEl, v.battery);
+  const announce = `${CHIP[v.kind]}. ${v.headline}`;
+  if (announce !== lastAnnounced) {
+    lastAnnounced = announce;
+    announceEl.textContent = announce;
+  }
+
+  // the red SOS block stays visible even when the sheet is collapsed
+  sosBlockEl.hidden = v.sos === null;
+  if (v.sos) {
+    const when = new Date(v.sos.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    sosTextEl.textContent =
+      v.sos.lat !== null ? `Pressed at ${when}. The last known position is on the map.` : `Pressed at ${when}. No position yet.`;
+    sosAckEl.dataset.id = v.sos.id;
+  }
+
+  // pin: hidden until there is a position, then one of the three states
+  if (marker && v.pin === null) {
+    marker.remove();
+    marker = null;
+    markerState = null;
+  } else if (marker && v.pin && v.pin !== markerState) {
+    marker.setIcon(pinIcon(v.pin));
+    markerState = v.pin;
+  }
+
+  // a way out of whichever mode this is
+  if (source.kind === "mock") {
+    setText(altLinkEl, "Exit Mock mode");
+    altLinkEl.href = location.pathname;
+    altLinkEl.hidden = false;
+  } else if (!connected && !snapshot) {
+    setText(altLinkEl, "Preview in Mock mode");
+    altLinkEl.href = "?mock=1";
+    altLinkEl.hidden = false;
+  } else {
+    altLinkEl.hidden = true;
+  }
+  signoutEl.hidden = !(source.kind === "http" && !authNeeded && snapshot !== null);
 }
 
 function say(message: string): void {
@@ -64,13 +217,19 @@ function say(message: string): void {
   noteUntil = Date.now() + 5000;
 }
 
+/** Show the privacy notice first (live data only), then the code box when a sign-in is needed. */
+function syncSignIn(): void {
+  const needPrivacy = source.kind === "http" && !privacyAcked();
+  privacyEl.hidden = !needPrivacy;
+  connectEl.hidden = needPrivacy || !authNeeded;
+}
+
 function drawFeed(): void {
   renderFeed(feedEl, events, {
-    onAck: (id) => {
-      source.ack(id).catch(() => say("Could not send the acknowledgement. Try again."));
-    },
     onSelect: (ev) => {
-      if (ev.lat !== null && ev.lon !== null) map.setView([ev.lat, ev.lon], Math.max(map.getZoom(), 18));
+      if (ev.lat === null || ev.lon === null) return;
+      setFollowing(false);
+      map.setView([ev.lat, ev.lon], Math.max(map.getZoom(), 18));
     },
   });
 }
@@ -79,60 +238,25 @@ function onSnapshot(s: Snapshot): void {
   const first = snapshot?.fix == null;
   snapshot = s;
   if (!s.fix) return;
-  const at: L.LatLngExpression = [s.fix.lat, s.fix.lon];
-  if (!marker) marker = L.marker(at, { icon: pinIcon(false), keyboard: false }).addTo(map);
+  const at = L.latLng(s.fix.lat, s.fix.lon);
+  if (!marker) {
+    markerState = "live";
+    marker = L.marker(at, { icon: pinIcon("live"), keyboard: false, interactive: false }).addTo(map);
+  }
   marker.setLatLng(at);
   if (first && source.kind === "http") map.setView(at, 17); // a real wearer may be far from the sample area
-  else if (!map.getBounds().pad(-0.2).contains(at)) map.panTo(at);
+  if (following) followTo(at);
+  render();
 }
 
-function render(): void {
-  const mode =
-    source.kind === "mock" ? "Mock mode" : snapshot?.source === "mock" ? "Test data" : "Live";
-  if (modeEl.textContent !== mode) modeEl.textContent = mode;
-
-  let text: string;
-  let warn = false;
-  if (authNeeded) {
-    text = "Sign in to see the wearer.";
-  } else if (!snapshot) {
-    text = connectionMessage || "Waiting for the first update...";
-    warn = !connected;
-  } else if (!snapshot.fix) {
-    text = snapshot.online ? "Connected. Waiting for a GPS position." : "Waiting for the device to connect.";
-  } else {
-    const ageMs = (snapshot.ageAtReceiptMs ?? 0) + (Date.now() - snapshot.receivedAt);
-    const stale = ageMs > source.staleAfterMs || !snapshot.online || !connected;
-    const secs = Math.round(ageMs / 1000);
-    const batt = snapshot.battery === null ? "unknown" : `${snapshot.battery}%`;
-    if (marker && stale !== markerStale) {
-      marker.setIcon(pinIcon(stale));
-      markerStale = stale;
-    }
-    warn = stale;
-    if (!connected) text = `${connectionMessage} Showing the last update (${secs}s old). Battery ${batt}.`;
-    else if (!snapshot.online) text = `Device offline. Showing last known position (${secs}s old). Battery ${batt}.`;
-    else if (stale) text = `No update for ${secs}s. Showing last known position. Battery ${batt}.`;
-    else text = `Last update ${secs}s ago | Battery ${batt}`;
-  }
-  if (note && Date.now() < noteUntil) text += ` ${note}`;
-  statusEl.className = warn ? "stale" : "";
-  if (statusEl.textContent !== text) statusEl.textContent = text;
-
-  // A way out of whichever mode this is: leave the demo, or try the demo when the server is not there.
-  if (source.kind === "mock") {
-    altLinkEl.textContent = "Exit demo";
-    altLinkEl.href = location.pathname;
-    altLinkEl.hidden = false;
-  } else if (!connected && !snapshot) {
-    altLinkEl.textContent = "Demo with simulated data";
-    altLinkEl.href = "?mock=1";
-    altLinkEl.hidden = false;
-  } else {
-    altLinkEl.hidden = true;
-  }
-  signoutEl.hidden = !(source.kind === "http" && !authNeeded && snapshot !== null);
-}
+// ---- panel on a phone: the handle opens the alert list ----
+handleEl.addEventListener("click", () => {
+  const open = sheetEl.classList.toggle("open");
+  handleEl.setAttribute("aria-expanded", String(open));
+  handleEl.setAttribute("aria-label", open ? "Hide alerts" : "Show alerts");
+});
+// keep the map attribution above the sheet
+new ResizeObserver(() => document.documentElement.style.setProperty("--sheet-h", `${sheetEl.offsetHeight}px`)).observe(sheetEl);
 
 async function main(): Promise<void> {
   const forceMock = new URLSearchParams(location.search).get("mock") === "1";
@@ -143,19 +267,23 @@ async function main(): Promise<void> {
 
   const isMock = source.kind === "mock";
   simEl.hidden = !isMock;
-  toggleEl.hidden = !isMock;
   if (isMock) {
-    L.polyline(ROUTE, { color: "#0b5fff", weight: 3, opacity: 0.5, dashArray: "6 8" }).addTo(map);
+    L.polyline(ROUTE, { className: "route-case", interactive: false }).addTo(map);
+    L.polyline(ROUTE, { className: "route", interactive: false }).addTo(map);
     toggleEl.addEventListener("click", () => {
-      const resume = toggleEl.textContent === "Resume updates";
+      const resume = toggleEl.textContent === "Restore signal";
       source.setRunning?.(resume);
-      toggleEl.textContent = resume ? "Stop updates" : "Resume updates";
+      toggleEl.textContent = resume ? "Drop signal" : "Restore signal";
     });
     document.querySelectorAll<HTMLButtonElement>("[data-sim]").forEach((btn) =>
       btn.addEventListener("click", () => source.simulate?.(btn.dataset.sim as "sos" | "hazard" | "battery")),
     );
   }
 
+  sosAckEl.addEventListener("click", () => {
+    const id = sosAckEl.dataset.id;
+    if (id) source.ack(id).catch(() => say("Could not send the acknowledgement. Try again."));
+  });
   connectEl.addEventListener("submit", async (e) => {
     e.preventDefault();
     connectMsgEl.textContent = "Checking...";
@@ -163,14 +291,12 @@ async function main(): Promise<void> {
     connectMsgEl.textContent = problem;
     if (!problem) tokenEl.value = "";
   });
-
   privacyOkEl.addEventListener("click", () => {
     try {
       localStorage.setItem(PRIVACY_KEY, "1");
     } catch {
       /* not saved: the notice shows again next visit */
     }
-    privacyEl.hidden = true;
     syncSignIn();
   });
   signoutEl.addEventListener("click", () => {
@@ -178,6 +304,7 @@ async function main(): Promise<void> {
     events = [];
     drawFeed();
     void source.signOut?.();
+    render();
   });
   syncSignIn();
 
@@ -186,17 +313,20 @@ async function main(): Promise<void> {
     onEvents: (list) => {
       events = list;
       drawFeed();
+      render();
     },
     onAuthNeeded: (message) => {
       authNeeded = true;
       syncSignIn();
       if (message) connectMsgEl.textContent = message; // the 4 s poll must not wipe an error being read
+      render();
     },
     onConnection: (ok, message) => {
       connected = ok;
       connectionMessage = message ?? "";
       if (authNeeded && (ok || !snapshot)) authNeeded = false; // signed in, or nobody is there to sign in to
       syncSignIn();
+      render();
     },
   });
   setInterval(render, 1000);
