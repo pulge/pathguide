@@ -260,7 +260,7 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
             input.placeholder = "Name it, e.g. Home";
             input.value = p.label ?? "";
             input.setAttribute("aria-label", "Name for this place");
-            const save = el("button", "ghost", "Save name");
+            const save = el("button", "primary save", "Save name");
             save.type = "button";
             save.addEventListener("click", async () => {
               save.disabled = true;

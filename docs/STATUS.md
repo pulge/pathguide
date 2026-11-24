@@ -30,7 +30,7 @@ Handoff audit (2026-11-24): C# connector rechecked, **20/20 pass**, and its hook
 
 Admin now has Setup, Caregivers and Device tabs, a fixed header, and keyboard tab navigation. Frontend build and the browser checks pass. Updated Admin captures replace the old monolithic dialog in `screenshots/pathguide-showcase/` and its ZIP; phone captures are in `screenshots/admin-tabs/`. Sample data and fake Telegram only. Next: check on a real phone.
 
-Automated check totals in [[RUN-AND-TEST]], "Checks at a glance": 81 bot tests, 29 helper tests, 8 app tests, a 102-check browser flow, a 20-check test of the Windows app connector, and a real-tunnel check. The frontend build, browser flow, helper tests and connector checks were rerun on 2026-11-24; the other results are from the previous session. Firmware R-01 to R-04 and R-06 compile (Arduino CLI 1.6.0, ESP32 core 4.0.0, 84% flash) but have **not run on the band**. Socket cleanup warnings are REFACTOR A-04.
+Automated check totals in [[RUN-AND-TEST]], "Checks at a glance": 81 bot tests, 29 helper tests, 8 app tests, a 103-check browser flow, a 20-check test of the Windows app connector, and a real-tunnel check. The frontend build, browser flow, helper tests and connector checks were rerun on 2026-11-24; the other results are from the previous session. Firmware R-01 to R-04 and R-06 compile (Arduino CLI 1.6.0, ESP32 core 4.0.0, 84% flash) but have **not run on the band**. Socket cleanup warnings are REFACTOR A-04.
 
 | Item | State | Notes |
 |---|---|---|

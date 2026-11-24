@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- The Save buttons on the Admin page (offline warning, familiar routes, place names) are now filled in the primary colour with a pointer cursor and a shadow, so they are easy to see.
 - The Telegram messages are easier to read. Caregiver messages start with an icon and use short lines (SOS 🚨, offline 📴, back online ✅, low battery 🔋, obstacle 🚧, left the familiar routes 🧭, status 📊, commands 🤖, and so on). The wearer's guide and replies get line breaks but no emoji, on purpose: a screen reader reads an emoji aloud by its name. The voice clips were made again from the reformatted guide.
 - Familiar routes: the owner's switch now starts **on** (it started off). Nothing is recorded until the wearer says yes, so the wearer's consent is still the gate. The owner can switch it off in Admin, and `PATHGUIDE_ROUTE_LEARNING=false` starts it off. A choice already saved on a computer wins over the new default. The wearer's setup guide now asks about usual routes by default.
 - **Make a new pair code** now also shows a link (`https://t.me/<bot>?start=<code>`): the owner sends it to a caregiver, who taps it and taps Start, with no code to type. Like the wearer's setup link.
