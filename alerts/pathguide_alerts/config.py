@@ -32,6 +32,7 @@ DEFAULTS = {
     "hazard_repeat_sec": 60,    # same hazard kind is sent to caregivers at most this often
     "admin_chat_ids": [],        # Telegram chat ids that are admins besides the first caregiver who paired
     "voice_dir": "voice",               # voice clips for the wearer's guided setup (tools/make_voice_prompts.py makes them)
+    "route_learning": True,             # the owner's route learning switch starts on; nothing is recorded until the wearer says yes
     "routes_file": "routes.json",       # familiar routes: walks as grid cells and days, never a trail (gitignored)
     "settings_file": "settings.json",  # settings changed on the admin page (gitignored)
     "auth_mode": "auto",        # who must sign in: "auto" (not this computer), "always" (everyone), "off" (nobody; this computer only)

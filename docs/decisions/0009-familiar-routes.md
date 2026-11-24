@@ -23,7 +23,7 @@ The client wants the map to learn the wearer's usual routes and let guardians kn
 
 Pattern-based route recognition with these limits:
 
-- **Opt-in twice:** the owner switches it on, and the wearer says yes (a button in the setup guide, or `/learnroutes`). It records nothing otherwise.
+- **Opt-in by the wearer:** it records nothing until the wearer says yes (a button in the setup guide, or `/learnroutes`). The owner's switch started off; at the owner's request (2026-11-24) it now starts **on** (`PATHGUIDE_ROUTE_LEARNING=false` starts it off), and the owner can still switch it off at any time. The wearer's yes is the gate that matters.
 - **No trail:** a walk is stored as the set of ~28 m grid squares it crossed and its day. No exact coordinates, no times. Stops of 5 minutes or more are a square and a day.
 - **30 days:** older walks and stops are deleted.
 - **Deletable:** the wearer (`/forgetroutes`) or the owner (Admin) deletes everything and the yes is withdrawn; removing the wearer's phone does the same.

@@ -66,7 +66,7 @@ The free plan sleeps after 15 minutes without a visit, so keep a pinger on `/hea
 ## Showing the two features
 
 1. **Where the wearer is:** pair a real phone as in [[WEARER-SETUP]] and the pin follows it. To show a moving pin with nobody on a phone, switch the simulated wearer on: in the Render dashboard set `PATHGUIDE_FAKE_DEVICE` to `true` (locally, drop `-e PATHGUIDE_FAKE_DEVICE=false` or use `start --fake-device`).
-2. **The map learns the routes:** Admin, then Device, then Familiar routes: switch it on, press **Load sample walks (demo)**. The map draws the familiar route in blue and a frequent place in orange.
+2. **The map learns the routes:** Admin, then Device, then Familiar routes (it is on by default): press **Load sample walks (demo)**. The map draws the familiar route in blue and a frequent place in orange.
 3. **Being told when the wearer leaves them:** start the container without the simulated wearer by adding `-e PATHGUIDE_FAKE_DEVICE=false` to the `docker run` command, set minutes to 0 in the same Admin section, then run `python tools/pathguide.py send position 14.61 121.05`. Caregivers get "Away from familiar routes" in Telegram and in the app's alert feed.
 
 ## Settings

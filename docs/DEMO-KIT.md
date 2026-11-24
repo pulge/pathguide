@@ -66,9 +66,9 @@ Every permission, what to record and how to stop: `docs/INTEGRATION.md` line 128
 
 ## Optional: the map learns the wearer's usual routes
 
-Off until the owner switches it on **and** the wearer says yes. It keeps only a rough map (28 m squares) and the day, never a trail with times, for 30 days.
+The owner's switch is on by default, but nothing is recorded until the wearer says yes. It keeps only a rough map (28 m squares) and the day, never a trail with times, for 30 days.
 
-1. Admin, Device, Familiar routes: switch it on.
+1. Admin, Device, Familiar routes: check it says **On** (it is on by default).
 2. The wearer says yes: press 1 at "Usual routes" in the setup guide, or send `/learnroutes`. For a demo with no wearer phone, skip this and use step 3.
 3. Press **Load sample walks (demo)**. The map shows a blue corridor and an orange marker for a frequent place; name it in the list.
 4. Show a departure: run the bot without the simulated wearer (`python tools/pathguide.py start`), set minutes to 0 in the same section, then run `python tools/pathguide.py send position 14.61 121.05`. Caregivers get "Away from familiar routes" in Telegram and the app's alert feed.
@@ -95,7 +95,7 @@ All other settings can stay blank or at their defaults. The offline timeout, the
 - The start-up summary shows Telegram connected and your phone counted as a paired caregiver.
 - The test SOS reaches your phone with a map pin, and the app shows a red SOS block you can acknowledge.
 - `python tools/pathguide.py check` reports what is ready and what is running, any time you are unsure.
-- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 79 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
+- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 81 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
 
 ## If you are blocked
 

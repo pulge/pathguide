@@ -44,7 +44,7 @@ Each message has numbered buttons, one per line. A screen reader reads them alou
 | 3 | "This phone is paired. Step 2. Sharing your location..." with buttons **1. I started sharing**, **2. Read this again**, **3. I need help** | Do the next row, then come back |
 | 4 | In this chat, open the **plus** button (iPhone) or the **paperclip** (Android), choose **Location**, then **Share My Live Location**, and choose **for 8 hours**. **Not** "Send My Current Location" | Allow the permissions it asks for (see the table below) |
 | 5 | The bot answers "Your location is being shared. Your caregivers can now see where you are." and moves on by itself | Nothing |
-| 6 | (Only if route learning is switched on in Admin) "Step 3. Usual routes..." with **1. Yes, learn my routes** and **2. No, do not** | The wearer's own choice. It is their yes |
+| 6 | (Shown while the owner's route learning switch is on, which it is by default) "Step 3. Usual routes..." with **1. Yes, learn my routes** and **2. No, do not** | The wearer's own choice. It is their yes |
 | 7 | "Last step. Asking for help..." A big button is now at the bottom of the chat: **SOS - ask for help**, with **Repeat setup guide** and **Stop sharing location** | **1. I understand** |
 | 8 | "Setup finished. This phone is paired. Your location is shared..." | Done |
 

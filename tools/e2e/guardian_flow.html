@@ -149,9 +149,7 @@ async function enterCode(code) {
   $("admin-wearer-new").click();
   check("a wearer code is shown and the page says what to send", !!(await until(() => /^\d{6}$/.test($("admin-wearer-code").textContent) && /\/initialize/.test($("admin-result").textContent) && $("admin-result").textContent.includes($("admin-wearer-code").textContent))), $("admin-result").textContent);
   $("admin-tab-device").click();
-  check("the owner sees Familiar routes, switched off", shown($("admin-routes")) && $("admin-routes-on").getAttribute("aria-checked") === "false" && /Off\. Nothing is being kept/.test($("admin-routes-state").textContent), $("admin-routes-state").textContent);
-  $("admin-routes-on").click();
-  check("switching it on says it still needs the wearer's yes", !!(await until(() => $("admin-routes-on").getAttribute("aria-checked") === "true" && /not recording: the wearer has not said yes/.test($("admin-routes-state").textContent))), $("admin-routes-state").textContent);
+  check("the owner sees Familiar routes switched ON by default, not recording until the wearer says yes", shown($("admin-routes")) && $("admin-routes-on").getAttribute("aria-checked") === "true" && /not recording: the wearer has not said yes/.test($("admin-routes-state").textContent), $("admin-routes-state").textContent);
   $("admin-routes-sample").click();
   check("sample walks are added, and a frequent place is listed", !!(await until(() => /4 walks kept/.test($("admin-routes-state").textContent) && $("admin-places").children.length === 1)), $("admin-routes-state").textContent);
   const placeInput = $("admin-places").querySelector("input");
@@ -162,6 +160,10 @@ async function enterCode(code) {
   check("deleting asks for a second click first", /Click again/.test($("admin-routes-delete").textContent) && /4 walks kept/.test($("admin-routes-state").textContent));
   $("admin-routes-delete").click();
   check("the second click deletes everything", !!(await until(() => !/walks? kept/.test($("admin-routes-state").textContent) && $("admin-places").children.length === 0)), $("admin-routes-state").textContent);
+  $("admin-routes-on").click();
+  check("the owner can switch it off", !!(await until(() => $("admin-routes-on").getAttribute("aria-checked") === "false" && /Off\. Nothing is being kept/.test($("admin-routes-state").textContent))), $("admin-routes-state").textContent);
+  $("admin-routes-on").click();
+  check("and on again", !!(await until(() => $("admin-routes-on").getAttribute("aria-checked") === "true")));
   $("admin-msg").click();
   check("the Telegram test message reports who got it", !!(await until(() => /Sent to 2 of 2/.test($("admin-result").textContent))), $("admin-result").textContent);
   d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" }));

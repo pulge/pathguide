@@ -127,7 +127,7 @@ class AlertBotTest(unittest.TestCase):
                    auth_mode="always", guardians_file=str(Path(self.tmp.name) / "guardians.json"), app_dir=str(self.app_dir),
                    settings_file=str(Path(self.tmp.name) / "settings.json"),
                    routes_file=str(Path(self.tmp.name) / "routes.json"),
-                   voice_dir=str(self.make_voice_dir()),
+                   voice_dir=str(self.make_voice_dir()), route_learning=False,
                    data_file=str(Path(self.tmp.name) / "caregivers.json"))
         self.bot, self.server = alert_bot.start(cfg)
         self.events = f"http://127.0.0.1:{self.server.server_port}/event"
@@ -980,6 +980,18 @@ class AlertBotTest(unittest.TestCase):
         self.tg.text(77, "/start Demo2026", "Cy")
         self.assertTrue(wait_for(lambda: "77" in self.bot.caregivers))
 
+    def test_route_learning_is_on_by_default_in_the_bot_and_still_needs_the_wearers_yes(self):
+        bot, port, tg = self.extra_bot(route_learning=True)
+        try:
+            local = {"Host": f"127.0.0.1:{port}"}
+            self.assertEqual(self.call(port, "/api/routes", local)[1]["enabled"], True)
+            status = self.call(port, "/api/admin/overview", local)[1]["routes"]
+            self.assertEqual((status["enabled"], status["consent"], status["recording"], status["walks"]), (True, False, False, 0))
+            self.assertEqual(self.call(port, "/api/admin/routes/settings", local, method="POST", body={"enabled": False})[0], 200)  # the owner can switch it off
+            self.assertEqual(self.call(port, "/api/routes", local)[1]["enabled"], False)
+        finally:
+            bot.stop_event.set()
+
     def test_a_simulated_position_is_never_carried_into_real_use(self):
         self.post({"type": "heartbeat", "source": "mock", "lat": 14.597, "lon": 121.0338, "battery": 40})
         self.assertEqual(self.phone_fix()["source"], "mock")
@@ -1408,7 +1420,7 @@ class RouteLearnerTest(unittest.TestCase):
         self.routes = routes
         self.tmp = tempfile.TemporaryDirectory()
         self.path = Path(self.tmp.name) / "routes.json"
-        self.rl = routes.RouteLearner(self.path)
+        self.rl = routes.RouteLearner(self.path, enabled=False)   # most tests start from the owner's switch being off
         self.now = time.time()
 
     def tearDown(self):
@@ -1444,6 +1456,20 @@ class RouteLearnerTest(unittest.TestCase):
         self.assertEqual(len(self.rl.walks), 1)
         self.rl.set_enabled(False)  # switched off again: recording stops and a walk in progress is dropped
         self.assertFalse(self.rl.recording)
+
+    def test_the_owners_switch_starts_on_but_nothing_is_kept_until_the_wearer_says_yes(self):
+        self.rl = self.routes.RouteLearner(self.path)  # the default
+        self.assertEqual((self.rl.enabled, self.rl.recording), (True, False))
+        self.walk(3)
+        self.rl.tick(self.now + 99999)
+        self.assertEqual(self.rl.walks, [])  # on, but the wearer has not said yes: nothing is recorded
+        self.rl.give_consent("Wen")
+        self.walk(3)
+        self.rl.tick(self.now + 99999)
+        self.assertEqual(len(self.rl.walks), 1)
+        self.rl.set_enabled(False)  # the owner can still switch it off, and that choice is kept
+        self.assertFalse(self.routes.RouteLearner(self.path).enabled)
+        self.assertTrue(self.routes.RouteLearner(self.path.with_name("nothing-saved.json")).enabled)  # no saved choice: the default applies
 
     def test_three_walks_make_a_familiar_route_and_a_short_one_is_not_a_walk(self):
         self.on()
@@ -1539,7 +1565,7 @@ class RouteLearnerTest(unittest.TestCase):
         saved = json.loads(text)
         self.assertEqual(set(saved), {"v", "enabled", "consent", "settings", "walks", "stops", "labels"})
         self.assertEqual(set(saved["walks"][0]), {"day", "cells", "source"})
-        again = self.routes.RouteLearner(self.path)  # it survives a restart
+        again = self.routes.RouteLearner(self.path, enabled=False)  # it survives a restart
         self.assertEqual((again.enabled, again.consent["by"], len(again.walks)), (True, "Wen", 3))
         self.rl.walks.append({"day": "2001-01-01", "cells": [[1, 1]] * 6, "source": "phone"})
         self.rl.stops.append({"day": "2001-01-01", "cell": [1, 1]})
@@ -1570,10 +1596,10 @@ class RouteLearnerTest(unittest.TestCase):
 
     def test_a_damaged_file_is_ignored_not_fatal(self):
         self.path.write_text("{not json", encoding="utf-8")
-        again = self.routes.RouteLearner(self.path)
+        again = self.routes.RouteLearner(self.path, enabled=False)
         self.assertEqual((again.enabled, again.walks), (False, []))
         self.path.write_text(json.dumps({"enabled": True, "walks": ["x", {"day": 5}], "settings": {"depart_m": "far"}}), encoding="utf-8")
-        again = self.routes.RouteLearner(self.path)
+        again = self.routes.RouteLearner(self.path, enabled=False)
         self.assertEqual((again.walks, again.settings["depart_m"]), ([], 150))
 
 

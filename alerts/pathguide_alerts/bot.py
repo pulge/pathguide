@@ -52,7 +52,7 @@ class AlertBot:
         self.voice_dir = voice if voice.is_absolute() else HERE / voice
         self.onb = Onboarding(self)
         routes = Path(cfg.get("routes_file") or "routes.json")
-        self.routes = RouteLearner(routes if routes.is_absolute() else HERE / routes)
+        self.routes = RouteLearner(routes if routes.is_absolute() else HERE / routes, enabled=cfg.get("route_learning", True))
         self.seen = {}             # source (gps or mock) -> time of the last event from it
         self.events = EventLog()   # feed for the guardian app (in memory only)
         settings = Path(cfg["settings_file"])

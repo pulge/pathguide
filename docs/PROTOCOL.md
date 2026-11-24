@@ -233,7 +233,7 @@ The band has no GPS, so the position comes from the wearer's own phone. This is 
 
 ### 6.8 Familiar routes (CURRENT in the alert bot, [[0009-familiar-routes|ADR-0009]])
 
-Pattern-based route recognition, **opt-in**. It records nothing until the owner switches it on (Admin > Device > Familiar routes) **and** the wearer says yes (a button in the setup guide, or `/learnroutes`; `/forgetroutes` or removing the wearer's phone deletes everything and withdraws the yes).
+Pattern-based route recognition, **opt-in by the wearer**. The owner's switch (Admin > Device > Familiar routes) starts **on** (`PATHGUIDE_ROUTE_LEARNING=false` starts it off), but it records nothing until the wearer says yes (a button in the setup guide, or `/learnroutes`; `/forgetroutes` or removing the wearer's phone deletes everything and withdraws the yes).
 
 - **What is kept** (`alerts/routes.json`, gitignored, in the data folder): each walk as the set of ~28 m grid squares it crossed and its **day**. No coordinates with decimals, no times of day. Stops of 5 minutes or more are kept as a square and a day. Walks and stops older than 30 days are deleted. Only positions from the wearer's phone (or a GPS band) are recorded; simulated (`mock`) positions are checked against the routes but never recorded.
 - **Walks:** no position for 10 minutes ends a walk; a walk shorter than 5 squares (a phone on a desk) is not kept.

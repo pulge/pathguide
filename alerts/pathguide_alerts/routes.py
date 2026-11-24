@@ -1,7 +1,8 @@
 """Familiar routes: pattern-based route recognition from repeated walks (docs/SPEC.md, the familiar routes add-on).
 
 Privacy comes first, because this keeps where a person walks:
-  * It is OFF until the owner switches it on AND the wearer says yes (`/learnroutes` from their paired phone).
+  * The owner's switch starts ON (PATHGUIDE_ROUTE_LEARNING=false starts it off), but nothing is recorded until the wearer
+    says yes (a button in the setup guide, or `/learnroutes` from their paired phone).
   * It keeps no raw trail. A walk is stored as the set of ~28 m grid cells it crossed and the DAY it happened
     (no times, no exact coordinates). Walks and stops older than RETENTION_DAYS are deleted.
   * The wearer (`/forgetroutes`) or the owner can delete everything at any time.
@@ -62,9 +63,9 @@ def valid_setting(name, value):
 
 
 class RouteLearner:
-    def __init__(self, path=None):
+    def __init__(self, path=None, enabled=True):
         self.path = Path(path) if path else None
-        self.enabled = False
+        self.enabled = bool(enabled)   # the owner's switch starts on (a saved choice wins); nothing is recorded until the wearer says yes
         self.consent = None            # {"by": first name, "day": "YYYY-MM-DD"} once the wearer has said yes
         self.settings = dict(DEFAULT_SETTINGS)
         self.walks = []                # {"day", "cells": [[i, j], ...], "source": "phone" | "gps" | "sample"}
@@ -86,7 +87,8 @@ class RouteLearner:
             return
         if not isinstance(data, dict):
             return
-        self.enabled = data.get("enabled") is True
+        if isinstance(data.get("enabled"), bool):   # a saved choice wins over the default
+            self.enabled = data["enabled"]
         consent = data.get("consent")
         self.consent = consent if isinstance(consent, dict) and isinstance(consent.get("by"), str) else None
         for name in LIMITS:

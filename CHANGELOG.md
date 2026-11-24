@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- Familiar routes: the owner's switch now starts **on** (it started off). Nothing is recorded until the wearer says yes, so the wearer's consent is still the gate. The owner can switch it off in Admin, and `PATHGUIDE_ROUTE_LEARNING=false` starts it off. A choice already saved on a computer wins over the new default. The wearer's setup guide now asks about usual routes by default.
 - **Make a new pair code** now also shows a link (`https://t.me/<bot>?start=<code>`): the owner sends it to a caregiver, who taps it and taps Start, with no code to type. Like the wearer's setup link.
 - The app no longer shows "Battery: not reported". The Battery fact is hidden until something reports a battery (Telegram cannot give a phone's battery, and the band does not measure its own yet). Whose battery caregivers should see is an open question for the client (SPEC Q12).
 - When nobody is sharing a live location the app now says so: the chip reads **Not live**, the panel says "No one is live" and explains why, and no wearer pin is drawn. The hosted demo no longer runs the simulated wearer by default (`PATHGUIDE_FAKE_DEVICE=false` in `render.yaml`), so it shows no pin until a real phone shares; setting it to `true` brings the simulated wearer back.
