@@ -103,7 +103,7 @@ band (ESP32) --Wi-Fi--> band bridge, or the Windows desktop app --HTTP--> alert 
 1. Start the bot **without** the simulated wearer: `python tools/pathguide.py start`.
 2. In a second window run `python tools/pathguide.py band`. It finds the band on the Wi-Fi by itself. If it cannot, run `python tools/pathguide.py band --ip <band ip>`, typing the band's address in place of `<band ip>` with no brackets (for example `python tools/pathguide.py band --ip 192.168.43.20`). The address is the one the serial monitor printed in Part 1.
 3. The window says `connected to the band`. In the app, Admin, Setup, the row "Events from the real device" turns OK, and Admin, Device shows the time of the last event.
-4. Hold a flat object about 1 m in front of the LiDAR. The band vibrates by itself, and caregivers get "Obstacle warning ... about 90 cm ahead" in Telegram (the number is the real distance).
+4. Hold a flat object about 1 m in front of the LiDAR. Caregivers get "Obstacle warning ... about 90 cm ahead" in Telegram (the number is the real distance). The bridge decides "close" itself when two valid readings in a row are at or under 120 cm (change it with `--close-cm`), because the firmware the team flashed has no obstacle line of its own. The band vibrates by itself only with our newer firmware; with theirs the Windows app does that.
 5. Stop it with **Ctrl+C**. Caregivers then see the band as offline after the offline timeout.
     - The band accepts **one** telemetry client: close the Windows desktop app first if it is connected. The bridge only reads from the band and sends it nothing, so the wearer's obstacle warnings never depend on it. To use a hosted bot, put its address in `PATHGUIDE_BOT_URL` in `.env`, and its device key in `PATHGUIDE_DEVICE_KEY`.
     - Blocked? `docs/RUN-AND-TEST.md` line 200 (section 4), or `docs/INTEGRATION.md` line 55.
@@ -117,7 +117,7 @@ band (ESP32) --Wi-Fi--> band bridge, or the Windows desktop app --HTTP--> alert 
 
 **What does not work yet:**
 
-- **Not run on a real band.** The bridge was written from `docs/PROTOCOL.md` and the firmware source and passes its tests against a fake band. Report what happens on the first real run.
+- **Not run on a real band.** The bridge was written from `docs/PROTOCOL.md` and the firmware source and passes its tests against a fake band. The team's shared sketch is identical to the firmware we imported, so this is the firmware it was written for. Report what happens on the first real run.
 - The desktop app cannot be built here. The team's `BADGEv3` files and assets are missing, so the build stops with CS2001 errors. Section 5 lists what to ask the team for.
 - The bot receives only `heartbeat` and `obstacle_close`. The band sends no position, battery level or SOS button press yet. The wearer's phone supplies the location, and `/sos` raises the SOS.
 - The camera, the voice alerts and the AI run only in the desktop app.

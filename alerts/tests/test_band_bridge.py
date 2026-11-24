@@ -207,6 +207,41 @@ class BandBridgeTest(unittest.TestCase):
         self.assertLess(time.time() - start, 4)
         self.assertTrue(running.thread.is_alive())   # still reading: nothing blocked or crashed
 
+    def test_the_firmware_the_team_already_flashed_has_no_local_line_so_two_close_readings_make_the_hazard(self):
+        running = Running(self, self.sink.url)
+        running.bridge.gap_sec = 0.4
+        self.assertTrue(self.band.accepted.wait(5))
+        hazards = lambda: [e for e in self.sink.events if e["type"] == "hazard"]
+        self.band.send("LIDAR,300,400,31.5,1\nLIDAR,80,400,31.5,1\nLIDAR,300,400,31.5,1\n")   # one close reading, then clear: nothing
+        self.band.send("LIDAR,60,50,31.5,0\nLIDAR,60,50,31.5,0\nLIDAR,300,400,31.5,1\n")      # close but invalid (weak signal): nothing
+        time.sleep(0.5)
+        self.assertEqual(hazards(), [])
+        self.band.send("LIDAR,110,400,31.5,1\nLIDAR,100,400,31.5,1\n")                         # two valid close readings in a row
+        self.assertTrue(wait_for(lambda: len(hazards()) == 1))
+        self.assertEqual(hazards()[0], {"type": "hazard", "hazard": "obstacle_close", "distance_cm": 100})
+        self.band.send("LIDAR,90,400,31.5,1\n" * 20)                                            # still close: the same obstacle, not twice
+        time.sleep(0.8)
+        self.assertEqual(len(hazards()), 1)
+        self.band.send("LIDAR,300,400,31.5,1\nLIDAR,95,400,31.5,1\nLIDAR,95,400,31.5,1\n")     # the way cleared, then a new obstacle
+        self.assertTrue(wait_for(lambda: len(hazards()) == 2))
+        self.assertEqual(self.band.received, b"")
+
+    def test_firmware_with_the_local_line_is_not_reported_twice_for_one_obstacle(self):
+        running = Running(self, self.sink.url)
+        running.bridge.gap_sec = 0.4
+        self.assertTrue(self.band.accepted.wait(5))
+        hazards = lambda: [e for e in self.sink.events if e["type"] == "hazard"]
+        self.band.send("LIDAR,90,400,31.5,1\nLIDAR,88,400,31.5,1\nMOTOR,1\nLOCAL,OBSTACLE,88\n")   # the first obstacle: readings and the band's own line
+        self.assertTrue(wait_for(lambda: len(hazards()) >= 1))
+        time.sleep(0.6)
+        self.assertEqual(len(hazards()), 1)
+        self.band.send("LIDAR,300,400,31.5,1\n")
+        time.sleep(0.5)   # past the gap
+        self.band.send("LIDAR,85,400,31.5,1\nLIDAR,85,400,31.5,1\nLOCAL,OBSTACLE,85\n")   # a later obstacle: only the band's line counts now
+        self.assertTrue(wait_for(lambda: len(hazards()) == 2))
+        time.sleep(0.6)
+        self.assertEqual(len(hazards()), 2)
+
     def test_the_discovery_reply_is_read_and_a_band_is_found_on_the_network(self):
         self.assertEqual(band_bridge.parse_here("BADGEBETA_HERE 34:85:18:AA:BB:CC 192.168.43.20:9999"), "192.168.43.20")
         for bad in ("", "BADGEBETA_HERE", "HELLO 1 192.168.1.2:9999", "BADGEBETA_HERE mac 300.1.1.1:9999", "BADGEBETA_HERE mac notanip:9999"):

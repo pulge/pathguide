@@ -73,7 +73,7 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 | Firmware compiles | the `arduino-cli compile` command in section 3 | exit code `0` | Arduino CLI |
 | Hotspot-off obstacle vibration | by hand, section 4 | the motor pulses at about 1 m | the band |
 
-Python 3.13 can print an unclosed-socket `ResourceWarning` during test cleanup (REFACTOR A-04). A final `FAILED` or a traceback at exit needs investigation. The band bridge has its own check: `python alerts/tests/test_band_bridge.py` ends with `Ran 10 tests` and `OK`.
+Python 3.13 can print an unclosed-socket `ResourceWarning` during test cleanup (REFACTOR A-04). A final `FAILED` or a traceback at exit needs investigation. The band bridge has its own check: `python alerts/tests/test_band_bridge.py` ends with `Ran 12 tests` and `OK`.
 
 ### Where the settings live (one file)
 

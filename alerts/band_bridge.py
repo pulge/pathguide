@@ -6,7 +6,10 @@ It reads the band's telemetry (TCP 10001, see docs/PROTOCOL.md section 4) and te
 
     - a heartbeat every few seconds while the band's telemetry is arriving ("the band is alive"),
     - a hazard "obstacle_close" with the distance whenever the band says it warned the wearer
-      by itself (the line LOCAL,OBSTACLE,<cm>).
+      by itself (the line LOCAL,OBSTACLE,<cm>, sent by the firmware with the on-device warning), and,
+      for the firmware the research team already flashed (it has no such line), whenever two valid
+      LIDAR readings in a row are at or under --close-cm (default 120, the Windows app's own
+      "very close" distance).
 
 It only ever reads from the band. It sends the band no command, so the wearer's obstacle warnings
 never depend on this program, the network or Telegram. It sends no position and no battery: the
@@ -39,6 +42,9 @@ import urllib.request
 DISCOVERY_PORT = 8888
 TELEMETRY_PORT = 10001
 DISCOVER = b"BADGEBETA_DISCOVER"
+CLOSE_CM = 120      # the Windows app's default "very close" distance
+CLOSE_READINGS = 2  # valid readings in a row, like the firmware's own debounce
+HAZARD_GAP_SEC = 3.0  # the same obstacle is never reported twice inside this time, from either source
 SILENCE_SEC = 5.0   # the band sends a line about every 100 ms; this long with nothing means the link is dead
 
 
@@ -80,10 +86,14 @@ def discover(timeout=4.0, broadcast="255.255.255.255", port=DISCOVERY_PORT):
 
 
 def parse_line(line):
-    """What one telemetry line means: ("lidar", None), ("obstacle", cm) or None for anything else."""
+    """What one telemetry line means: ("lidar", (cm or None, valid)), ("obstacle", cm) or None for anything else."""
     parts = line.strip().split(",")
     if parts[0] == "LIDAR" and len(parts) >= 5:
-        return "lidar", None
+        try:
+            cm = int(parts[1])
+        except ValueError:
+            cm = None
+        return "lidar", (cm, parts[4].strip() == "1")
     if parts[:2] == ["LOCAL", "OBSTACLE"] and len(parts) >= 3:
         try:
             cm = int(parts[2])
@@ -131,23 +141,50 @@ class Sender(threading.Thread):
 
 
 class Bridge:
-    def __init__(self, sender, heartbeat_sec=5.0, silence_sec=SILENCE_SEC):
+    def __init__(self, sender, heartbeat_sec=5.0, silence_sec=SILENCE_SEC, close_cm=CLOSE_CM, gap_sec=HAZARD_GAP_SEC):
         self.sender, self.heartbeat_sec, self.silence_sec = sender, heartbeat_sec, silence_sec
+        self.close_cm, self.gap_sec = close_cm, gap_sec
         self.last_heartbeat = 0.0
         self.warnings = 0
+        self.last_hazard = 0.0
+        self.close_run = 0       # valid close readings in a row
+        self.armed = True        # a new obstacle needs the way to clear first
+        self.local_seen = False  # this firmware says it warned by itself, so the readings are not second-guessed
+
+    def hazard(self, cm, why):
+        now = time.time()
+        if now - self.last_hazard < self.gap_sec:
+            return
+        self.last_hazard = now
+        self.warnings += 1
+        self.sender.send({"type": "hazard", "hazard": "obstacle_close", "distance_cm": cm})
+        log(f"{why}: obstacle at {cm} cm. Caregivers are told.")
+
+    def close_reading(self, cm, valid):
+        """For firmware without the LOCAL line: two valid readings in a row at or under the distance."""
+        if not valid or cm is None or cm > self.close_cm:
+            self.close_run = 0
+            if valid and cm is not None:
+                self.armed = True   # the way is clear again
+            return
+        self.close_run += 1
+        if self.close_run >= CLOSE_READINGS and self.armed and not self.local_seen:
+            self.armed = False
+            self.hazard(cm, "the band is close to an obstacle")
 
     def handle(self, line):
         kind = parse_line(line)
         if not kind:
             return
         now = time.time()
-        if kind[0] == "lidar" and now - self.last_heartbeat >= self.heartbeat_sec:
-            self.last_heartbeat = now
-            self.sender.send({"type": "heartbeat"})
+        if kind[0] == "lidar":
+            if now - self.last_heartbeat >= self.heartbeat_sec:
+                self.last_heartbeat = now
+                self.sender.send({"type": "heartbeat"})
+            self.close_reading(*kind[1])
         elif kind[0] == "obstacle":
-            self.warnings += 1
-            self.sender.send({"type": "hazard", "hazard": "obstacle_close", "distance_cm": kind[1]})
-            log(f"the band warned the wearer: obstacle at {kind[1]} cm. Caregivers are told.")
+            self.local_seen = True
+            self.hazard(kind[1], "the band warned the wearer")
 
     def read(self, sock, stop):
         """Read lines from a connected band until it goes quiet or closes. The band is never written to."""
@@ -189,6 +226,7 @@ class Bridge:
             announced = False
             log(f"connected to the band at {host}:{port}. Heartbeats go to the bot while the link is up.")
             self.last_heartbeat = 0.0
+            self.close_run, self.armed, self.local_seen = 0, True, False
             try:
                 self.read(sock, stop)
             finally:
@@ -205,6 +243,7 @@ def main(argv=None):
     p.add_argument("--ip", default="", help="the band's IP address; found automatically on the local network if left out")
     p.add_argument("--port", type=int, default=TELEMETRY_PORT, help="the band's telemetry port (default 10001)")
     p.add_argument("--heartbeat-sec", type=float, default=5.0, help="seconds between heartbeats (default 5)")
+    p.add_argument("--close-cm", type=int, default=CLOSE_CM, help="for firmware without the LOCAL line: report an obstacle at or under this many cm (default 120)")
     args = p.parse_args(argv)
 
     stop = threading.Event()
@@ -219,7 +258,7 @@ def main(argv=None):
             if not host:
                 log("no answer from a band. Is it powered and joined to the hotspot? Or give its address: python tools/pathguide.py band --ip <band ip>")
                 time.sleep(2)
-        Bridge(sender, args.heartbeat_sec).run(host, args.port, stop)
+        Bridge(sender, args.heartbeat_sec, close_cm=args.close_cm).run(host, args.port, stop)
     except KeyboardInterrupt:
         stop.set()
         log("stopped.")
