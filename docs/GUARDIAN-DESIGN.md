@@ -218,6 +218,8 @@ The SVG files carry embedded content-credentials metadata (a `c2pa:manifest` blo
 - **Checked by** `tools/e2e/guardian_flow.py` (see [[RUN-AND-TEST]] section 6).
 - **Local mode (default).** On the computer that runs the bot, in `auto` mode, there is no login page: the app opens on the map, shows a **This computer** tag, hides Sign out, skips the privacy notice (it is part of signing in), and the person acts as the owner (or as "This computer" before anyone has paired). Phones and tunnels still get the login page. The rule for what counts as "this computer" is in [[PROTOCOL]] section 6.5 and was checked against a real tunnel.
 
+> **When nobody is live** (no position at all), the app draws no wearer pin, the chip says **Not live**, and the panel says "No one is live" and why. A pin appears only when a position arrives.
+
 ## 14. Mock mode versus a real run
 
 Every screen of the mock mode works against the real bot, because both speak the same six event types and the same fix. What differs is **what feeds each part**. Checked 2026-11-24 against the code and the automated tests.

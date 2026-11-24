@@ -20,9 +20,9 @@ The app as it runs today, in one container: the alert bot, the guardian app and 
 |---|---|
 | The app | https://pathguide-njsr.onrender.com (Render, free plan, service `pathguide`, workspace "My Workspace") |
 | Built from | the `main` branch of the private GitHub repo `pulge/pathguide`, through the Blueprint `pathguide` (`render.yaml`). **Every push to `main` redeploys it** in about a minute |
-| Settings | set in the Render dashboard, Environment: `PATHGUIDE_BOT_TOKEN` (entered by the owner), `PATHGUIDE_DEVICE_KEY` and `PATHGUIDE_PAIR_CODE` (generated), `PATHGUIDE_AUTH_MODE=open`, `PATHGUIDE_LISTEN_HOST=0.0.0.0` |
+| Settings | set in the Render dashboard, Environment: `PATHGUIDE_BOT_TOKEN` (entered by the owner), `PATHGUIDE_DEVICE_KEY` and `PATHGUIDE_PAIR_CODE` (generated), `PATHGUIDE_AUTH_MODE=open`, `PATHGUIDE_LISTEN_HOST=0.0.0.0`, `PATHGUIDE_FAKE_DEVICE=false` (no simulated wearer) |
 | Kept awake by | an UptimeRobot monitor (free plan): HTTP(s), `https://pathguide-njsr.onrender.com/health`, every 5 minutes. It emails the owner if the address stops answering. Its checks use HEAD, which the bot answers like GET without a body |
-| Data | simulated wearer only. Pairings and settings are not kept across a restart (no disk) |
+| Data | **no simulated wearer**: with nobody sharing a live location the map shows no wearer, the chip says **Not live** and the panel says "No one is live". The pin appears when a real phone shares (pair it as in [[WEARER-SETUP]]), or when you switch the simulated wearer on. Pairings and settings are not kept across a restart (no disk) |
 
 Look at it from the command line (after `render login`):
 
@@ -44,7 +44,7 @@ To go back to an earlier version: Render dashboard, the service, **Deploys**, pi
    docker run -d --name pathguide -p 8787:8787 --env-file .env -e PATHGUIDE_AUTH_MODE=open -e PATHGUIDE_LISTEN_HOST=0.0.0.0 pathguide
    ```
 
-3. Open `http://localhost:8787/`. The map shows the simulated wearer walking, with a **Simulated wearer** tag and **No sign-in**. Under Alerts, the test buttons (**Trigger SOS**, **Obstacle**, **Low battery**) raise simulated alerts that reach Telegram and the alert feed for real.
+3. Open `http://localhost:8787/`. The map shows the simulated wearer walking, with a **Simulated wearer** tag and **No sign-in**. With the simulated wearer off, it says **No one is live** and draws no pin. Under Alerts, the test buttons (**Trigger SOS**, **Obstacle**, **Low battery**) raise simulated alerts that reach Telegram and the alert feed for real.
 4. For a public https link, in a second window:
 
    ```
@@ -65,7 +65,7 @@ The free plan sleeps after 15 minutes without a visit, so keep a pinger on `/hea
 
 ## Showing the two features
 
-1. **Where the wearer is:** the map follows the simulated wearer. With a real phone, pair it as in [[DEMO-KIT]] and the pin follows the phone.
+1. **Where the wearer is:** pair a real phone as in [[WEARER-SETUP]] and the pin follows it. To show a moving pin with nobody on a phone, switch the simulated wearer on: in the Render dashboard set `PATHGUIDE_FAKE_DEVICE` to `true` (locally, drop `-e PATHGUIDE_FAKE_DEVICE=false` or use `start --fake-device`).
 2. **The map learns the routes:** Admin, then Device, then Familiar routes: switch it on, press **Load sample walks (demo)**. The map draws the familiar route in blue and a frequent place in orange.
 3. **Being told when the wearer leaves them:** start the container without the simulated wearer by adding `-e PATHGUIDE_FAKE_DEVICE=false` to the `docker run` command, set minutes to 0 in the same Admin section, then run `python tools/pathguide.py send position 14.61 121.05`. Caregivers get "Away from familiar routes" in Telegram and in the app's alert feed.
 

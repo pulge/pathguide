@@ -17,3 +17,5 @@ services:
         value: open
       - key: PATHGUIDE_LISTEN_HOST
         value: 0.0.0.0
+      - key: PATHGUIDE_FAKE_DEVICE
+        value: "false"

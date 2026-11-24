@@ -38,6 +38,7 @@ BROWSERS = [
 ]
 PORT = 8796
 PORT_LOCAL = 8797
+PORT_NOLIVE = 8798
 
 
 def find_browser():
@@ -153,6 +154,30 @@ def main():
             server2.server_close()
             bot2.stop_event.set()
             tg2.server.shutdown()
+
+        # ---- part three: a bot that has heard nothing at all. Nobody is live: no pin, and the page says so
+        print("\n-- nobody is live --")
+        shutil.copy(Path(__file__).with_name("guardian_nolive.html"), app / "guardian_nolive.html")
+        tg3 = FakeTelegram()
+        cfg3 = dict(cfg, auth_mode="auto", listen_port=PORT_NOLIVE, telegram_api=tg3.url, guardians_file=str(tmp / "g3.json"),
+                    data_file=str(tmp / "c3.json"), settings_file=str(tmp / "s3.json"), routes_file=str(tmp / "r3.json"))
+        bot3, server3 = alert_bot.start(cfg3)
+        try:
+            result3 = subprocess.run([browser, "--headless=new", "--disable-gpu", "--dump-dom", "--window-size=500,900",
+                                      "--virtual-time-budget=60000", f"http://127.0.0.1:{PORT_NOLIVE}/guardian_nolive.html"],
+                                     capture_output=True, text=True, timeout=200)
+            dom3 = result3.stdout
+            if "RESULTS" not in dom3 or "DONE" not in dom3:
+                sys.exit("The browser did not finish the no-one-live check.\n" + dom3[-600:] + result3.stderr[-400:])
+            nolive_lines = [ln for ln in dom3.split("RESULTS", 1)[1].split("DONE", 1)[0].splitlines() if ln.startswith(("PASS", "FAIL"))]
+            for ln in nolive_lines:
+                print(ln)
+            lines += nolive_lines
+        finally:
+            server3.shutdown()
+            server3.server_close()
+            bot3.stop_event.set()
+            tg3.server.shutdown()
         failed = any(ln.startswith("FAIL") for ln in lines) or not lines
         print(f"\n{sum(l.startswith('PASS') for l in lines)} passed, {sum(l.startswith('FAIL') for l in lines)} failed")
     finally:

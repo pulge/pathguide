@@ -139,7 +139,7 @@ let altTarget = "";
 let note = "";
 let noteUntil = 0;
 
-type Kind = "notconnected" | "live" | "nosignal" | "sos";
+type Kind = "notconnected" | "live" | "nosignal" | "nolive" | "sos";
 interface View {
   kind: Kind;
   headline: string;
@@ -151,7 +151,7 @@ interface View {
 }
 
 const PHONE_STALE_MS = 120_000; // Telegram sends fewer updates while the phone is still; tune on a real phone
-const CHIP: Record<Kind, string> = { notconnected: "Not connected", live: "Live", nosignal: "No signal", sos: "SOS" };
+const CHIP: Record<Kind, string> = { notconnected: "Not connected", live: "Live", nosignal: "No signal", nolive: "Not live", sos: "SOS" };
 
 function agoText(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -177,12 +177,13 @@ function compute(): View {
   const fix = snapshot.fix;
   const askPhone = snapshot.phone?.paired
     ? "The wearer's phone is paired but is not sharing its location yet."
-    : "No wearer location yet. The owner can pair the wearer's phone in Admin.";
+    : "The owner can pair the wearer's phone in Admin.";
   if (!fix) {
+    // nobody is live: no pin, no wearer on the map, and the page says why
     return {
-      kind: sos ? "sos" : "nosignal",
-      headline: sos ? "Needs help" : snapshot.online ? "Waiting for a position" : "No signal",
-      status: snapshot.online ? `Band connected. ${askPhone}` : `The band is not connected. ${askPhone}`,
+      kind: sos ? "sos" : "nolive",
+      headline: sos ? "Needs help" : "No one is live",
+      status: `Nobody is sharing a live location, so there is no wearer on the map. ${askPhone} ${snapshot.online ? "The band is connected." : "The band is not connected."}`,
       age: "-", battery, pin: null, sos,
     };
   }

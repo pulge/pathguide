@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>guardian no-one-live driver</title>
+<!-- Driven by guardian_flow.py. A bot that has received no position at all: the app must say nobody is live and draw no wearer. -->
+<style>html,body{margin:0;background:#888}iframe{border:0;display:block}</style>
+<pre id="out">RUNNING</pre>
+<script>
+const out = [];
+const check = (name, ok, detail) => out.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && detail !== "" ? "  [" + detail + "]" : ""));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms = 25000) {
+  const t = Date.now();
+  while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch (e) {} await sleep(100); }
+  return false;
+}
+const frame = document.createElement("iframe");
+frame.width = 390; frame.height = 844;
+document.body.append(frame);
+let w, d;
+const $ = (id) => d.getElementById(id);
+(async () => {
+  localStorage.clear();
+  const loaded = new Promise((r) => (frame.onload = r));
+  frame.src = "index.html";
+  await loaded;
+  w = frame.contentWindow; d = frame.contentDocument;
+  check("the chip says Not live", !!(await until(() => $("chip-text").textContent === "Not live")), $("chip-text").textContent);
+  check("the headline says No one is live", $("headline").textContent === "No one is live", $("headline").textContent);
+  check("the panel explains it", /Nobody is sharing a live location/.test($("status").textContent), $("status").textContent);
+  check("there is no wearer pin on the map", d.querySelector(".pin") === null);
+  check("it does not say Live or No signal", !/^(Live|No signal)$/.test($("chip-text").textContent));
+  document.getElementById("out").textContent = "RESULTS\n" + out.join("\n") + "\nDONE";
+})();
+</script>
