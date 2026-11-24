@@ -100,7 +100,7 @@ All other settings can stay blank or at their defaults. The offline timeout, the
 - The test SOS reaches your phone with a map pin, and the app shows a red SOS block you can acknowledge.
 - `python tools/pathguide.py check` reports what is ready and what is running, any time you are unsure.
 - No battery number shows anywhere: nothing reports a battery yet, so the app and `/status` leave it out.
-- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 84 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
+- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 86 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
 
 ## If you are blocked
 

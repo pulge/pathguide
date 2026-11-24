@@ -1684,5 +1684,56 @@ class RouteLearnerTest(unittest.TestCase):
         self.assertEqual((again.walks, again.settings["depart_m"]), ([], 150))
 
 
+class TelegramSlowDownTest(unittest.TestCase):
+    """Telegram's "Too Many Requests: retry after N": wait that long, and explain it as the right problem."""
+
+    def test_the_wait_telegram_asks_for_is_kept_and_respected(self):
+        from pathguide_alerts.telegram import Telegram, TelegramError, retry_delay
+        replies = []
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                body = json.dumps(replies[0]).encode()
+                self.send_response(429)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            tg = Telegram(f"http://127.0.0.1:{server.server_port}", "123:T")
+            for reply in ({"ok": False, "error_code": 429, "description": "Too Many Requests: retry after 32", "parameters": {"retry_after": 32}},
+                          {"ok": False, "error_code": 429, "description": "Too Many Requests: retry after 12"}):  # the number only in the text
+                replies[:] = [reply]
+                with self.assertRaises(TelegramError) as caught:
+                    tg.call("getUpdates")
+                self.assertEqual(caught.exception.retry_after, 32 if "parameters" in reply else 12)
+        finally:
+            server.shutdown()
+        # a growing pause, and never shorter than the wait Telegram asked for
+        self.assertEqual([retry_delay(n, TelegramError("x")) for n in (1, 2, 11)], [3, 6, 30])
+        self.assertEqual(retry_delay(1, TelegramError("Too Many Requests: retry after 32", retry_after=32)), 33)
+        self.assertEqual(retry_delay(1, TelegramError("Too Many Requests", retry_after=2)), 3)  # a short ask: the usual pause
+        self.assertEqual(retry_delay(1, TelegramError("x", retry_after=9999)), 300)  # and never more than 5 minutes
+        self.assertEqual(retry_delay(1, OSError("timed out")), 3)
+
+    def test_too_many_requests_is_explained_as_slow_down_not_as_a_dead_network(self):
+        from pathguide_alerts.hints import explain, telegram_topic
+        from pathguide_alerts.telegram import TelegramError
+        err = TelegramError("Too Many Requests: retry after 32", retry_after=32)
+        self.assertEqual(telegram_topic(err), "T11")
+        text = explain(err)
+        self.assertIn("slow down", text)
+        self.assertIn("Troubleshooting T11", text)
+        self.assertNotIn("DNS", text)
+        self.assertEqual(telegram_topic(OSError("The read operation timed out")), "T1")  # a real network problem is still T1
+        self.assertEqual(telegram_topic(TelegramError("Conflict: terminated by other getUpdates request")), "T3")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

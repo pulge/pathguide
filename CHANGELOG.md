@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- Fixed: when Telegram answers "Too Many Requests: retry after 32" the bot now waits as long as Telegram asks (it retried after 3 seconds, which made the limit worse) and explains it correctly (new troubleshooting entry T11) instead of blaming the internet.
 - Ownership can be handed over. The owner sends `/makeowner` in Telegram (pick a caregiver, then confirm) or presses **Make owner** next to a caregiver in Admin (second click confirms). The previous owner stays an admin and can then `/unpair`; the new owner is told. `/makeadmin` lets an admin make another caregiver an admin from Telegram. The owner's `/unpair` reply now says how to leave.
 - The Save buttons on the Admin page (offline warning, familiar routes, place names) are now filled in the primary colour with a pointer cursor and a shadow, so they are easy to see.
 - The Telegram messages are easier to read. Caregiver messages start with an icon and use short lines (SOS 🚨, offline 📴, back online ✅, low battery 🔋, obstacle 🚧, left the familiar routes 🧭, status 📊, commands 🤖, and so on). The wearer's guide and replies get line breaks but no emoji, on purpose: a screen reader reads an emoji aloud by its name. The voice clips were made again from the reformatted guide.

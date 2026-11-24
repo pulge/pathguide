@@ -16,7 +16,7 @@ from .hints import explain, see
 from .onboarding import CODE, LINK, Onboarding, labels
 from .pairing import CODE_TTL_SEC, AppPairing
 from .routes import LIMITS, RouteLearner, valid_setting
-from .telegram import Telegram, TelegramError
+from .telegram import Telegram, TelegramError, retry_delay
 from .texts import TEXT
 from .util import HERE, ago, log, maps_link, now_str
 from .wearer import WearerPhone
@@ -330,7 +330,7 @@ class AlertBot:
                 )
             except (TelegramError, OSError) as e:
                 failures += 1
-                delay = min(3 * failures, 30)   # back off while Telegram or the network is down
+                delay = retry_delay(failures, e)   # back off while Telegram or the network is down, and wait as long as Telegram asks
                 hint = f" {explain(e)}" if failures in (1, 10) else ""  # explained at the first failure, then once more
                 log(f"getUpdates failed: {e}; retrying in {delay}s.{hint}")
                 self.stop_event.wait(delay)

@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import re
 import secrets
 import urllib.error
 import urllib.request
@@ -9,7 +10,18 @@ from pathlib import Path
 
 
 class TelegramError(Exception):
-    pass
+    """An error answer from Telegram. `retry_after` is how many seconds Telegram asked us to wait (HTTP 429), or 0."""
+
+    def __init__(self, message, retry_after=0):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def retry_delay(failures, err):
+    """Seconds to wait before asking Telegram again: a growing pause, never shorter than the wait Telegram asked for."""
+    delay = min(3 * failures, 30)
+    wait = getattr(err, "retry_after", 0)
+    return max(delay, min(wait + 1, 300)) if wait else delay
 
 
 class Telegram:
@@ -52,5 +64,9 @@ class Telegram:
             raise TelegramError(f"bad response from Telegram: {e}") from e
         if not isinstance(body, dict) or not body.get("ok"):
             desc = body.get("description", "unknown error") if isinstance(body, dict) else "unexpected response"
-            raise TelegramError(desc)
+            wait = ((body.get("parameters") or {}).get("retry_after") if isinstance(body, dict) else 0) or 0
+            if not wait:  # "Too Many Requests: retry after 32"
+                found = re.search(r"retry after (\d+)", str(desc), re.I)
+                wait = int(found.group(1)) if found else 0
+            raise TelegramError(desc, retry_after=int(wait))
         return body.get("result")

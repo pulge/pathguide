@@ -64,7 +64,7 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 
 | Check | Command | Expected last lines | Needs |
 |---|---|---|---|
-| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 84 tests` and `OK` | Python |
+| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 86 tests` and `OK` | Python |
 | The helper script | `python tools/test_pathguide.py` | `Ran 29 tests` and `OK` | Python |
 | The guardian app's own logic | `cd mobile; npm test` | `pass 8`, `fail 0` | Node 24 |
 | Guardian app in a browser: login, admin tabs, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `104 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
@@ -129,7 +129,7 @@ python .\alerts\tests\test_alert_bot.py
 
 Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). The tests use the standard library, a local fake Telegram and temporary data: no bot token, phone or board needed, and no internet.
 
-**Pass:** the last lines say `Ran 84 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
+**Pass:** the last lines say `Ran 86 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
 
 ## 2. Get a test SOS on a phone
 
@@ -378,6 +378,17 @@ The temporary link changes every time you start, and a phone that installed the 
 
 Seen as: a login page on the computer that runs the bot, or an app that opens straight to the map somewhere you expected a code.
 On the bot's own computer you skip sign-in only in `auto` or `off` mode, and only when you open **`http://127.0.0.1:8787/`** (or `localhost`). A login page there means you used the computer's network address or another name, came through a tunnel or proxy, or the mode is `always`. A phone or another computer is never skipped in `auto`. The bot prints its mode at start (`Guardian app sign-in: ...`), the Admin checklist has a **Sign-in** row, and `python tools/pathguide.py check` shows it. If you ever see a phone or a tunnel skip sign-in in `auto` mode, stop and run `python tools/e2e/tunnel_check.py`, and set `PATHGUIDE_AUTH_MODE=always` until it is understood.
+
+### T11 Telegram says "Too Many Requests"
+
+Seen as: `getUpdates failed: Too Many Requests: retry after 32`.
+
+Telegram answered, so the internet works: it is asking this bot token to slow down. The bot now waits as long as Telegram names, so leave it alone for a minute.
+
+1. Stop every other copy that uses this token: another computer, the hosted copy on Render, a Docker container, a second window. A token should run in one place.
+2. Close this bot (Ctrl+C), wait one minute, and start it once: `python tools/pathguide.py start`.
+3. Do not restart it again and again: each start asks Telegram for the bot's details and for new messages, and many starts in a minute cause this.
+4. If it says `timed out` before this, see T1.
 
 ## Keep this guide current
 
