@@ -25,7 +25,7 @@ For the person helping (the owner or a caregiver, who can see the screen). It ta
 
 | # | You see | You do |
 |---|---|---|
-| 1 | The map and a panel with **Online**, the chip **Live**, and the tags **Simulated wearer** and **No sign-in**. At the top of the panel: **Admin** | Press **Admin** |
+| 1 | The map and a panel with the chip **Not live**, the headline **No one is live** (until a phone shares its location), and the tag **No sign-in** (on your own PC the tag says **This computer**). At the top of the panel: **Admin** | Press **Admin** |
 | 2 | A window titled **Admin** with three tabs: **Setup**, **Caregivers**, **Device** | Press the **Caregivers** tab |
 | 3 | A list of caregivers and phones. Further down, the heading **Wearer's phone** with the line "No phone is paired as the wearer's" | Scroll down to it |
 | 4 | A button **Make a wearer code** | Press it |
@@ -62,7 +62,7 @@ Each message has numbered buttons, one per line. A screen reader reads them alou
 | # | You see | It means |
 |---|---|---|
 | 1 | Admin, **Caregivers** tab, **Wearer's phone**: "*Name* is the wearer's phone. Sharing live location; last update 5 s ago." | The phone is paired and sharing |
-| 2 | The map shows a pin where the wearer is, and the chip **Live** | The position is arriving. The pin follows the wearer's phone, not the band |
+| 2 | The map shows a pin where the wearer is, and the chip changes from **Not live** to **Live** | The position is arriving. The pin follows the wearer's phone, not the band |
 | 3 | If the band is not connected yet, the headline says **Band not connected** while the pin still moves | Normal: the phone gives the location, the band gives obstacle alerts |
 
 **Test the SOS together** (tell the wearer first): on the wearer's phone press **SOS - ask for help**, then **1. Send S O S now**. Caregivers get "SOS: the PathGuide user is asking for help!" in Telegram with the location, and the app shows a red SOS block. Press **I'm responding** in Telegram, or **Acknowledge SOS** in the app. To cancel instead, press **2. Cancel**.

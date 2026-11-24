@@ -38,16 +38,20 @@ This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]
     `python tools/pathguide.py start --fake-device`
 
     - Blocked? `docs/RUN-AND-TEST.md` line 323 (cannot reach Telegram), 333 (same token used elsewhere), 343 (port 8787 busy or an old bot running).
-4. **Pair your phone.** Open your bot in Telegram and send `/start <pair code>`, typing your 6 digits in place of `<pair code>` with no brackets (for example `/start 123456`). The bot prints the code while nobody is paired; it is also `PATHGUIDE_PAIR_CODE` in `.env`. For more caregivers, press **Make a new pair code** in Admin: it also shows a link to send them, and one tap on it pairs them.
+4. **Pair your phone.** Open your bot in Telegram and send `/start <pair code>`, typing your 6 digits in place of `<pair code>` with no brackets (for example `/start 123456`). The bot prints the code while nobody is paired; it is also `PATHGUIDE_PAIR_CODE` in `.env`. For more caregivers, press **Make a new pair code** in Admin: it also shows a link to send them, and one tap on it pairs them. The owner can hand ownership to another caregiver (`/makeowner`, or **Make owner** in Admin) and then leave with `/unpair`; `/makeadmin` makes an admin.
     - Blocked? `docs/RUN-AND-TEST.md` line 134 (section 2, a test SOS on a phone).
-5. **Open the app** on this PC at `http://127.0.0.1:8787/`. It goes straight to the map with no sign-in, shown as **This computer**.
+5. **Open the app** on this PC at `http://127.0.0.1:8787/`. It goes straight to the map with no sign-in, shown as **This computer**. With the simulated wearer a **Simulated wearer** tag shows and the pin walks; without it the chip says **Not live** and the panel says **No one is live** until a phone shares its location.
     - Blocked? `docs/RUN-AND-TEST.md` line 362 (page missing) or 377 (sign-in prompt when it should not appear).
-6. **Trigger an alert.** In a second window run `python tools/pathguide.py send sos` (also `hazard` and `battery`). Telegram shows the alert with a map pin; tap **I'm responding**.
+6. **Trigger an alert.** In a second window run `python tools/pathguide.py send sos` (also `hazard` and `battery`). Telegram shows the alert with a map pin; tap **I'm responding**. With the simulated wearer, the buttons under Alerts in the app (**Trigger SOS**, **Obstacle**, **Low battery**) do the same.
     - Blocked? `docs/RUN-AND-TEST.md` line 357 (nobody receives alerts).
 7. **Optional, see it on a phone.** Add `--tunnel` to the command in step 3, open the https address it prints, send `/appcode` to the bot (nothing after it), and type the code it replies with, such as `PG-1140`, into the app. Stop the tunnel when you finish: the link is public while it runs.
     - Blocked? `docs/RUN-AND-TEST.md` line 372 (phone link) or 367 (code does not work).
 
 Stop everything with **Ctrl+C**.
+
+## Optional: the hosted copy (nothing to install)
+
+The same app runs online at **https://pathguide-njsr.onrender.com** (Render, free plan). It needs no sign-in: whoever opens the link is let in as the owner. It runs **without** the simulated wearer, so the map says **No one is live** until a real phone shares its location (pair one as in `docs/WEARER-SETUP.md`). The test buttons under Alerts raise simulated alerts, and **Load sample walks (demo)** under Admin, Device, Familiar routes shows the learned route. An UptimeRobot monitor keeps it awake, and every push to `main` redeploys it. Use one bot token in one place: stop the local bot while the hosted copy runs. Address, settings and how to update or switch it off: `docs/DEPLOY.md`.
 
 **Optional: the wearer's phone.** The band has no GPS, so the real location comes from the wearer's own phone through Telegram Live Location. The phone sets itself up with a guided chat made for a person who cannot see the screen: numbered buttons (press 1 or 2) and optional voice messages. In the app: Admin, Caregivers, Wearer's phone, Make a wearer code. Then either open the link it shows on the wearer's phone and tap Start, or on the wearer's phone send the bot `/initialize` and type the 6 digits when asked. The guide then asks voice or text, walks through sharing the location, and puts a big SOS button at the bottom of the chat (it asks to be confirmed). `/sos` also raises an SOS, because the band has no SOS button yet. Screen by screen: `docs/WEARER-SETUP.md`. Without the wearer's phone the map shows no position, or the simulated walk during the demo. This has not been tried on a real phone yet. Blocked? `docs/RUN-AND-TEST.md` line 153.
 
@@ -95,6 +99,7 @@ All other settings can stay blank or at their defaults. The offline timeout, the
 - The start-up summary shows Telegram connected and your phone counted as a paired caregiver.
 - The test SOS reaches your phone with a map pin, and the app shows a red SOS block you can acknowledge.
 - `python tools/pathguide.py check` reports what is ready and what is running, any time you are unsure.
+- No battery number shows anywhere: nothing reports a battery yet, so the app and `/status` leave it out.
 - Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 84 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
 
 ## If you are blocked
@@ -128,6 +133,7 @@ An old bot left running answers with old behaviour or `not found`: run `python t
 | `docs/STATUS.md` | What is built, blocked, and next | 48, 63 |
 | `AGENTS.md` | Project rules, including tagging a known-good build before a demo | 101 |
 | `docs/DEPLOY.md` | The hosted demo: its address, what keeps it awake, how to update or switch it off | whole file |
+| `docs/WEARER-SETUP.md` | Screen-by-screen guide to setting up the wearer's phone | whole file |
 
 ## Keep this kit current
 
