@@ -56,7 +56,7 @@ Opened on the computer that runs the bot it needs no sign-in (default `PATHGUIDE
 - [ ] Q7 Voice language
 - [ ] Q8 Flashlight and motor driver wiring
 - [ ] Q9 Is the previous programmer reachable?
-- [ ] Q10, Q11 Caregiver phones, route rules, which hazards reach caregivers
+- [ ] Q10, Q11, Q12 Caregiver phones, route rules, which hazards reach caregivers, and whose battery they should see (the band's, the wearer's phone, or both)
 
 The message to send is in `docs/TEAM-REQUEST.private.md` (not in Git).
 
