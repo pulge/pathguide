@@ -13,7 +13,7 @@ related:
 
 # PathGuide Web App Demo Kit
 
-Run the PathGuide alert bot and guardian app on one Windows PC in about ten minutes, with a simulated wearer, and show a test SOS arriving on a phone. Each step names the repository file and line to open if you get blocked. The real band and the Windows desktop app are not connected in this demo.
+Run the PathGuide alert bot and guardian app on one Windows PC in about ten minutes, with a simulated wearer, and show a test SOS arriving on a phone. Each step names the repository file and line to open if you get blocked. The real band and the Windows desktop app are not connected in this demo (the optional section on the real band says how, and what is still missing).
 
 This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]]. The same kit is shared as a document for exporting to PDF; if the two differ, this file in the repository wins. Line numbers are as of 2026-11-24: if a file was edited since, search for the heading instead.
 
@@ -79,6 +79,41 @@ The owner's switch is on by default, but nothing is recorded until the wearer sa
 5. When you finish, press **Delete all route data** (press twice to confirm).
 
 How it works, the limits and the privacy rules: `docs/GUARDIAN-DESIGN.md` section 15.
+
+## Optional: connect the real band (does not work end to end yet)
+
+The band does not talk to the bot. It talks over Wi-Fi to the Windows desktop app, and that app sends events to the bot. The demo above skips all of this with a simulated wearer.
+
+```
+band (ESP32) --Wi-Fi--> Windows desktop app --HTTP--> alert bot --> Telegram and the guardian app
+```
+
+**Part 1. Put the band on your Wi-Fi** (every step is in PowerShell, from the top folder):
+
+1. In `.env`, set `PATHGUIDE_WIFI_SSID` and `PATHGUIDE_WIFI_PASSWORD` to your phone hotspot's name and password.
+2. Run `python tools/pathguide.py setup --firmware`. It writes `firmware/pathguide/secrets.h` (never shared) and will not replace one that exists unless you add `--force`.
+3. Connect the band by USB. In Arduino IDE 2.x open `firmware/pathguide/pathguide.ino`, choose **ESP32S3 Dev Module**, **PSRAM: OPI PSRAM**, **USB CDC On Boot: Enabled**, then the band's COM port, and press **Upload**.
+4. Turn on the hotspot. The serial monitor (115200 baud) shows `Wi-Fi: connected, IP`.
+    - Blocked? `docs/RUN-AND-TEST.md` line 169 (compile and upload, section 3) or 200 (bench test, section 4).
+
+**Part 2. Connect the desktop app to the bot:**
+
+1. Run `python tools/pathguide.py setup --windows-app`. It writes the app's `alert-bot.json` with the bot's address and the device key.
+2. Run `git apply server/Pathguide/alert-bot-hooks.patch`. It adds the five hook lines that send events to the bot.
+3. Build and run the app on the same hotspot as the band:
+
+    `dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64`
+
+    `dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x64`
+    - Blocked? `docs/INTEGRATION.md` line 55 (set it up), or `docs/RUN-AND-TEST.md` line 207 (build the desktop app, section 5).
+
+**What does not work yet:**
+
+- The desktop app cannot be built here. The team's `BADGEv3` files and assets are missing, so the build stops with CS2001 errors. Section 5 lists what to ask the team for.
+- From the app the bot receives only `heartbeat` and `obstacle_close`. The band does not send a position, a battery level or an SOS button press yet. The wearer's phone supplies the location, and `/sos` raises the SOS.
+- None of this has been run with a real band against the bot.
+
+To test the band's path to the caregivers without the desktop app, use the simulated wearer (steps 3 to 6 above).
 
 ## The one settings file
 
