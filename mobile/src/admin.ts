@@ -200,6 +200,33 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
           });
           li.append(btn);
         }
+        // only the owner can hand ownership on; it asks for a second click, because only the new owner can undo it
+        if (ov.me.owner && c.role !== "owner") {
+          const own = el("button", "ghost", "Make owner");
+          own.type = "button";
+          let armed = 0;
+          own.addEventListener("click", async () => {
+            if (!armed || Date.now() > armed) {
+              armed = Date.now() + 5000;
+              own.textContent = `Click again to make ${c.name} the owner`;
+              window.setTimeout(() => {
+                if (Date.now() > armed) own.textContent = "Make owner";
+              }, 5100);
+              return;
+            }
+            armed = 0;
+            own.disabled = true;
+            try {
+              await http.adminSetOwner(c.id);
+              say(`${c.name} is now the owner. You are still an admin, and you can now leave with /unpair in Telegram.`);
+              await refresh();
+            } catch (e) {
+              fail(e);
+              own.disabled = false;
+            }
+          });
+          li.append(own);
+        }
         return li;
       }),
     );

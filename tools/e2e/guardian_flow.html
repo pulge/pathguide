@@ -114,6 +114,7 @@ async function enterCode(code) {
   row("Ben").querySelector("button").click();
   check("after Make admin the row says Admin and offers Remove admin (the owner is looking)", !!(await until(() => row("Ben") && /\(Admin\)/.test(row("Ben").textContent) && row("Ben").querySelector("button") && row("Ben").querySelector("button").textContent === "Remove admin")));
   row("Ben").querySelector("button").click();
+  check("the owner can hand ownership on: a Make owner button that asks for a second click", (() => { const b = [...row("Ben").querySelectorAll("button")].find((x) => x.textContent === "Make owner"); if (!b) return false; b.click(); return /^Click again to make Ben the owner/.test(b.textContent); })() && ![...row("Ana").querySelectorAll("button")].some((x) => /owner/i.test(x.textContent)));
   check("Remove admin puts them back to Caregiver", !!(await until(() => row("Ben") && /\(Caregiver\)/.test(row("Ben").textContent) && row("Ben").querySelector("button").textContent === "Make admin")));
   $("admin-tab-device").click();
   check("the test data switch starts On", shown($("admin-test")) && $("admin-test").getAttribute("aria-checked") === "true");

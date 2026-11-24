@@ -16,6 +16,7 @@ from .util import HERE, log
 ACK_PATH = re.compile(r"^/api/events/([0-9]{13}-[0-9]{6})/ack$")
 REVOKE_PATH = re.compile(r"^/api/admin/sessions/([0-9a-f]{10})/revoke$")
 PLACE_PATH = re.compile(r"^/api/routes/places/([0-9a-f]{8})/label$")
+OWNER_PATH = re.compile(r"^/api/admin/caregivers/([0-9a-f]{10})/owner$")
 ADMIN_PATH = re.compile(r"^/api/admin/caregivers/([0-9a-f]{10})/admin$")
 CONTENT_TYPES = {".webmanifest": "application/manifest+json", ".js": "text/javascript",
                  ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8", ".css": "text/css"}
@@ -287,6 +288,10 @@ def make_handler(bot):
                     return self._reply(404, {"ok": False, "error": "no such phone"})
                 log(f"admin {session['name']} signed out phone {revoke.group(1)}")
                 return self._reply(200, {"ok": True})
+            handover = OWNER_PATH.match(path)
+            if handover:
+                status, message = bot.transfer_owner(session["chat_id"], handover.group(1))
+                return self._reply(status, {"ok": True, "message": message} if status == 200 else {"ok": False, "error": message})
             promote = ADMIN_PATH.match(path)
             if promote:
                 try:

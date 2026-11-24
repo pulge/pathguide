@@ -64,10 +64,10 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 
 | Check | Command | Expected last lines | Needs |
 |---|---|---|---|
-| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 81 tests` and `OK` | Python |
+| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 84 tests` and `OK` | Python |
 | The helper script | `python tools/test_pathguide.py` | `Ran 29 tests` and `OK` | Python |
 | The guardian app's own logic | `cd mobile; npm test` | `pass 8`, `fail 0` | Node 24 |
-| Guardian app in a browser: login, admin tabs, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `103 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
+| Guardian app in a browser: login, admin tabs, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `104 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
 | The Windows app's connector against the real bot | `python tools/e2e/notifier_check.py` | `20 passed, 0 failed` | the .NET SDK |
 | A real tunnel does not get the "this computer" rule | `python tools/e2e/tunnel_check.py` | `PASS: the tunnel is treated as another computer` | internet, `cloudflared` (optional) |
 | Firmware compiles | the `arduino-cli compile` command in section 3 | exit code `0` | Arduino CLI |
@@ -129,7 +129,7 @@ python .\alerts\tests\test_alert_bot.py
 
 Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). The tests use the standard library, a local fake Telegram and temporary data: no bot token, phone or board needed, and no internet.
 
-**Pass:** the last lines say `Ran 81 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
+**Pass:** the last lines say `Ran 84 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
 
 ## 2. Get a test SOS on a phone
 
@@ -162,7 +162,7 @@ Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). T
    | Fake device | Type `o` and leave the bot running | An offline alert after about 90 to 100 seconds |
    | Fake device | Type `o` again after the offline alert | `device back online` in the bot window and the back-online message on the phone |
 
-5. To finish, type `q` in the fake device and press **Ctrl+C** in the bot window. To stop a test phone receiving alerts, send `/unpair` while the bot is running (the owner cannot unpair).
+5. To finish, type `q` in the fake device and press **Ctrl+C** in the bot window. To stop a test phone receiving alerts, send `/unpair` while the bot is running (the owner cannot unpair until they hand ownership on with `/makeowner`).
 
 If the fake device prints `FAILED 401`, see Troubleshooting T5. If heartbeats succeed but the phone stays silent, see T6. More commands, including live location, are in [[alerts/README]].
 
@@ -257,7 +257,7 @@ Expected when you make things happen (`python tools/pathguide.py send hazard`, `
 
 ### 6.3 Admin: set up and check a real run
 
-1. Pair your own Telegram first: you become the **owner**, who is always an admin (you cannot be removed, and you cannot `/unpair`). Open the app: on the bot's own computer you are in already; on a phone, send `/appcode` and sign in. The panel header shows **Admin**.
+1. Pair your own Telegram first: you become the **owner**, who is always an admin (you cannot be removed or `/unpair` until you hand ownership to another caregiver with `/makeowner` or **Make owner** in Admin). Open the app: on the bot's own computer you are in already; on a phone, send `/appcode` and sign in. The panel header shows **Admin**.
 2. Open **Admin**. The **Setup** tab opens first. Work through its checklist until every row says OK, except "Events from the real device", which stays To do until the PathGuide server posts real events to the bot ([[INTEGRATION]]). The **Sign-in** row tells you which mode is active. Setup also explains which settings stay in `.env`.
 3. Select **Device**, then press **Send a test message to Telegram**: every paired caregiver should receive it. This proves caregiver alerts reach Telegram.
 4. For real use, turn **Accept test data** off in **Device**.

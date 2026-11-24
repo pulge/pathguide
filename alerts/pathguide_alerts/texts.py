@@ -94,6 +94,8 @@ TEXT = {
              "⏹️ /stoptrack - stop live location\n"
              "📊 /status - device status\n"
              "📱 /appcode - code to sign in to the guardian app\n"
+             "🔑 /makeadmin - make a caregiver an admin (admins)\n"
+             "👑 /makeowner - hand ownership to another caregiver (owner)\n"
              "🚪 /unpair - stop receiving alerts"),
     "no_fix": "📍 No wearer location yet.",
     "where": "📍 Last known location ({ago}, {time}):\n{link}",
@@ -115,8 +117,22 @@ TEXT = {
     "mock_tag": "[TEST] ",
     "admin_test": "✅ Test message from the PathGuide admin page.\nIf you can read this, caregiver alerts work.",
     "admin_made": "👑 You are the PathGuide owner: the first caregiver to pair is always an admin and cannot be removed.",
-    "owner_cannot_unpair": "🚫 You are the PathGuide owner, so you cannot unpair yourself: that would remove the only admin who can never be removed.",
+    "owner_cannot_unpair": ("🚫 You are the PathGuide owner, so you cannot unpair yourself: that would remove the only admin who can never be removed.\n\nTo leave, hand ownership to another caregiver first: send /makeowner."),
     "you_are_admin": "🔑 You are now a PathGuide admin ({by} made you one).\nYou can open Admin in the guardian app.",
+    "role_pick_owner": "👑 Hand over ownership\n\nWho should be the new owner? The new owner can remove admins and change the pair code, and you will stay an admin.\n\nChoose a caregiver:",
+    "role_pick_admin": "🔑 Make an admin\n\nChoose a caregiver to give the Admin page:",
+    "role_nobody": "ℹ️ There is no one else to choose: no other caregiver is paired.",
+    "role_nobody_admin": "ℹ️ Everyone who is paired is already an admin.",
+    "role_owner_only": "🚫 Only the owner can do that.",
+    "role_admin_only": "🚫 Only an admin can do that.",
+    "role_confirm_owner": "⚠️ Make {name} the owner?\n\nYou will stay an admin and will then be able to /unpair. Only the new owner can undo this.",
+    "role_confirm_yes": "Yes, make {name} the owner",
+    "role_confirm_no": "No, cancel",
+    "role_cancelled": "ℹ️ Cancelled. Nothing changed.",
+    "role_gone": "ℹ️ That caregiver is no longer paired.",
+    "owner_done": "✅ {name} is now the PathGuide owner.\nYou are still an admin, and you can now /unpair.",
+    "owner_new": "👑 You are now the PathGuide owner ({by} handed it to you).\nYou are always an admin. To leave, hand ownership on with /makeowner.",
+    "admin_done": "✅ {name} is now an admin.",
     "you_not_admin": "ℹ️ You are no longer a PathGuide admin.",
     "track_start": "🗺️ Live location started for {mins} minutes.\nUse /stoptrack to stop.",
     "track_stop": "⏹️ Live location stopped.",

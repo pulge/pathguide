@@ -992,6 +992,87 @@ class AlertBotTest(unittest.TestCase):
         finally:
             bot.stop_event.set()
 
+    def buttons_of(self, chat_id):
+        marked = [p for p in self.tg.sent("sendMessage", chat_id) if "inline_keyboard" in p.get("reply_markup", {})]
+        return [row[0] for row in marked[-1]["reply_markup"]["inline_keyboard"]] if marked else []
+
+    def test_the_owner_can_hand_ownership_to_another_caregiver_and_then_leave(self):
+        self.pair(1, "Ana")
+        self.tg.text(1, "/makeowner")  # nobody else is paired yet
+        self.assertTrue(wait_for(lambda: any("no one else to choose" in t for t in self.tg.texts(1))))
+        self.pair(2, "Ben")
+        self.pair(3, "Cy")
+        ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
+        self.tg.text(2, "/makeowner")  # only the owner can
+        self.assertTrue(wait_for(lambda: any("Only the owner can do that" in t for t in self.tg.texts(2))))
+        self.tg.text(1, "/makeowner")
+        self.assertTrue(wait_for(lambda: any("Who should be the new owner" in t for t in self.tg.texts(1))))
+        picks = self.buttons_of(1)
+        self.assertEqual(sorted(b["text"] for b in picks), ["👤 Ben", "👤 Cy"])  # everyone but the owner
+        ben_pick = next(b["callback_data"] for b in picks if "Ben" in b["text"])
+        self.tg.tap(2, ben_pick)  # somebody else pressing the owner's button does nothing
+        time.sleep(0.5)
+        self.assertEqual(self.bot.owner, "1")
+        self.tg.tap(1, ben_pick)  # it asks first
+        self.assertTrue(wait_for(lambda: any("Make Ben the owner?" in t for t in self.tg.texts(1))))
+        self.assertEqual(self.bot.owner, "1")
+        confirm = self.buttons_of(1)
+        self.assertEqual([b["text"] for b in confirm], ["✅ Yes, make Ben the owner", "❌ No, cancel"])
+        self.tg.tap(1, confirm[1]["callback_data"])  # no
+        self.assertTrue(wait_for(lambda: any("Nothing changed" in t for t in self.tg.texts(1))))
+        self.assertEqual(self.bot.owner, "1")
+        self.tg.tap(1, confirm[0]["callback_data"])  # yes
+        self.assertTrue(wait_for(lambda: self.bot.owner == "2"))
+        self.assertTrue(wait_for(lambda: any("Ben is now the PathGuide owner" in t for t in self.tg.texts(1))))
+        self.assertTrue(wait_for(lambda: any("You are now the PathGuide owner (Ana handed it to you)" in t for t in self.tg.texts(2))))
+        self.assertTrue(self.bot.is_admin("1") and self.bot.role_of("1") == "admin")  # Ana stays an admin
+        again = self.bot.__class__(self.bot.cfg)
+        self.assertEqual((again.owner, again.admins), ("2", {"1", "2"}))  # and it survives a restart (the owner is always in the admin list)
+        self.assertTrue(self.api("GET", "/api/state", token=ben)[1]["me"]["owner"])
+        self.assertFalse(self.api("GET", "/api/state", token=ana)[1]["me"]["owner"])
+        self.tg.text(1, "/unpair")  # the old owner can now leave
+        self.assertTrue(wait_for(lambda: "1" not in self.bot.caregivers))
+        self.tg.text(2, "/unpair")  # the new owner cannot, until they hand it on
+        self.assertTrue(wait_for(lambda: any("cannot unpair yourself" in t and "/makeowner" in t for t in self.tg.texts(2))))
+        self.assertEqual(self.bot.owner, "2")
+
+    def test_ownership_can_also_be_handed_over_from_the_app(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        self.pair(3, "Cy")
+        ana, ben = self.sign_in("1", "Ana"), self.sign_in("2", "Ben")
+        ids = self.caregiver_ids(ana)
+        self.api("POST", f"/api/admin/caregivers/{ids['Ben']}/admin", token=ana, body={"admin": True})
+        self.assertEqual(self.api("POST", f"/api/admin/caregivers/{ids['Cy']}/owner", token=ben, body={})[0], 403)  # an admin who is not the owner
+        self.assertEqual(self.api("POST", f"/api/admin/caregivers/{ids['Cy']}/owner", token=None, body={})[0], 401)
+        self.assertEqual(self.api("POST", "/api/admin/caregivers/0123456789/owner", token=ana, body={})[0], 404)
+        self.assertEqual(self.api("POST", f"/api/admin/caregivers/{ids['Ana']}/owner", token=ana, body={})[0], 400)  # already the owner
+        self.assertEqual(self.api("POST", f"/api/admin/caregivers/{ids['Ben']}/owner", token=ana, body={})[0], 200)
+        self.assertEqual(self.bot.owner, "2")
+        roles = {c["name"]: c["role"] for c in self.api("GET", "/api/admin/overview", token=ben)[1]["caregivers"]}
+        self.assertEqual(roles, {"Ana": "admin", "Ben": "owner", "Cy": "guardian"})
+        self.assertEqual(self.api("POST", f"/api/admin/caregivers/{ids['Cy']}/owner", token=ana, body={})[0], 403)  # Ana is no longer the owner
+        self.assertTrue(wait_for(lambda: any("You are now the PathGuide owner" in t for t in self.tg.texts(2))))
+
+    def test_an_admin_can_make_another_caregiver_an_admin_from_telegram(self):
+        self.pair(1, "Ana")
+        self.pair(2, "Ben")
+        self.pair(3, "Cy")
+        self.tg.text(3, "/makeadmin")  # not an admin
+        self.assertTrue(wait_for(lambda: any("Only an admin can do that" in t for t in self.tg.texts(3))))
+        self.tg.text(1, "/makeadmin")
+        self.assertTrue(wait_for(lambda: any("Make an admin" in t for t in self.tg.texts(1))))
+        picks = self.buttons_of(1)
+        self.assertEqual(sorted(b["text"] for b in picks), ["👤 Ben", "👤 Cy"])
+        self.tg.tap(1, next(b["callback_data"] for b in picks if "Ben" in b["text"]))
+        self.assertTrue(wait_for(lambda: self.bot.is_admin("2")))
+        self.assertTrue(wait_for(lambda: any("Ben is now an admin" in t for t in self.tg.texts(1))))
+        self.assertTrue(wait_for(lambda: any("You are now a PathGuide admin" in t for t in self.tg.texts(2))))
+        self.assertFalse(self.bot.is_admin("3"))
+        self.tg.text(1, "/makeadmin")  # Cy is the only one left
+        self.assertTrue(wait_for(lambda: len([t for t in self.tg.texts(1) if "Make an admin" in t]) == 2))
+        self.assertEqual([b["text"] for b in self.buttons_of(1)], ["👤 Cy"])
+
     def test_a_simulated_position_is_never_carried_into_real_use(self):
         self.post({"type": "heartbeat", "source": "mock", "lat": 14.597, "lon": 121.0338, "battery": 40})
         self.assertEqual(self.phone_fix()["source"], "mock")

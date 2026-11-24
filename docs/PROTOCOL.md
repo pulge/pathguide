@@ -203,7 +203,7 @@ Guards: 5 wrong guesses while a code is waiting cancel every waiting code, so a 
 
 `GET /api/state` also returns `"me": { "name": "Ana", "admin": true, "owner": true }` for the signed-in guardian.
 
-**Roles.** The first caregiver who pairs in Telegram is the **owner** (stored in `caregivers.json` as `owner`): always an admin, and nobody can change that, including the owner. The owner cannot `/unpair`. Any admin can make another paired caregiver an admin; **only the owner can remove an admin**. An admin listed in `admin_chat_ids` in `config.json` is changed there, not in the app. `/unpair` by an admin removes their admin rights and signs out their phones. To hand the owner role to someone else, edit `owner` in `caregivers.json` and restart the bot. Every call below needs a signed-in admin: 401 if not signed in, 403 if not an admin.
+**Roles.** The first caregiver who pairs in Telegram is the **owner** (stored in `caregivers.json` as `owner`): always an admin and cannot be removed or `/unpair` while they are the owner. **Only the owner can hand ownership to another paired caregiver** (`POST /api/admin/caregivers/<id>/owner`, or `/makeowner` in Telegram, which asks to be confirmed); the old owner stays an admin and can then `/unpair`, and the new owner is told. Any admin can make another paired caregiver an admin (`/makeadmin` in Telegram too); **only the owner can remove an admin**. An admin listed in `admin_chat_ids` in `config.json` is changed there, not in the app. `/unpair` by an admin removes their admin rights and signs out their phones. Every call below needs a signed-in admin: 401 if not signed in, 403 if not an admin.
 
 | Call | What it does |
 |---|---|

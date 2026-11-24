@@ -95,7 +95,7 @@ All other settings can stay blank or at their defaults. The offline timeout, the
 - The start-up summary shows Telegram connected and your phone counted as a paired caregiver.
 - The test SOS reaches your phone with a map pin, and the app shows a red SOS block you can acknowledge.
 - `python tools/pathguide.py check` reports what is ready and what is running, any time you are unsure.
-- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 81 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
+- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 84 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
 
 ## If you are blocked
 

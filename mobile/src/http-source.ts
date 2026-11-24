@@ -167,6 +167,7 @@ export class HttpSource implements Source {
       void this.poll();
     });
   }
+  adminSetOwner = (caregiverId: string): Promise<any> => this.adminCall(`api/admin/caregivers/${encodeURIComponent(caregiverId)}/owner`, "POST", {});
   adminSetAdmin = (caregiverId: string, on: boolean): Promise<any> =>
     this.adminCall(`api/admin/caregivers/${encodeURIComponent(caregiverId)}/admin`, "POST", { admin: on });
   adminTestMessage = (): Promise<any> => this.adminCall("api/admin/test-message", "POST", {});

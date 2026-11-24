@@ -477,6 +477,8 @@ class AlertBot:
                 gps=ago(self.fix[2]) if self.fix else "no fix",
                 sos=("none" if not s or s["acked_by"] else f"yes, since {now_str(s['started'])}"),
                 n=len(self.caregivers)))
+        elif cmd in ("/makeowner", "/makeadmin"):
+            self._pick_caregiver(chat_id, "own" if cmd == "/makeowner" else "adm")
         elif cmd == "/appcode":
             code = self.pairing.issue(chat_id, name)
             self.send(chat_id, TEXT["app_code"].format(code=f"PG-{code}", mins=CODE_TTL_SEC // 60))
@@ -607,9 +609,65 @@ class AlertBot:
             self.routes.delete_all()  # the wearer's yes goes with the wearer
             self.fix = self.fix_accuracy = self.fix_source = None
 
+    def _pick_caregiver(self, chat_id, kind):
+        """/makeowner and /makeadmin: a button for each caregiver who could be chosen."""
+        if kind == "own" and chat_id != self.owner:
+            return self.send(chat_id, TEXT["role_owner_only"])
+        if kind == "adm" and not self.is_admin(chat_id):
+            return self.send(chat_id, TEXT["role_admin_only"])
+        others = [(c, n) for c, n in self.caregivers.items() if c != chat_id and (kind == "own" or not self.is_admin(c))]
+        if not others:
+            return self.send(chat_id, TEXT["role_nobody" if kind == "own" else "role_nobody_admin"])
+        rows = [[{"text": f"👤 {n}", "callback_data": f"{kind}:{self.caregiver_id(c)}"}] for c, n in others]
+        self.send(chat_id, TEXT["role_pick_owner" if kind == "own" else "role_pick_admin"], rows)
+
+    def _role_callback(self, cb, chat_id, data):
+        """The buttons of /makeowner and /makeadmin. Ownership asks to be confirmed, because only the new owner can undo it."""
+        kind, _, cid = data.partition(":")
+        with self.lock:
+            if chat_id not in self.caregivers:
+                answer = TEXT["not_paired"]
+            elif kind == "ownno":
+                answer = TEXT["role_cancelled"]
+            elif kind in ("own", "ownyes") and chat_id != self.owner:
+                answer = TEXT["role_owner_only"]
+            elif kind == "adm" and not self.is_admin(chat_id):
+                answer = TEXT["role_admin_only"]
+            else:
+                target = next((c for c in self.caregivers if self.caregiver_id(c) == cid), None)
+                if target is None:
+                    answer = TEXT["role_gone"]
+                elif kind == "own":
+                    name = self.caregivers[target]
+                    self.send(chat_id, TEXT["role_confirm_owner"].format(name=name),
+                              [[{"text": "✅ " + TEXT["role_confirm_yes"].format(name=name), "callback_data": f"ownyes:{cid}"}],
+                               [{"text": "❌ " + TEXT["role_confirm_no"], "callback_data": "ownno"}]])
+                    answer = ""
+                elif kind == "ownyes":
+                    status, _ = self.transfer_owner(chat_id, cid)
+                    answer = TEXT["owner_done"].format(name=self.caregivers.get(target, "")) if status == 200 else TEXT["role_gone"]
+                else:  # adm
+                    status, _ = self.set_admin(chat_id, cid, True)
+                    answer = TEXT["admin_done"].format(name=self.caregivers.get(target, "")) if status == 200 else TEXT["role_gone"]
+            if answer and kind != "ownno":
+                self.send(chat_id, answer)
+            elif kind == "ownno":
+                self.send(chat_id, answer)
+            if cb.get("message"):   # the buttons have done their job: take them away
+                try:
+                    self.tg.call("editMessageReplyMarkup", chat_id=int(chat_id), message_id=cb["message"].get("message_id", 0), reply_markup={"inline_keyboard": []})
+                except (TelegramError, OSError):
+                    pass
+        try:
+            self.tg.call("answerCallbackQuery", callback_query_id=cb["id"], text="OK")
+        except (TelegramError, OSError):
+            pass
+
     def handle_callback(self, cb):
         chat_id = str(cb["message"]["chat"]["id"]) if cb.get("message") else str(cb["from"]["id"])
         data = cb.get("data", "")
+        if data.split(":")[0] in ("own", "ownyes", "ownno", "adm"):
+            return self._role_callback(cb, chat_id, data)
         if data.startswith("ob:") or data in ("sos:yes", "sos:no"):
             return self._wearer_callback(cb, chat_id, data)
         name = cb.get("from", {}).get("first_name", "A caregiver")
@@ -791,6 +849,26 @@ class AlertBot:
             log(f"{self.caregivers.get(actor_chat_id, 'This computer')} removed {self.caregivers[target]} as an admin")
             self.send(target, TEXT["you_not_admin"])
             return 200, "no longer an admin"
+
+    def transfer_owner(self, actor_chat_id, caregiver_id):
+        """The owner hands ownership to another paired caregiver. The old owner stays an admin (and can then /unpair).
+        Returns (http status, message)."""
+        with self.lock:
+            if actor_chat_id != self.owner:
+                return 403, "only the owner can hand over ownership"
+            target = next((c for c in self.caregivers if self.caregiver_id(c) == caregiver_id), None)
+            if target is None:
+                return 404, "no such caregiver"
+            if target == self.owner:
+                return 400, "that caregiver is already the owner"
+            old = self.owner
+            self.owner = target
+            self.admins.add(old)         # the old owner stays an admin
+            self._save_caregivers()
+            old_name = self.caregivers.get(old, "The previous owner")
+            log(f"{old_name} handed ownership to {self.caregivers[target]}")
+            self.send(target, TEXT["owner_new"].format(by=old_name))
+            return 200, "now the owner"
 
     def setup_checks(self, app_served):
         """What still needs doing before real use. Each item: id, state (ok, warn, todo), label, detail. No secrets."""
