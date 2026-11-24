@@ -3,7 +3,7 @@ title: "PathGuide index"
 type: index
 tags: [pathguide, index, moc]
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-11-24
 related:
   - "[[STATUS]]"
   - "[[SPEC]]"
@@ -39,6 +39,7 @@ To run the project, follow [[RUN-AND-TEST|Run and test PathGuide on Windows]]. F
 - [[0007-deployment-and-device-integration|ADR-0007]]: where the bot runs, and how the real device connects (proposed)
 - [[0008-wearer-phone-location-via-telegram|ADR-0008]]: the wearer's location comes from the wearer's phone through Telegram Live Location
 - [[0009-familiar-routes|ADR-0009]]: familiar routes from grid squares and days, opt-in and deletable
+- [[0010-band-bridge-and-camera-ai|ADR-0010]]: a read-only band bridge connects the band to the bot, with an optional camera AI
 - [[0000-template|Template]] for the next one
 
 ## Components

@@ -67,7 +67,7 @@ so the password never goes into the repo. Then upload.
 - [`docs/REFACTOR.md`](docs/REFACTOR.md): known tech debt and cleanup plan
 - [`docs/STATUS.md`](docs/STATUS.md): where things stand right now
 - [`docs/RUN-AND-TEST.md`](docs/RUN-AND-TEST.md): how to run everything, every check, and troubleshooting
-- [`docs/INTEGRATION.md`](docs/INTEGRATION.md): connecting the Windows desktop app to the bot
+- [`docs/INTEGRATION.md`](docs/INTEGRATION.md): connecting the Windows desktop app, or the band bridge, to the bot
 - [`docs/GUARDIAN-DESIGN.md`](docs/GUARDIAN-DESIGN.md): the guardian app's screens and rules
 - [`docs/decisions/`](docs/decisions/): why things are the way they are (ADRs)
 - [`CHANGELOG.md`](CHANGELOG.md): what changed, by version

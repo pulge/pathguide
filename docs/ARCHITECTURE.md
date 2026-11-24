@@ -58,6 +58,8 @@ The "server" is a WinUI 3 desktop program (`server/Pathguide/`, .NET 8, Windows)
 3. **Server AI alert.** The frame goes to SmolVLM, the answer becomes a prioritized voice alert, and vibration may be added.
 4. **Caregiver alert.** SOS, offline or low battery go through the alert bot to Telegram. This needs internet.
 
+**Band to bot without the Windows app (2026-11-24, [[0010-band-bridge-and-camera-ai|ADR-0010]]):** `alerts/band_bridge.py` reads the band's telemetry on TCP 10001 and posts a heartbeat and obstacle warnings to the bot; the optional `--ai` also reads the camera (TCP 9999) and asks the local vision server for vehicle, stairs or crowd guesses. It only reads from the band, and it cannot run beside the desktop app (the band serves one client per port). Not yet run on a real band.
+
 ## Proposed guardian app data flow
 
 **Current location source (confirmed 2026-11-24):** the prototype has no GPS. In a demo, `alerts/fake_device.py` posts synthetic coordinates from `tools/mock-route/route.json` to the Python bot, and the guardian app polls that bot. Browser-only mock mode uses the same route locally. OpenStreetMap provides background map tiles only. The C# hook patch currently forwards heartbeat and obstacle events without coordinates. A clean real run therefore has no wearer position or map pin. **Real location comes from the wearer's phone** (ADR-0008): the wearer shares Telegram Live Location with the bot, which keeps the position separate from the band's connection status. There is no hotspot-location or camera-to-coordinate path, and a caregiver's phone does not locate the wearer. See [[INTEGRATION]] for handoff limits.

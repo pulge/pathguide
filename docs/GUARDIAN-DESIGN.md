@@ -6,7 +6,7 @@ version: 0.1
 owner: project developer
 tags: [pathguide, design, guardian-app, ui]
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-11-24
 related:
   - "[[SPEC]]"
   - "[[PROTOCOL]]"
@@ -164,7 +164,7 @@ Transitions that write to the alert feed: walk started, no signal, back online, 
 
 - Token vs pairing code for guardian access
 - Real stale threshold and how often the device reports
-- Which hazards produce a guardian alert, and how continuing hazards are de-duplicated (spec Q11)
+- Which hazards produce a guardian alert, and how continuing hazards are de-duplicated (spec Q11; the band bridge's camera AI proposes vehicle, stairs and crowd)
 - One wearer per guardian, or several (spec Q10)
 - Whether the first mobile milestone needs a packaged Android APK or the installable web app is enough
 
@@ -228,7 +228,7 @@ Every screen of the mock mode works against the real bot, because both speak the
 |---|---|---|
 | A pin walking the street loop | The wearer's phone, through Telegram Live Location ([[0008-wearer-phone-location-via-telegram\|ADR-0008]]). The band has no GPS | Built, tested with a fake Telegram. **Not tried on a real Android or iPhone** |
 | **Live** and **No signal** chip, "Device offline" and "back online" | Heartbeats from the Windows app's connector (about every 5 s). The bot says offline after `PATHGUIDE_OFFLINE_AFTER_SEC` (90 s; the mock uses 12 s so a demo shows it) | Bot side tested. The connector passes 20 checks against the real bot but is **not built into their app** (their files are missing) |
-| Obstacle warning (Obstacle button) | The app's proximity hook posts `hazard obstacle_close`; the bot holds repeats of one kind for 60 s | Same: connector tested, their app not built |
+| Obstacle warning (Obstacle button) | The app's proximity hook, or the band bridge, posts `hazard obstacle_close`; the camera AI option posts `vehicle_ahead`, `stairs_ahead` or `crowd_ahead` (worded as guesses); the bot holds repeats of one kind for 60 s | Same: connector tested, their app not built |
 | SOS (Trigger SOS button) | **No SOS button exists on the band or in their app.** The wearer's paired phone can raise it with `/sos` | `/sos` built and tested. A physical button needs firmware and server work |
 | Acknowledge SOS in the app | The same acknowledgement as the Telegram button; the feed says who responded | Tested, including both phones' sign-in |
 | Battery percent and the Low battery alert (Low battery button) | **Nothing reports it.** The delivered firmware and app send no battery value, so the app hides the Battery fact until something reports one | Not available until the firmware sends a battery line and their app forwards it |
