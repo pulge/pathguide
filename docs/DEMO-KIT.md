@@ -82,9 +82,9 @@ The owner's switch is on by default, but nothing is recorded until the wearer sa
 
 How it works, the limits and the privacy rules: `docs/GUARDIAN-DESIGN.md` section 15.
 
-## Optional: connect the real band (not yet run on a real band)
+## Optional: connect the real band (untested on hardware)
 
-The band does not talk to the bot directly. Either the Windows desktop app, or the small band bridge in this repository, reads the band over Wi-Fi and sends events to the bot. The demo above skips all of this with a simulated wearer.
+This part has not been tried with a real band yet, so your first run is the real test: if it does not work, send the lines that start with `[band]` to the developer. The band does not talk to the bot directly. Either the Windows desktop app, or the small band bridge in this repository, reads the band over Wi-Fi and sends events to the bot. The demo above skips all of this with a simulated wearer.
 
 ```
 band (ESP32) --Wi-Fi--> band bridge, or the Windows desktop app --HTTP--> alert bot --> Telegram and the guardian app
