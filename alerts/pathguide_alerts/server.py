@@ -336,7 +336,10 @@ def make_handler(bot):
                 if not isinstance(body, dict) or (code is not None and not bot.valid_pair_code(code)):
                     return self._reply(400, {"ok": False, "error": "the pair code must be 6 to 32 letters or digits, and not the public example"})
                 new = bot.set_pair_code(code)
-                return self._send(200, "application/json", json.dumps({"ok": True, "code": new}).encode(), {"Cache-Control": "no-store"})
+                reply = {"ok": True, "code": new}
+                if bot.username and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", new):   # a Telegram link can carry only these characters
+                    reply["link"] = f"https://t.me/{bot.username}?start={new}"   # one tap on the caregiver's phone sends /start <code>
+                return self._send(200, "application/json", json.dumps(reply).encode(), {"Cache-Control": "no-store"})
             self._reply(404, {"ok": False, "error": "not found"})
 
         def _post_label(self, place_id, raw, length):

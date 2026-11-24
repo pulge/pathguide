@@ -967,6 +967,19 @@ class AlertBotTest(unittest.TestCase):
             self.assertEqual(answer.status, expected, path)
             self.assertEqual(answer.getheader("Content-Length"), str(len(body)), path)  # the length a GET would have had
 
+    def test_a_new_pair_code_comes_with_a_link_that_pairs_a_caregiver_with_one_tap(self):
+        self.pair(1, "Ana")
+        ana = self.sign_in("1", "Ana")
+        self.assertNotIn("link", self.api("POST", "/api/admin/pair-code", token=ana, body={})[1])  # the bot's name is not known yet
+        self.bot.username = "pathguide_test_bot"
+        status, body = self.api("POST", "/api/admin/pair-code", token=ana, body={})
+        self.assertEqual(body["link"], f"https://t.me/pathguide_test_bot?start={body['code']}")
+        status, chosen = self.api("POST", "/api/admin/pair-code", token=ana, body={"code": "Demo2026"})
+        self.assertEqual(chosen["link"], "https://t.me/pathguide_test_bot?start=Demo2026")
+        # what Telegram sends when someone taps that link is /start <code>: it pairs a new caregiver
+        self.tg.text(77, "/start Demo2026", "Cy")
+        self.assertTrue(wait_for(lambda: "77" in self.bot.caregivers))
+
     def test_a_simulated_position_is_never_carried_into_real_use(self):
         self.post({"type": "heartbeat", "source": "mock", "lat": 14.597, "lon": 121.0338, "battery": 40})
         self.assertEqual(self.phone_fix()["source"], "mock")

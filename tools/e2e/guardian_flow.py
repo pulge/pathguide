@@ -69,6 +69,7 @@ def main():
         # two caregivers paired in Telegram: Ana first (so Ana is the admin), then Ben
         bot.caregivers.update({"1": "Ana", "2": "Ben"})
         bot.owner = "1"
+        bot.username = "pathguide_test_bot"  # so Admin can show the setup links
         bot.admins.add("1")
         route = json.loads((REPO / "tools" / "mock-route" / "route.json").read_text())["points"]
         req = urllib.request.Request(

@@ -50,6 +50,8 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
   const pairBox = $("admin-pair");
   const pairBtn = $<HTMLButtonElement>("admin-pair-new");
   const pairCodeEl = $("admin-pair-code");
+  const pairLinkEl = $("admin-pair-link");
+  const pairAnchor = $<HTMLAnchorElement>("admin-pair-anchor");
   const wearerBox = $("admin-wearer");
   const routesBox = $("admin-routes");
   const routesState = $("admin-routes-state");
@@ -293,6 +295,8 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
     dialog.hidden = true;
     pairCodeEl.hidden = true;
     pairCodeEl.textContent = "";
+    pairLinkEl.hidden = true;
+    pairAnchor.textContent = "";
     wearerCodeEl.hidden = true;
     wearerCodeEl.textContent = "";
     wearerLinkEl.hidden = true;
@@ -347,7 +351,13 @@ export function setupAdmin(http: HttpSource): { open: () => void } {
       const r = await http.adminNewPairCode();
       pairCodeEl.textContent = r.code;
       pairCodeEl.hidden = false;
-      say("This is the new pair code. It is shown once; the old one no longer works for new caregivers.");
+      const ok = typeof r.link === "string" && r.link.startsWith("https://t.me/");
+      pairLinkEl.hidden = !ok;
+      if (ok) {
+        pairAnchor.href = r.link!;
+        pairAnchor.textContent = r.link!;
+      }
+      say("This is the new pair code, with a link that pairs a caregiver with one tap. It is shown once; the old one no longer works for new caregivers.");
     } catch (e) {
       fail(e);
     }

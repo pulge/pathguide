@@ -144,6 +144,7 @@ async function enterCode(code) {
   check("the owner sees the pair code section, hidden until used", shown($("admin-pair")) && $("admin-pair-code").hidden);
   $("admin-pair-new").click();
   check("a new pair code is shown once, 6 digits", !!(await until(() => /^\d{6}$/.test($("admin-pair-code").textContent))), $("admin-pair-code").textContent);
+  check("with a link that pairs a caregiver with one tap", shown($("admin-pair-link")) && $("admin-pair-anchor").href === "https://t.me/pathguide_test_bot?start=" + $("admin-pair-code").textContent, $("admin-pair-anchor").href);
   check("the owner sees the wearer's phone section, with no phone paired yet", shown($("admin-wearer")) && /No phone is paired/.test($("admin-wearer-state").textContent) && !shown($("admin-wearer-remove")));
   $("admin-wearer-new").click();
   check("a wearer code is shown and the page says what to send", !!(await until(() => /^\d{6}$/.test($("admin-wearer-code").textContent) && /\/initialize/.test($("admin-result").textContent) && $("admin-result").textContent.includes($("admin-wearer-code").textContent))), $("admin-result").textContent);

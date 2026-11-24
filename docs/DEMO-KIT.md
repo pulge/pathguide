@@ -38,7 +38,7 @@ This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]
     `python tools/pathguide.py start --fake-device`
 
     - Blocked? `docs/RUN-AND-TEST.md` line 323 (cannot reach Telegram), 333 (same token used elsewhere), 343 (port 8787 busy or an old bot running).
-4. **Pair your phone.** Open your bot in Telegram and send `/start <pair code>`, typing your 6 digits in place of `<pair code>` with no brackets (for example `/start 123456`). The bot prints the code while nobody is paired; it is also `PATHGUIDE_PAIR_CODE` in `.env`.
+4. **Pair your phone.** Open your bot in Telegram and send `/start <pair code>`, typing your 6 digits in place of `<pair code>` with no brackets (for example `/start 123456`). The bot prints the code while nobody is paired; it is also `PATHGUIDE_PAIR_CODE` in `.env`. For more caregivers, press **Make a new pair code** in Admin: it also shows a link to send them, and one tap on it pairs them.
     - Blocked? `docs/RUN-AND-TEST.md` line 134 (section 2, a test SOS on a phone).
 5. **Open the app** on this PC at `http://127.0.0.1:8787/`. It goes straight to the map with no sign-in, shown as **This computer**.
     - Blocked? `docs/RUN-AND-TEST.md` line 362 (page missing) or 377 (sign-in prompt when it should not appear).
@@ -95,7 +95,7 @@ All other settings can stay blank or at their defaults. The offline timeout, the
 - The start-up summary shows Telegram connected and your phone counted as a paired caregiver.
 - The test SOS reaches your phone with a map pin, and the app shows a red SOS block you can acknowledge.
 - `python tools/pathguide.py check` reports what is ready and what is running, any time you are unsure.
-- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 78 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
+- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 79 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
 
 ## If you are blocked
 

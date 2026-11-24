@@ -156,7 +156,7 @@ export class HttpSource implements Source {
   adminRevoke = (id: string): Promise<any> => this.adminCall(`api/admin/sessions/${encodeURIComponent(id)}/revoke`, "POST", {});
   adminSetTestData = (on: boolean): Promise<any> => this.adminCall("api/admin/settings", "POST", { accept_mock_events: on });
   adminSetOffline = (seconds: number): Promise<any> => this.adminCall("api/admin/settings", "POST", { offline_after_sec: seconds });
-  adminNewPairCode = (): Promise<{ code: string }> => this.adminCall("api/admin/pair-code", "POST", {});
+  adminNewPairCode = (): Promise<{ code: string; link?: string }> => this.adminCall("api/admin/pair-code", "POST", {});
   adminWearerCode = (): Promise<{ code: string; expires_in: number; link?: string }> => this.adminCall("api/admin/wearer-code", "POST", {});
   adminWearerRevoke = (): Promise<any> => this.adminCall("api/admin/wearer/revoke", "POST", {});
   adminRoutes = (action: "settings" | "sample" | "delete", body: unknown = {}): Promise<any> => this.adminCall(`api/admin/routes/${action}`, "POST", body);
