@@ -122,7 +122,7 @@ Same `POST /event`, same `X-Device-Key`. New optional fields:
 | Field | Type | Rule |
 |---|---|---|
 | `type` | string | existing `heartbeat`, `location`, `sos`, plus `hazard` |
-| `hazard` | string | only with `type: "hazard"`. Today only `obstacle_close` exists (from `LOCAL,OBSTACLE`). More kinds wait for Q11. |
+| `hazard` | string | only with `type: "hazard"`. `obstacle_close` (from the LiDAR: `LOCAL,OBSTACLE`, or two close readings) or, from the optional camera AI in `alerts/band_vision.py`, `vehicle_ahead`, `stairs_ahead` or `crowd_ahead`. The AI kinds are guesses with no distance; they are a first proposal and wait for Q11. |
 | `distance_cm` | integer | optional, with `hazard` |
 | `accuracy_m` | number | optional GPS accuracy estimate, from the module's HDOP or `null` |
 | `source` | `"gps"` or `"mock"` | default `"gps"`. The fake device and the app's mock mode send `"mock"`. With `accept_mock_events` set to false in the bot's config, the bot answers 400 to `source: "mock"`, so test data cannot reach a real session. |
@@ -158,7 +158,7 @@ Same `POST /event`, same `X-Device-Key`. New optional fields:
 | `online` | `info` | none | bot: first event after offline |
 | `low_battery` | `warning` | `{ "pct": 18 }` | bot, config `low_battery_pct` |
 | `route_departure` | `warning` | `{ "meters": 320, "minutes": 2 }` | the wearer has been away from every familiar route for the set time (section 6.8) |
-| `hazard` | `warning` | `{ "hazard": "obstacle_close", "distance_cm": 90 }` | `LOCAL,OBSTACLE` once the server forwards it |
+| `hazard` | `warning` | `{ "hazard": "obstacle_close", "distance_cm": 90 }` or `{ "hazard": "vehicle_ahead" }` (also `stairs_ahead`, `crowd_ahead`) | `LOCAL,OBSTACLE` once the server forwards it; the AI kinds from the band bridge's `--ai` option |
 
 - `id` is assigned by the receiver, unique and sortable by time. `ts` is the receive time as in 6.2.
 - `lat`, `lon` and `battery` are the latest known values, or missing. They are never invented. The app shows how old the position is.

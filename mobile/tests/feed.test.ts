@@ -11,6 +11,19 @@ test("a repeated hazard of the same kind inside the window is kept out of the fe
   assert.equal(feed.events.length, 1);
 });
 
+test("hazards guessed by the camera AI are worded as guesses, and the LiDAR obstacle keeps its distance", () => {
+  const feed = new Feed(() => {});
+  const vehicle = feed.add("hazard", fix, { hazard: "vehicle_ahead" });
+  const stairs = feed.add("hazard", fix, { hazard: "stairs_ahead" });
+  const crowd = feed.add("hazard", fix, { hazard: "crowd_ahead" });
+  const near = feed.add("hazard", fix, { hazard: "obstacle_close", distance_cm: 90 });
+  assert.ok(vehicle && stairs && crowd && near);
+  assert.equal(describe(vehicle), "Possible vehicle nearby (camera AI guess)");
+  assert.equal(describe(stairs), "Possible stairs or a drop ahead (camera AI guess)");
+  assert.equal(describe(crowd), "Possible crowd ahead (camera AI guess)");
+  assert.equal(describe(near), "Obstacle warning: about 90 cm ahead");
+});
+
 test("SOS, offline and online are never suppressed", () => {
   const feed = new Feed(() => {});
   feed.add("sos", fix);

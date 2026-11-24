@@ -21,7 +21,7 @@ How PathGuide uses a vision-language model, and how to **swap models without rew
 |---|---|
 | Model | SmolVLM (Hugging Face), pre-trained, no fine-tuning, no dataset |
 | Variant | The desktop UI defaults to SmolVLM2 500M and offers SmolVLM 500M (legacy). Weights seen in the client's compiled build (2026-11-24): `SmolVLM2-500M-Video-Instruct-Q8_0.gguf` and `SmolVLM-500M-Instruct-Q8_0.gguf`, each with an `mmproj` file, run by a llama.cpp Vulkan `llama-server.exe`. |
-| Runtime | The UI starts a local service through `SmolVlmServer` and connects to its API base URL. It offers Intel GPU, automatic Vulkan and CPU. Runtime implementation and tested backend pending. |
+| Runtime | The UI starts a local service through `SmolVlmServer` and connects to its API base URL. It offers Intel GPU, automatic Vulkan and CPU. Runtime implementation and tested backend pending. The band bridge's optional `--ai` (alerts/band_vision.py) talks to the same kind of server on `http://127.0.0.1:8085` (the port the client's app log shows) with the OpenAI-style chat call above, asking for vehicle, stairs or crowd; not validated on real pictures. |
 | Hardware | Windows PC; GPU **UNKNOWN** |
 | Input | camera JPEG + a fixed text prompt |
 | Output | The desktop window normalizes the response text and requests a spoken summary from `NavigationGuardrails`. Its implementation is missing. |

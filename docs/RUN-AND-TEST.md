@@ -64,16 +64,16 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 
 | Check | Command | Expected last lines | Needs |
 |---|---|---|---|
-| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 86 tests` and `OK` | Python |
+| Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 87 tests` and `OK` | Python |
 | The helper script | `python tools/test_pathguide.py` | `Ran 30 tests` and `OK` | Python |
-| The guardian app's own logic | `cd mobile; npm test` | `pass 8`, `fail 0` | Node 24 |
+| The guardian app's own logic | `cd mobile; npm test` | `pass 9`, `fail 0` | Node 24 |
 | Guardian app in a browser: login, admin tabs, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `104 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
 | The Windows app's connector against the real bot | `python tools/e2e/notifier_check.py` | `20 passed, 0 failed` | the .NET SDK |
 | A real tunnel does not get the "this computer" rule | `python tools/e2e/tunnel_check.py` | `PASS: the tunnel is treated as another computer` | internet, `cloudflared` (optional) |
 | Firmware compiles | the `arduino-cli compile` command in section 3 | exit code `0` | Arduino CLI |
 | Hotspot-off obstacle vibration | by hand, section 4 | the motor pulses at about 1 m | the band |
 
-Python 3.13 can print an unclosed-socket `ResourceWarning` during test cleanup (REFACTOR A-04). A final `FAILED` or a traceback at exit needs investigation. The band bridge has its own check: `python alerts/tests/test_band_bridge.py` ends with `Ran 12 tests` and `OK`.
+Python 3.13 can print an unclosed-socket `ResourceWarning` during test cleanup (REFACTOR A-04). A final `FAILED` or a traceback at exit needs investigation. The band bridge has its own check: `python alerts/tests/test_band_bridge.py` ends with `Ran 19 tests` and `OK`.
 
 ### Where the settings live (one file)
 
@@ -129,7 +129,7 @@ python .\alerts\tests\test_alert_bot.py
 
 Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). The tests use the standard library, a local fake Telegram and temporary data: no bot token, phone or board needed, and no internet.
 
-**Pass:** the last lines say `Ran 86 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
+**Pass:** the last lines say `Ran 87 tests` and `OK`. They cover pairing, device-event validation, SOS acknowledgement and reminders, offline and recovery, battery and hazard alerts, live tracking, the guardian app's API (sign-in codes, sessions, admin and the owner rules, test data, the sign-in modes) and the settings loader. The other checks are in the table above.
 
 ## 2. Get a test SOS on a phone
 
@@ -286,7 +286,7 @@ The tabs and **Close** button stay visible while a section scrolls. Use Left/Rig
 ### 6.4 The automatic checks for the app
 
 ```powershell
-cd mobile; npm test; cd ..                       # the feed logic and the error hints (8 tests)
+cd mobile; npm test; cd ..                       # the feed logic and the error hints (9 tests)
 python tools/e2e/guardian_flow.py                # the app in a real browser against a real bot
 python tools/e2e/notifier_check.py               # the Windows app's connector against a real bot
 python tools/e2e/tunnel_check.py                 # optional: a real tunnel must NOT get the "this computer" rule

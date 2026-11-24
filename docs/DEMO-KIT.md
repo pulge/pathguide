@@ -84,12 +84,21 @@ band (ESP32) --Wi-Fi--> band bridge, or the Windows desktop app --HTTP--> alert 
 3. Build and run the app on the same hotspot as the band: `dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64`, then `dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x64`.
     - Blocked? `docs/INTEGRATION.md` line 55 (set it up), or `docs/RUN-AND-TEST.md` line 207 (build the desktop app, section 5).
 
+**Optional: hazards the camera sees (off by default, an AI guess).** With the AI server running, add `--ai` to the same command: `python tools/pathguide.py band --ai`. The bridge then also reads the band's camera, asks the AI every 5 seconds whether it sees a vehicle, stairs or a crowd, and when two answers in a row say so, caregivers get "Possible vehicle nearby" (or stairs, or crowd) in Telegram and the app. The message says it is an AI guess.
+
+1. Start the AI server first, in PowerShell, from the Pathguide app's folder (the client's build): `.\Runtime\llama.cpp-vulkan\llama-server.exe -m .\Models\SmolVLM2-500M-Video-Instruct-Q8_0.gguf --mmproj .\Models\mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf --port 8085`. Leave it running.
+2. In the other window run `python tools/pathguide.py band --ai`. It says `camera AI is ON`, then `sees ...` whenever the answer changes. If your AI server uses another address, add `--ai-url <address>`, typing the address in place of `<address>` with no brackets (for example `--ai-url http://127.0.0.1:9000`).
+3. Point the camera at a vehicle or stairs. After two answers in a row the bridge tells the bot.
+    - The camera, like the telemetry, accepts **one** client: close the Windows app's camera view first. Streaming the camera adds load on the band's Wi-Fi; the band's own obstacle warning does not depend on it.
+    - If it says `cannot get an answer from the AI`, the AI server is not running at that address.
+    - **Not validated.** It has been tested only with a fake camera and a fake model, never on real pictures, and which hazards caregivers want is still the client's question (Q11). Expect misses and false alarms until it is checked with real pictures. Do not rely on it for safety.
+
 **What does not work yet:**
 
 - **Not run on a real band.** The bridge was written from `docs/PROTOCOL.md` and the firmware source and passes its tests against a fake band. The team's shared sketch is identical to the firmware we imported, so this is the firmware it was written for. Report what happens on the first real run.
 - The desktop app cannot be built here. The team's `BADGEv3` files and assets are missing, so the build stops with CS2001 errors. Section 5 lists what to ask the team for.
-- The bot receives only `heartbeat` and `obstacle_close`. The band sends no position, battery level or SOS button press yet. The wearer's phone supplies the location, and `/sos` raises the SOS.
-- The camera, the voice alerts and the AI run only in the desktop app.
+- The bot receives only `heartbeat`, `obstacle_close` and, with `--ai`, the camera AI's three guesses (vehicle, stairs, crowd). The band sends no position, battery level or SOS button press yet. The wearer's phone supplies the location, and `/sos` raises the SOS.
+- The voice alerts run only in the desktop app. The AI in the bridge is the optional, unvalidated `--ai` above; the app's own AI (its prompt and rules) is not available to us as source.
 
 ## Optional: the hosted copy (nothing to install)
 
@@ -142,7 +151,7 @@ All other settings can stay blank or at their defaults. The offline timeout, the
 - The test SOS reaches your phone with a map pin, and the app shows a red SOS block you can acknowledge.
 - `python tools/pathguide.py check` reports what is ready and what is running, any time you are unsure.
 - No battery number shows anywhere: nothing reports a battery yet, so the app and `/status` leave it out.
-- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 86 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
+- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 87 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
 
 ## If you are blocked
 

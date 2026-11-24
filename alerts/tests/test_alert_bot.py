@@ -221,6 +221,22 @@ class AlertBotTest(unittest.TestCase):
         self.assertEqual(sum("Obstacle warning" in t for t in self.tg.texts(1)), 1)
         self.assertEqual(self.bot.status_json()["source"], "mock")
 
+    def test_camera_ai_hazard_kinds_are_accepted_worded_as_guesses_and_held_per_kind(self):
+        self.pair(1)
+        for kind in ("vehicle_ahead", "stairs_ahead", "crowd_ahead"):
+            self.assertEqual(self.post({"type": "hazard", "hazard": kind}), 200)
+        self.assertEqual(self.post({"type": "hazard", "hazard": "meteor_ahead"}), 400)
+        self.assertTrue(wait_for(lambda: sum("AI guess" in t for t in self.tg.texts(1)) == 3))
+        texts = " ".join(self.tg.texts(1))
+        for words in ("Possible vehicle nearby", "Possible stairs or a drop ahead", "Possible crowd ahead"):
+            self.assertIn(words, texts)
+        self.assertNotIn("Obstacle warning", texts)   # not worded as the LiDAR's obstacle warning
+        self.assertEqual(self.post({"type": "hazard", "hazard": "vehicle_ahead"}), 200)   # repeat of one kind inside the window
+        time.sleep(0.5)
+        self.assertEqual(sum("Possible vehicle nearby" in t for t in self.tg.texts(1)), 1)
+        _, feed = self.api("GET", "/api/events")
+        self.assertEqual([e["detail"] for e in feed["events"]], [{"hazard": "vehicle_ahead"}, {"hazard": "stairs_ahead"}, {"hazard": "crowd_ahead"}])
+
     def test_app_api_needs_a_signed_in_guardian(self):
         self.assertEqual(self.api("GET", "/api/state", token=None)[0], 401)
         self.assertEqual(self.api("GET", "/api/state", token="nope")[0], 401)

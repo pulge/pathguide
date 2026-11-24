@@ -134,6 +134,6 @@ NFR-4 governs the current prototype, and sharing the wearer's phone location nee
 | Q8 | How are the flashlight (GPIO48) and motor (GPIO3) driven: transistor/MOSFET wiring? | UNKNOWN |
 | Q9 | Is the previous programmer reachable, and can they supply the missing folders and working build instructions? | The team reports that a previous programmer worked on the prototype. Contact and component ownership remain unconfirmed. |
 | Q10 | Which phones and OS versions do caregivers use, and how many caregivers need access per wearer? | Pending client confirmation |
-| Q11 | Which route behaviors and thresholds are required? Which device-detected hazards warrant a guardian push? | Pending client confirmation |
+| Q11 | Which route behaviors and thresholds are required? Which device-detected hazards warrant a guardian push? | Pending client confirmation. The band bridge's optional camera AI sends vehicle, stairs and crowd as a first proposal, to be confirmed or changed. |
 | Q12 | Whose battery should caregivers see: the band's (the 5000 to 6000 mAh pack, which is not measured yet), the wearer's phone, or both? Our documents assume the band's; "low battery" in the base app came from our proposal, not from a client quote that names a battery. Telegram cannot report a phone's battery. | Pending client confirmation |
 | A1 | The current server works end to end. If it doesn't, the scope and price are reviewed again. | assumption |

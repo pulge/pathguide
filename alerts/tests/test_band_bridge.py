@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import alert_bot  # noqa: E402
 import band_bridge  # noqa: E402
+import band_vision  # noqa: E402
 from test_alert_bot import TOKEN, FakeTelegram, wait_for  # noqa: E402
 
 
@@ -261,6 +262,174 @@ class BandBridgeTest(unittest.TestCase):
         self.assertEqual(band_bridge.discover(timeout=3, broadcast="127.0.0.1", port=udp.getsockname()[1]), "192.168.43.20")
         self.assertEqual(seen, [b"BADGEBETA_DISCOVER"])
         self.assertIsNone(band_bridge.discover(timeout=0.6, broadcast="127.0.0.1", port=9))   # nobody answers
+
+
+JPEG = b"\xff\xd8" + b"fake picture bytes" + b"\xff\xd9"
+
+
+class FakeCamera:
+    """The band's camera server: wants the start word, then sends [4-byte length][JPEG] pictures back to back."""
+
+    def __init__(self, frames=None):
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(1)
+        self.port = self.sock.getsockname()[1]
+        self.frames = frames or [JPEG]
+        self.started = []
+        self.connections = 0
+        self.stop = threading.Event()
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self):
+        while not self.stop.is_set():
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            self.connections += 1
+            conn.settimeout(3)
+            try:
+                self.started.append(conn.recv(64))
+                i = 0
+                while not self.stop.is_set():
+                    frame = self.frames[i % len(self.frames)]
+                    conn.sendall(len(frame).to_bytes(4, "big") + frame)
+                    i += 1
+                    time.sleep(0.05)
+            except OSError:
+                pass
+            finally:
+                conn.close()
+
+    def close(self):
+        self.stop.set()
+        self.sock.close()
+
+
+class FakeModel:
+    """A stand-in for llama-server: answers each picture with the next queued answer and records what it was asked."""
+
+    def __init__(self, answers):
+        self.answers, self.requests = list(answers), []
+        model = self
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                model.requests.append((self.path, body))
+                answer = model.answers.pop(0) if len(model.answers) > 1 else model.answers[0]
+                data = json.dumps({"choices": [{"message": {"content": answer}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *a):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+class BandVisionTest(unittest.TestCase):
+    """The optional camera AI (alerts/band_vision.py): off by default, a guess, and never trusted from one answer."""
+
+    def setUp(self):
+        self.sink = EventSink()
+        self.stop = threading.Event()
+        self.addCleanup(self.sink.server.shutdown)
+        self.addCleanup(self.stop.set)
+        self.sender = band_bridge.Sender(self.sink.url, "k3y")
+        self.sender.start()
+
+    def start(self, answers, frames=None, interval=0.15, cooldown=0.6, need=2):
+        self.camera = FakeCamera(frames)
+        self.addCleanup(self.camera.close)
+        self.model = FakeModel(answers)
+        self.addCleanup(self.model.server.shutdown)
+        self.grabber = band_vision.FrameGrabber("127.0.0.1", self.stop, port=self.camera.port, wait_sec=0.2)
+        self.grabber.start()
+        self.vision = band_vision.Vision(self.grabber, self.sender, self.model.url, self.stop, interval=interval, need=need, cooldown=cooldown)
+        self.vision.start()
+
+    def hazards(self):
+        return [e["hazard"] for e in self.sink.events if e["type"] == "hazard"]
+
+    def test_answers_are_read_as_what_the_model_sees_and_a_repeated_list_is_not_a_sighting(self):
+        for text, expected in (("vehicle", {"vehicle"}), ("Vehicle, stairs.", {"vehicle", "stairs"}), ("none", set()), ("None.", set()),
+                               ("There is a car and a staircase ahead.", {"vehicle", "stairs"}), ("crowded", {"crowd"}),
+                               ("no", set()), ("", set()), ("a busy street", set()),
+                               ("vehicle, stairs, crowd", set())):   # the model just repeated the question
+            self.assertEqual(band_vision.parse_answer(text), expected, text)
+
+    def test_the_camera_is_asked_with_the_start_word_and_only_whole_valid_pictures_are_kept(self):
+        self.start(["none"], frames=[b"\x00\x01 not a jpeg", JPEG])
+        self.assertTrue(wait_for(lambda: self.grabber.latest() == JPEG))
+        self.assertEqual(self.camera.started[0], b"BADGEBETA_START")   # the only thing the bridge ever sends the camera
+        self.stop.set()
+
+    def test_one_sighting_is_not_enough_two_in_a_row_tell_the_bot_once_and_it_comes_back_after_the_cooldown(self):
+        self.start(["stairs", "none", "vehicle", "vehicle"])   # stairs once (ignored), then a vehicle twice, then it stays
+        self.assertTrue(wait_for(lambda: self.hazards() == ["vehicle_ahead"]))
+        self.assertEqual(self.sink.events[-1], {"type": "hazard", "hazard": "vehicle_ahead"})   # no position, no distance: an AI guess
+        time.sleep(0.4)
+        self.assertEqual(self.hazards(), ["vehicle_ahead"], "the same sighting must not be sent again inside the cooldown")
+        self.assertNotIn("stairs_ahead", self.hazards())
+        self.assertTrue(wait_for(lambda: self.hazards() == ["vehicle_ahead", "vehicle_ahead"]), "a vehicle that stays is told again after the cooldown")
+
+    def test_the_picture_and_the_question_reach_the_model_the_way_llama_server_expects(self):
+        self.start(["none"])
+        self.assertTrue(wait_for(lambda: self.model.requests))
+        path, body = self.model.requests[0]
+        self.assertEqual(path, "/v1/chat/completions")
+        parts = body["messages"][0]["content"]
+        self.assertIn("vehicle, stairs, crowd", parts[0]["text"])
+        import base64
+        self.assertEqual(parts[1]["image_url"]["url"], "data:image/jpeg;base64," + base64.b64encode(JPEG).decode())
+        self.assertEqual(body["temperature"], 0)
+
+    def test_a_model_that_is_not_running_does_not_stop_anything_and_is_picked_up_when_it_starts(self):
+        self.start(["vehicle"])
+        self.model.server.shutdown()
+        self.model.server.server_close()
+        time.sleep(0.8)
+        self.assertEqual(self.sink.events, [])
+        self.assertTrue(self.vision.is_alive() and self.grabber.is_alive())   # nothing crashed
+        # a new model server on the same port brings it back
+        port = int(self.model.url.rsplit(":", 1)[1])
+        revived = FakeModel(["vehicle"])
+        revived.server.shutdown()
+        revived.server.server_close()
+        revived.server = ThreadingHTTPServer(("127.0.0.1", port), revived.server.RequestHandlerClass)
+        threading.Thread(target=revived.server.serve_forever, daemon=True).start()
+        self.addCleanup(revived.server.shutdown)
+        self.assertTrue(wait_for(lambda: self.hazards() == ["vehicle_ahead"]))
+
+    def test_a_dropped_camera_is_reconnected_and_stale_pictures_are_not_used(self):
+        self.start(["none"])
+        self.assertTrue(wait_for(lambda: self.grabber.latest() is not None))
+        self.grabber.frame_at -= 60   # an old picture
+        self.assertTrue(wait_for(lambda: self.grabber.latest() is not None))   # a fresh one replaces it
+        self.grabber.frame_at = time.time() - 60
+        self.assertIsNone(self.grabber.latest())   # nothing newer than 10 s: nothing is analysed
+
+    def test_the_bridge_does_not_touch_the_camera_unless_asked(self):
+        camera = FakeCamera()
+        self.addCleanup(camera.close)
+        Running(self, self.sink.url)
+        self.assertTrue(self.band.accepted.wait(5))
+        self.band.lidar(5)
+        time.sleep(0.5)
+        self.assertEqual(camera.connections, 0)
+        import io
+        import contextlib
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text), self.assertRaises(SystemExit):
+            band_bridge.main(["--help"])
+        self.assertIn("--ai ", text.getvalue())
+        self.assertIn("off by default", text.getvalue())
 
 
 class BandBridgeWithTheRealBotTest(unittest.TestCase):

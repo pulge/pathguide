@@ -18,6 +18,10 @@ band has no GPS and reports no battery (the wearer's phone gives the position).
 The band serves ONE telemetry client at a time. Do not run this while the Windows desktop app is
 connected to the same band: one of them would not get the data.
 
+Optional, off by default: --ai also reads the band's camera and asks a local vision model whether it
+sees a vehicle, stairs or a crowd; caregivers then get a "possible ..." message worded as an AI
+guess. See alerts/band_vision.py. It needs the AI server running (the camera accepts one client too).
+
 Usage (from the repository folder; the helper fills in the key and address for you):
     python tools/pathguide.py band
     python tools/pathguide.py band --ip 192.168.43.20
@@ -243,6 +247,9 @@ def main(argv=None):
     p.add_argument("--ip", default="", help="the band's IP address; found automatically on the local network if left out")
     p.add_argument("--port", type=int, default=TELEMETRY_PORT, help="the band's telemetry port (default 10001)")
     p.add_argument("--heartbeat-sec", type=float, default=5.0, help="seconds between heartbeats (default 5)")
+    p.add_argument("--ai", action="store_true", help="also look through the band's camera with a local vision model (off by default; a guess, not validated)")
+    p.add_argument("--ai-url", default="http://127.0.0.1:8085", help="the llama.cpp server running the vision model (default http://127.0.0.1:8085)")
+    p.add_argument("--ai-interval", type=float, default=5.0, help="seconds between pictures sent to the model (default 5)")
     p.add_argument("--close-cm", type=int, default=CLOSE_CM, help="for firmware without the LOCAL line: report an obstacle at or under this many cm (default 120)")
     args = p.parse_args(argv)
 
@@ -258,6 +265,12 @@ def main(argv=None):
             if not host:
                 log("no answer from a band. Is it powered and joined to the hotspot? Or give its address: python tools/pathguide.py band --ip <band ip>")
                 time.sleep(2)
+        if args.ai:
+            import band_vision
+            grabber = band_vision.FrameGrabber(host, stop)
+            grabber.start()
+            band_vision.Vision(grabber, sender, args.ai_url, stop, interval=args.ai_interval).start()
+            log(f"camera AI is ON: reading the band's camera and asking {args.ai_url} every {args.ai_interval:g} s. It is a guess by a small model; caregivers are told so.")
         Bridge(sender, args.heartbeat_sec, close_cm=args.close_cm).run(host, args.port, stop)
     except KeyboardInterrupt:
         stop.set()

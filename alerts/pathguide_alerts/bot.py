@@ -23,7 +23,9 @@ from .wearer import WearerPhone
 
 PAIR_MAX_WRONG = 5     # wrong /start codes from one chat before it is blocked
 PAIR_BLOCK_SEC = 900   # how long that chat is blocked (15 minutes)
-HAZARD_KINDS = {"obstacle_close"}  # docs/PROTOCOL.md section 6.3; more kinds wait for the client (Q11)
+# docs/PROTOCOL.md section 6.3. obstacle_close comes from the LiDAR. The other three are guesses by the camera AI
+# (alerts/band_vision.py); which hazards caregivers really want is still the client's question (Q11).
+HAZARD_KINDS = {"obstacle_close", "vehicle_ahead", "stairs_ahead", "crowd_ahead"}
 
 
 class AlertBot:
@@ -233,7 +235,7 @@ class AlertBot:
             detail["distance_cm"] = distance_cm
         self._log_event("hazard", detail)
         near = f"about {distance_cm} cm ahead" if distance_cm is not None else "close ahead"
-        text = TEXT["hazard_obstacle_close"].format(near=near)
+        text = TEXT["hazard_obstacle_close"].format(near=near) if hazard == "obstacle_close" else TEXT["hazard_" + hazard]
         self.broadcast((TEXT["mock_tag"] if source == "mock" else "") + text)
 
     def _update_battery(self, pct):

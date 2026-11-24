@@ -607,8 +607,10 @@ def cmd_band(args):
     cmd = [sys.executable, "band_bridge.py", "--key", cfg.get("device_key", ""), "--url", base + "/event"]
     if args.ip:
         cmd += ["--ip", args.ip]
+    if args.ai:
+        cmd += ["--ai"] + (["--ai-url", args.ai_url] if args.ai_url else [])
     if args.dry_run:
-        print("band:", " ".join(cmd[:2]), "--key <device key> --url", cmd[5], *(cmd[6:] if args.ip else []))
+        print("band:", " ".join(cmd[:2]), "--key <device key> --url", cmd[5], *cmd[6:])
         return 0
     if base == f"http://127.0.0.1:{port}" and probe(port) != "new":
         say(WARN, f"no current bot is running on port {port}. Run this command in another window first: python tools/pathguide.py start")
@@ -671,6 +673,8 @@ def main(argv=None):
     fk.add_argument("--dry-run", action="store_true", help="show the command, and run nothing")
     bd = sub.add_parser("band", help="connect the real band to the bot in this window (reads only; no Windows app needed)")
     bd.add_argument("--ip", default="", help="the band's IP address (found automatically on the local network if left out)")
+    bd.add_argument("--ai", action="store_true", help="also look through the band's camera with the local vision model (off by default; a guess)")
+    bd.add_argument("--ai-url", default="", help="with --ai: the vision model's address (default http://127.0.0.1:8085)")
     bd.add_argument("--dry-run", action="store_true", help="show the command, and run nothing")
     se = sub.add_parser("send", help="send a demo event to a running bot")
     se.add_argument("what", choices=["sos", "hazard", "battery", "position"])

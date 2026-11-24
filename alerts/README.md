@@ -62,7 +62,7 @@ tests/                end-to-end test against a fake Telegram API (no internet n
 | `heartbeat` | every 5–10 s while the device is connected | `lat`, `lon`, `battery` (all optional) |
 | `location` | new GPS fix (if not sent with the heartbeat) | `lat`, `lon` |
 | `sos` | SOS button pressed | `lat`, `lon` optional (it uses the last fix) |
-| `hazard` | the PathGuide server speaks its obstacle warning | `hazard` (`obstacle_close`), `distance_cm`, `lat`, `lon` optional. The same kind within 60 s is not sent to caregivers again |
+| `hazard` | the PathGuide server speaks its obstacle warning | `hazard` (`obstacle_close`, or the camera AI's guesses `vehicle_ahead`, `stairs_ahead`, `crowd_ahead`), `distance_cm`, `lat`, `lon` optional. The same kind within 60 s is not sent to caregivers again |
 
 The bot treats a missing heartbeat as "device offline", so send heartbeats only while the ESP32 is actually connected.
 
@@ -104,4 +104,4 @@ The wearer may not be able to see the screen, so the phone sets itself up throug
 ```
 python tests/test_alert_bot.py
 ```
-Runs 86 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events, the guardian app API and codes, and live tracking.
+Runs 87 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events, the guardian app API and codes, and live tracking.

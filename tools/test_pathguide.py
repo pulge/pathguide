@@ -262,6 +262,10 @@ class PathguideToolTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(f"127.0.0.1:{port}/event", out)
         self.assertIn("--ip 192.168.43.20", out)
+        self.assertNotIn("--ai", out)   # the camera AI is off unless asked for
+        code, out = self.cli("band", "--dry-run", "--ai", "--ai-url", "http://127.0.0.1:9000")
+        self.assertEqual(code, 0)
+        self.assertIn("--ai --ai-url http://127.0.0.1:9000", out)
         self.assertNotIn("SECRET-DEVICE-KEY", out)
         code, out = self.cli("band")  # nothing is listening on that port
         self.assertEqual(code, 1)

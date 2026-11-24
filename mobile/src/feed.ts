@@ -31,6 +31,13 @@ const SEVERITY: Record<EventType, Severity> = {
 // Same hazard kind inside this window is kept out of the feed (PROTOCOL 6.4, default pending Q11).
 export const HAZARD_REPEAT_MS = 60_000;
 
+// Kinds guessed by the camera AI (alerts/band_vision.py). They are guesses, and the text says so.
+const AI_HAZARD_TEXT: Record<string, string> = {
+  vehicle_ahead: "Possible vehicle nearby (camera AI guess)",
+  stairs_ahead: "Possible stairs or a drop ahead (camera AI guess)",
+  crowd_ahead: "Possible crowd ahead (camera AI guess)",
+};
+
 export function describe(ev: FeedEvent): string {
   switch (ev.type) {
     case "sos":
@@ -48,6 +55,8 @@ export function describe(ev: FeedEvent): string {
       return typeof m === "number" ? `Away from familiar routes (about ${m} m)` : "Away from familiar routes";
     }
     case "hazard": {
+      const guess = AI_HAZARD_TEXT[String(ev.detail.hazard ?? "")];
+      if (guess) return guess;
       const cm = ev.detail.distance_cm;
       return typeof cm === "number" ? `Obstacle warning: about ${cm} cm ahead` : "Obstacle warning: close ahead";
     }
