@@ -16,7 +16,7 @@ related:
 
 # Status
 
-**Last updated:** 2026-11-24 by Codex
+**Last updated:** 2026-11-24 by Claude Code
 **Current goal:** Phase 1 sprint, due **Wed 2026-11-25** (see [[SPEC#3. Phases|SPEC §3]]). Freeze features Tuesday night, then tag `demo-20261125`.
 **Next event:** 2026-11-25, type **UNKNOWN** (demo / re-defense / competition)
 
@@ -30,7 +30,7 @@ Handoff audit (2026-11-24): C# connector rechecked, **20/20 pass**, and its hook
 
 Admin now has Setup, Caregivers and Device tabs, a fixed header, and keyboard tab navigation. Frontend build and the browser checks pass. Updated Admin captures replace the old monolithic dialog in `screenshots/pathguide-showcase/` and its ZIP; phone captures are in `screenshots/admin-tabs/`. Sample data and fake Telegram only. Next: check on a real phone.
 
-Automated check totals in [[RUN-AND-TEST]], "Checks at a glance": 86 bot tests, 29 helper tests, 8 app tests, a 104-check browser flow, a 20-check test of the Windows app connector, and a real-tunnel check. The frontend build, browser flow, helper tests and connector checks were rerun on 2026-11-24; the other results are from the previous session. Firmware R-01 to R-04 and R-06 compile (Arduino CLI 1.6.0, ESP32 core 4.0.0, 84% flash) but have **not run on the band**. Socket cleanup warnings are REFACTOR A-04.
+The bot now waits as long as Telegram asks when it answers "Too Many Requests" and explains it (troubleshooting T11); the demo kit has an optional section on connecting the real band, which still cannot work end to end until the team's files arrive. Automated check totals in [[RUN-AND-TEST]], "Checks at a glance": 86 bot tests, 29 helper tests, 8 app tests, a 104-check browser flow, a 20-check test of the Windows app connector, and a real-tunnel check. The frontend build, browser flow, helper tests and connector checks were rerun on 2026-11-24; the other results are from the previous session. Firmware R-01 to R-04 and R-06 compile (Arduino CLI 1.6.0, ESP32 core 4.0.0, 84% flash) but have **not run on the band**. Socket cleanup warnings are REFACTOR A-04.
 
 | Item | State | Notes |
 |---|---|---|
@@ -64,7 +64,7 @@ The message to send is in `docs/TEAM-REQUEST.private.md` (not in Git).
 
 1. Send the team message; try the app on a real phone through `python tools/pathguide.py start --fake-device --tunnel` and report what feels wrong (touch drag of the handle, the code box, the home-screen icon).
 2. Firmware: send the build to the team to flash, with the `secrets.h` step; ask them to change the hotspot password. Then R-05 frame-rate cap and R-07 outdoor LiDAR threshold.
-3. When their files arrive: build the desktop app, apply `server/Pathguide/alert-bot-hooks.patch`, and watch the Admin row "Events from the real device" turn OK ([[INTEGRATION]]). Then position, battery and SOS need firmware lines and the missing LiDAR client.
+3. When their files arrive (the steps for the band and the app are in [[DEMO-KIT]], "Optional: connect the real band"): build the desktop app, apply `server/Pathguide/alert-bot-hooks.patch`, and watch the Admin row "Events from the real device" turn OK ([[INTEGRATION]]). Then position, battery and SOS need firmware lines and the missing LiDAR client.
 4. Tuesday night: run every check, freeze features, tag `demo-20261125`.
 5. For Wednesday, propose the tested Telegram alert prototype plus the app demo, and prioritize the Wi-Fi-off firmware bench check. Confirm what the panel expects.
 

@@ -14,7 +14,7 @@ related:
 
 Start with [[STATUS]]. Open the graph view to see how everything connects.
 
-To run the project, follow [[RUN-AND-TEST|Run and test PathGuide on Windows]]. For a short ten-minute path, use the [[DEMO-KIT]]. To put it online, follow [[DEPLOY]]. To set up the wearer's phone screen by screen, follow [[WEARER-SETUP]].
+To run the project, follow [[RUN-AND-TEST|Run and test PathGuide on Windows]]. For a short ten-minute path (with optional sections on the hosted copy, the wearer's phone, familiar routes and the real band), use the [[DEMO-KIT]]. To put it online, follow [[DEPLOY]]. To set up the wearer's phone screen by screen, follow [[WEARER-SETUP]].
 
 ## Where things stand
 - [[STATUS]]: current goal, blockers, next steps

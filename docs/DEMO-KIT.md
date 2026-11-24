@@ -9,6 +9,8 @@ related:
   - "[[STATUS]]"
   - "[[INTEGRATION]]"
   - "[[TESTING]]"
+  - "[[DEPLOY]]"
+  - "[[WEARER-SETUP]]"
 ---
 
 # PathGuide Web App Demo Kit
