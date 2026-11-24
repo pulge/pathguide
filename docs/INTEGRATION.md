@@ -21,10 +21,10 @@ Read from `server/Pathguide/MainWindow.xaml.cs`, `Pathguide.csproj` and `UserPre
 - A WinUI 3 desktop program on .NET 8 for 64-bit Windows. It runs the AI model on the laptop and uses no internet itself.
 - It connects to the band over TCP (camera, LiDAR, optional audio) after finding it, and to a separate stoplight device (its saved default port is 10002).
 - Every `AnalysisIntervalSeconds` (default 3 s) it analyzes the newest frame. When a valid LiDAR reading is at or below `LidarSafeDistanceCm` (default 120 cm) it speaks "Obstacle very close... Stop" and forces an analysis, then stays quiet about proximity for 10 s.
-- Its window code sends no `MOTOR` or `FLASH` command. (The missing `Esp32LidarClient` and the other `BADGEv3` files might.)
+- Its window code sends no `MOTOR` or `FLASH` command, but the linked `Esp32LidarClient` does: the client's compiled Windows app (the ignored `Pathguide/` folder at the repo root, received 2026-11-24, read-only) contains `BADGEv3.Streaming.Esp32LidarClient`, and its strings include `FLASH,0`, `FLASH,1` and `MOTOR,`. So the app is a second client of the band's telemetry port, and the band serves only one.
 - The delivered window code has no GPS, SOS button handling or caregiver link. This patch adds the caregiver link for heartbeat and obstacle events; it does not add a location source or physical SOS support.
 
-Not confirmed, because the `BADGEv3` files are missing: which AI runtime sits behind `SmolVlmServer` (a local llama.cpp server is a good guess), and the exact hotspot setup.
+From the client's compiled Windows app (the ignored `Pathguide/` folder at the repo root, received 2026-11-24, read-only): it is a published build with no source (the `.cs` files are still missing), it uses discovery on UDP 8888 with camera 9999, audio 10000 and LiDAR and control 10001, it starts `llama-server.exe` from a llama.cpp Vulkan runtime, and it has no code that posts to the alert bot. Not confirmed, because the `BADGEv3` source files are missing: which AI runtime sits behind `SmolVlmServer` (a local llama.cpp server is a good guess), and the exact hotspot setup.
 
 ## How it connects
 

@@ -39,7 +39,7 @@ firmware/pathguide/     ESP32-S3 Arduino sketch (pathguide.ino, Camera.h)
                         (as-received firmware = git tag baseline-20261123; restore with
                          `git checkout baseline-20261123 -- firmware/pathguide`)
 server/Pathguide/       Windows x64 WinUI desktop project (.NET 8), partial client delivery
-server/BADGEv3/         expected sibling for linked services, Runtime/ and Models/ (missing)
+server/BADGEv3/         expected sibling for linked services, Runtime/ and Models/ (missing; the client's compiled build is in the git-ignored, read-only Pathguide/ folder)
 alerts/                 Telegram caregiver alert bot (Python, standard library only); voice clips in alerts/voice/
 mobile/                 Guardian PWA starter (Vite + TypeScript + Leaflet), mock mode only
 tools/simulator/        fake ESP32 that speaks the real protocol (planned)

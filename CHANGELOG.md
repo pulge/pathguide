@@ -79,6 +79,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - Project docs: spec, architecture, protocol, hardware, AI model, testing, refactor plan, ADRs.
 
 ### Changed
+- Docs now record what the client's compiled Windows app shows (models, runtime, ports, that it sends `FLASH` and `MOTOR`, that it cannot share the band's single telemetry slot with the band bridge); the folder itself is git-ignored.
 - The bot's `/health` address no longer shows the wearer's location unless a guardian is signed in.
 - The alert-bot terminal now prints `device back online` once when contact resumes after an offline alert.
 - Firmware: camera frames are now 640×480 instead of 1280×720 (R-01). Faster Wi-Fi transfer and faster AI

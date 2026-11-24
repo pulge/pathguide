@@ -23,6 +23,9 @@ docs/*.private.md
 .obsidian/workspace*.json
 .obsidian/cache
 
+# The client's compiled Windows app, uploaded as a read-only reference (about 1.4 GB; never commit it)
+/Pathguide/
+
 # models (large files, download separately)
 *.gguf
 *.onnx

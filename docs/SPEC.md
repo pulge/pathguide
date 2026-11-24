@@ -6,7 +6,7 @@ version: 0.4
 owner: project developer
 tags: [pathguide, spec, scope]
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-11-24
 related:
   - "[[STATUS]]"
   - "[[ARCHITECTURE]]"
@@ -125,9 +125,9 @@ NFR-4 governs the current prototype, and sharing the wearer's phone location nee
 | # | Question | Status |
 |---|---|---|
 | Q1 | What is the 2026-11-25 event: a demo, a re-defense, or a competition? | UNKNOWN |
-| Q2 | Does the team's server run end to end? | WinUI desktop source received. Linked BADGEv3 services, assets and inference files are missing. See [[RUN-AND-TEST]]. |
+| Q2 | Does the team's server run end to end? | WinUI desktop source received. Linked BADGEv3 services, assets and inference files are missing as source. A compiled build of the app arrived on 2026-11-24 (models, llama.cpp runtime, assets, no `.cs`); see [[RUN-AND-TEST]] and [[INTEGRATION]]. |
 | Q3 | Exact board and module (e.g. AI-Thinker ESP32-S3-CAM, N16R8)? | UNKNOWN |
-| Q4 | Which SmolVLM variant, and which runtime (Python, llama.cpp, Ollama, ONNX)? What GPU does the PC have? | UNKNOWN |
+| Q4 | Which SmolVLM variant, and which runtime (Python, llama.cpp, Ollama, ONNX)? What GPU does the PC have? | From the compiled build (2026-11-24): SmolVLM2 500M Video Instruct and SmolVLM 500M Instruct, both Q8_0 GGUF with their `mmproj` files, served by `llama-server.exe` from a llama.cpp Vulkan runtime. The PC's GPU is still UNKNOWN. |
 | Q5 | Which parts are already owned: BH1750, GPS module (model?), SOS button, microphone? | UNKNOWN |
 | Q6 | Is "Pathguide" a phone hotspot shared by the PC and the device? | UNKNOWN |
 | Q7 | Voice alert language: Filipino or English? | UNKNOWN |

@@ -47,10 +47,10 @@ Opened on the computer that runs the bot it needs no sign-in (default `PATHGUIDE
 
 ## Blocked on the team (see [[SPEC#8. Assumptions and open questions|SPEC §8]])
 
-- [ ] Q2 Complete server package from the working PC, including BADGEv3, assets, runtime and models, and the stoplight device's firmware
+- [ ] Q2 The BADGEv3 source and the stoplight device's firmware (a compiled build with models, runtime and assets arrived 2026-11-24, but no source)
 - [ ] Q1 What the Wednesday event is
 - [ ] Q3 Exact board and module
-- [ ] Q4 SmolVLM variant, runtime, PC GPU
+- [ ] Q4 PC GPU (variant and runtime now known from the compiled build: SmolVLM 500M Q8_0 on llama.cpp Vulkan)
 - [ ] Q5 Parts owned: GPS confirmed absent from the prototype (2026-11-24); BH1750, SOS button and microphone still need confirmation
 - [ ] Q6 Hotspot setup (phone or laptop)
 - [ ] Q7 Voice language
