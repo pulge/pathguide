@@ -104,4 +104,4 @@ The wearer may not be able to see the screen, so the phone sets itself up throug
 ```
 python tests/test_alert_bot.py
 ```
-Runs 77 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events, the guardian app API and codes, and live tracking.
+Runs 78 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events, the guardian app API and codes, and live tracking.

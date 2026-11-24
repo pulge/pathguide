@@ -64,7 +64,8 @@ def make_handler(bot):
                 for k, v in (extra or {}).items():
                     self.send_header(k, v)
                 self.end_headers()
-                self.wfile.write(body)
+                if self.command != "HEAD":   # a HEAD request gets the same headers and no body
+                    self.wfile.write(body)
             except OSError:
                 pass  # the sender hung up before reading the reply; nothing to do
 
@@ -136,6 +137,10 @@ def make_handler(bot):
                 return self._reply(404, {"ok": False, "error": "not found"})
             ctype = CONTENT_TYPES.get(target.suffix) or mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             self._send(200, ctype, target.read_bytes(), {"Cache-Control": "no-cache"})
+
+        def do_HEAD(self):
+            """Uptime monitors (UptimeRobot and others) check with HEAD: answer it exactly like GET, without the body."""
+            self.do_GET()
 
         def do_GET(self):
             url = urlsplit(self.path)

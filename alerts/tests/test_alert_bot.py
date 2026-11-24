@@ -950,6 +950,23 @@ class AlertBotTest(unittest.TestCase):
         self.assertEqual(self.api("POST", "/api/admin/settings", token=ana, body={"accept_mock_events": False})[0], 200)
         self.assertEqual(self.api("POST", "/api/admin/test-event", token=ana, body={"what": "hazard"})[0], 400)  # test data is off
 
+    def test_an_uptime_monitor_checking_with_head_gets_the_same_answer_as_get_without_a_body(self):
+        port = self.server.server_port
+        for path, expected in (("/health", 200), ("/", 200), ("/api/state", 401), ("/nowhere", 404)):
+            get = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            get.request("GET", path, headers={"Authorization": "Bearer nope"})
+            got = get.getresponse()
+            body = got.read()
+            get.close()
+            head = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            head.request("HEAD", path, headers={"Authorization": "Bearer nope"})
+            answer = head.getresponse()
+            nothing = answer.read()
+            head.close()
+            self.assertEqual((answer.status, nothing), (got.status, b""), path)
+            self.assertEqual(answer.status, expected, path)
+            self.assertEqual(answer.getheader("Content-Length"), str(len(body)), path)  # the length a GET would have had
+
     def test_a_simulated_position_is_never_carried_into_real_use(self):
         self.post({"type": "heartbeat", "source": "mock", "lat": 14.597, "lon": 121.0338, "battery": 40})
         self.assertEqual(self.phone_fix()["source"], "mock")

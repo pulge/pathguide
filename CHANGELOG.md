@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- Fixed: the server answered an uptime monitor's HEAD request with 501, so UptimeRobot (which checks with HEAD on its free plan) showed the app as down. HEAD now gets the same answer as GET, without the body. This keeps the free Render plan awake (see `docs/DEPLOY.md`).
 - `docs/WEARER-SETUP.md`: a screen-by-screen guide for the person setting up the wearer's phone (what you see, what to press, on the app and on the wearer's phone), with the permissions to allow and what to do when something goes wrong.
 - The live app now says "Simulated wearer" (it said "Test data") and, for an admin, shows the Trigger SOS, Obstacle and Low battery buttons under Alerts while the data is simulated. They ask the bot to raise the event (`POST /api/admin/test-event`), so Telegram and the alert feed react for real. Before, those buttons existed only in the browser-only Mock mode.
 - Deployment: a `Dockerfile` and a Render blueprint (`render.yaml`) run the bot, the guardian app and the simulated wearer in one container, with a new sign-in mode `open` (`PATHGUIDE_AUTH_MODE=open`) where nobody signs in and everyone is let in as the owner. Steps in `docs/DEPLOY.md`. The image was built and run to check it, and holds no secret files.
