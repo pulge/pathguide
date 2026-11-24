@@ -98,7 +98,7 @@ The AI answer, the stoplight state and the camera are not sent. Which hazards ca
 
 ## Other ways in, if the team's source cannot be rebuilt
 
-The band could post `heartbeat` and `sos` to the bot over HTTPS by itself. That is a firmware change and a flash, and it removes the laptop link as the "alive" signal. Treat it as the fallback, not the plan.
+The band could post `heartbeat` and `sos` to the bot over HTTPS by itself. That is a firmware change and a flash, and it removes the laptop link as the "alive" signal. Treat it as the fallback, not the plan. **Available now without their files:** `alerts/band_bridge.py` (`python tools/pathguide.py band`) reads the band's telemetry on TCP 10001 and sends the bot a `heartbeat` while it arrives and a `hazard` for each `LOCAL,OBSTACLE`. It only reads, sends no position or battery, and the band accepts one telemetry client, so it cannot run beside the desktop app. Not yet run on a real band.
 
 ## Handoff confidence and the checks still to run (2026-11-24)
 

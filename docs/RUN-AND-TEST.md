@@ -65,7 +65,7 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 | Check | Command | Expected last lines | Needs |
 |---|---|---|---|
 | Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 86 tests` and `OK` | Python |
-| The helper script | `python tools/test_pathguide.py` | `Ran 29 tests` and `OK` | Python |
+| The helper script | `python tools/test_pathguide.py` | `Ran 30 tests` and `OK` | Python |
 | The guardian app's own logic | `cd mobile; npm test` | `pass 8`, `fail 0` | Node 24 |
 | Guardian app in a browser: login, admin tabs, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `104 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
 | The Windows app's connector against the real bot | `python tools/e2e/notifier_check.py` | `20 passed, 0 failed` | the .NET SDK |
@@ -73,7 +73,7 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 | Firmware compiles | the `arduino-cli compile` command in section 3 | exit code `0` | Arduino CLI |
 | Hotspot-off obstacle vibration | by hand, section 4 | the motor pulses at about 1 m | the band |
 
-Python 3.13 can print an unclosed-socket `ResourceWarning` during test cleanup (REFACTOR A-04). A final `FAILED` or a traceback at exit needs investigation.
+Python 3.13 can print an unclosed-socket `ResourceWarning` during test cleanup (REFACTOR A-04). A final `FAILED` or a traceback at exit needs investigation. The band bridge has its own check: `python alerts/tests/test_band_bridge.py` ends with `Ran 10 tests` and `OK`.
 
 ### Where the settings live (one file)
 
@@ -201,7 +201,7 @@ If the fake device prints `FAILED 401`, see Troubleshooting T5. If heartbeats su
 
 1. The hardware tester confirms the board and motor wiring against [[HARDWARE]]. Connect the assembled band by USB. Run `arduino-cli board list` and identify its COM port. In Arduino IDE 2.x open `firmware/pathguide/pathguide.ino`, select **ESP32S3 Dev Module**, **OPI PSRAM**, **USB CDC On Boot enabled**, and the board's port. Choose **Upload**.
 2. With the hotspot **off**, power-cycle the band on the bench. Move a flat target from beyond 1.5 m to about 1 m in front of the LiDAR and hold it steady. Expect a motor pulse after two consecutive valid close readings. At default settings repeated pulses are at least 1.5 seconds apart. Move the target away and check that pulses stop. If the motor stays silent at 1 m, record a failed check and resolve it before any walking trial.
-3. Turn on the configured hotspot. Look for the band in the hotspot's connected devices, or for `Wi-Fi: connected, IP` on UART0 at 115200 baud. Switch the hotspot off for 30 seconds, repeat the obstacle check, then restore it. Expect local vibration during the outage and Wi-Fi reconnection without resetting the board.
+3. Turn on the configured hotspot. Look for the band in the hotspot's connected devices, or for `Wi-Fi: connected, IP` on UART0 at 115200 baud. Switch the hotspot off for 30 seconds, repeat the obstacle check, then restore it. Expect local vibration during the outage and Wi-Fi reconnection without resetting the board. To send the band's readings and obstacle warnings to caregivers without the Windows app, run `python tools/pathguide.py band` in a second window: it only reads from the band, and the band serves one telemetry client at a time.
 4. Record the firmware revision, board, distance, hotspot state and observed result in [[STATUS]]. For repeated trials, timing and the pre-demo checklist, use [[TESTING]].
 
 ## 5. Build the Windows desktop server
@@ -224,7 +224,7 @@ dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x6
 
 On a complete installation, start the local AI and check one saved image first. With the PC and band on the same hotspot, check a camera frame, a valid LiDAR reading and an audible alert from the band. Repeat after a hotspot interruption. The simulated wearer in section 2 only supplies caregiver events. Use [[PROTOCOL]] and [[TESTING]] for the wearable checks.
 
-**Connecting the desktop app to the bot (caregiver alerts):** `server/Pathguide/BotNotifier.cs` is the connector and `server/Pathguide/alert-bot-hooks.patch` adds its five hook lines to the window code. Run `python tools/pathguide.py setup --windows-app` to write the app's `alert-bot.json`, then `git apply server/Pathguide/alert-bot-hooks.patch`. Full steps, what is sent today and what is not: [[INTEGRATION]]. The band's Wi-Fi and the app hook-up in one short list: [[DEMO-KIT]], "Optional: connect the real band". The connector is tested on its own against the real bot (`python tools/e2e/notifier_check.py`); the hooks have not yet been built into the app, because the build waits for the files above.
+**Connecting the desktop app to the bot (caregiver alerts):** `server/Pathguide/BotNotifier.cs` is the connector and `server/Pathguide/alert-bot-hooks.patch` adds its five hook lines to the window code. Run `python tools/pathguide.py setup --windows-app` to write the app's `alert-bot.json`, then `git apply server/Pathguide/alert-bot-hooks.patch`. Full steps, what is sent today and what is not: [[INTEGRATION]]. The band's Wi-Fi and the app hook-up in one short list: [[DEMO-KIT]], "Optional: connect the real band". Without their files you can still connect the band to the bot with `python tools/pathguide.py band` (heartbeat and obstacle warnings only; the camera, voice and AI stay in the desktop app). The connector is tested on its own against the real bot (`python tools/e2e/notifier_check.py`); the hooks have not yet been built into the app, because the build waits for the files above.
 
 ## 6. Run the guardian app
 

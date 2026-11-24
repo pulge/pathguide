@@ -253,6 +253,23 @@ class PathguideToolTest(unittest.TestCase):
         self.assertIsNone(r.hint("ERR i/o timeout again"))  # once per problem, not on every line
         self.assertIsNone(r.hint("See docs/RUN-AND-TEST.md, Troubleshooting T3 already said it"))
 
+    def test_band_needs_a_running_bot_never_shows_the_key_and_passes_the_ip(self):
+        free = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+        port = free.server_port
+        free.server_close()
+        self.env.write_text(f"PATHGUIDE_BOT_TOKEN=t\nPATHGUIDE_DEVICE_KEY=SECRET-DEVICE-KEY\nPATHGUIDE_PAIR_CODE=123456\nPATHGUIDE_LISTEN_PORT={port}\n", encoding="utf-8")
+        code, out = self.cli("band", "--dry-run", "--ip", "192.168.43.20")
+        self.assertEqual(code, 0)
+        self.assertIn(f"127.0.0.1:{port}/event", out)
+        self.assertIn("--ip 192.168.43.20", out)
+        self.assertNotIn("SECRET-DEVICE-KEY", out)
+        code, out = self.cli("band")  # nothing is listening on that port
+        self.assertEqual(code, 1)
+        self.assertIn("Run this command in another window first: python tools/pathguide.py start", out)
+        self.env.write_text("PATHGUIDE_BOT_TOKEN=t\nPATHGUIDE_DEVICE_KEY=SECRET-DEVICE-KEY\nPATHGUIDE_PAIR_CODE=123456\nPATHGUIDE_BOT_URL=https://example.onrender.com/\n", encoding="utf-8")
+        code, out = self.cli("band", "--dry-run")  # a hosted bot: its address is used, no local bot needed
+        self.assertEqual((code, "https://example.onrender.com/event" in out), (0, True))
+
     def test_fake_needs_a_running_bot_and_never_shows_the_key(self):
         free = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
         port = free.server_port

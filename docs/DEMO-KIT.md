@@ -82,12 +82,12 @@ The owner's switch is on by default, but nothing is recorded until the wearer sa
 
 How it works, the limits and the privacy rules: `docs/GUARDIAN-DESIGN.md` section 15.
 
-## Optional: connect the real band (does not work end to end yet)
+## Optional: connect the real band (not yet run on a real band)
 
-The band does not talk to the bot. It talks over Wi-Fi to the Windows desktop app, and that app sends events to the bot. The demo above skips all of this with a simulated wearer.
+The band does not talk to the bot directly. Either the Windows desktop app, or the small band bridge in this repository, reads the band over Wi-Fi and sends events to the bot. The demo above skips all of this with a simulated wearer.
 
 ```
-band (ESP32) --Wi-Fi--> Windows desktop app --HTTP--> alert bot --> Telegram and the guardian app
+band (ESP32) --Wi-Fi--> band bridge, or the Windows desktop app --HTTP--> alert bot --> Telegram and the guardian app
 ```
 
 **Part 1. Put the band on your Wi-Fi** (every step is in PowerShell, from the top folder):
@@ -98,24 +98,29 @@ band (ESP32) --Wi-Fi--> Windows desktop app --HTTP--> alert bot --> Telegram and
 4. Turn on the hotspot. The serial monitor (115200 baud) shows `Wi-Fi: connected, IP`.
     - Blocked? `docs/RUN-AND-TEST.md` line 169 (compile and upload, section 3) or 200 (bench test, section 4).
 
-**Part 2. Connect the desktop app to the bot:**
+**Part 2. Send the band's alerts to the bot (works without the desktop app):**
+
+1. Start the bot **without** the simulated wearer: `python tools/pathguide.py start`.
+2. In a second window run `python tools/pathguide.py band`. It finds the band on the Wi-Fi by itself. If it cannot, run `python tools/pathguide.py band --ip <band ip>`, typing the band's address in place of `<band ip>` with no brackets (for example `python tools/pathguide.py band --ip 192.168.43.20`). The address is the one the serial monitor printed in Part 1.
+3. The window says `connected to the band`. In the app, Admin, Setup, the row "Events from the real device" turns OK, and Admin, Device shows the time of the last event.
+4. Hold a flat object about 1 m in front of the LiDAR. The band vibrates by itself, and caregivers get "Obstacle warning ... about 90 cm ahead" in Telegram (the number is the real distance).
+5. Stop it with **Ctrl+C**. Caregivers then see the band as offline after the offline timeout.
+    - The band accepts **one** telemetry client: close the Windows desktop app first if it is connected. The bridge only reads from the band and sends it nothing, so the wearer's obstacle warnings never depend on it. To use a hosted bot, put its address in `PATHGUIDE_BOT_URL` in `.env`, and its device key in `PATHGUIDE_DEVICE_KEY`.
+    - Blocked? `docs/RUN-AND-TEST.md` line 200 (section 4), or `docs/INTEGRATION.md` line 55.
+
+**Part 2, other way: the Windows desktop app** (when the team's files arrive):
 
 1. Run `python tools/pathguide.py setup --windows-app`. It writes the app's `alert-bot.json` with the bot's address and the device key.
 2. Run `git apply server/Pathguide/alert-bot-hooks.patch`. It adds the five hook lines that send events to the bot.
-3. Build and run the app on the same hotspot as the band:
-
-    `dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64`
-
-    `dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x64`
+3. Build and run the app on the same hotspot as the band: `dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64`, then `dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x64`.
     - Blocked? `docs/INTEGRATION.md` line 55 (set it up), or `docs/RUN-AND-TEST.md` line 207 (build the desktop app, section 5).
 
 **What does not work yet:**
 
+- **Not run on a real band.** The bridge was written from `docs/PROTOCOL.md` and the firmware source and passes its tests against a fake band. Report what happens on the first real run.
 - The desktop app cannot be built here. The team's `BADGEv3` files and assets are missing, so the build stops with CS2001 errors. Section 5 lists what to ask the team for.
-- From the app the bot receives only `heartbeat` and `obstacle_close`. The band does not send a position, a battery level or an SOS button press yet. The wearer's phone supplies the location, and `/sos` raises the SOS.
-- None of this has been run with a real band against the bot.
-
-To test the band's path to the caregivers without the desktop app, use the simulated wearer (steps 3 to 6 above).
+- The bot receives only `heartbeat` and `obstacle_close`. The band sends no position, battery level or SOS button press yet. The wearer's phone supplies the location, and `/sos` raises the SOS.
+- The camera, the voice alerts and the AI run only in the desktop app.
 
 ## The one settings file
 

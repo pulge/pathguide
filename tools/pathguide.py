@@ -595,6 +595,28 @@ def cmd_fake(args):
     return subprocess.call(cmd, cwd=ALERTS)
 
 
+def cmd_band(args):
+    """The real band's telemetry into the bot, in this window (no Windows app needed). Only reads from the band."""
+    if not have_settings(args):
+        say(TODO, "no settings yet. Run this command: python tools/pathguide.py setup")
+        return 1
+    cfg = effective_config(args)
+    env = read_env_file(Path(args.env)) if Path(args.env).exists() else {}
+    port = cfg.get("listen_port", 8787)
+    base = (env.get("PATHGUIDE_BOT_URL") or "").strip().rstrip("/") or f"http://127.0.0.1:{port}"
+    cmd = [sys.executable, "band_bridge.py", "--key", cfg.get("device_key", ""), "--url", base + "/event"]
+    if args.ip:
+        cmd += ["--ip", args.ip]
+    if args.dry_run:
+        print("band:", " ".join(cmd[:2]), "--key <device key> --url", cmd[5], *(cmd[6:] if args.ip else []))
+        return 0
+    if base == f"http://127.0.0.1:{port}" and probe(port) != "new":
+        say(WARN, f"no current bot is running on port {port}. Run this command in another window first: python tools/pathguide.py start")
+        return 1
+    say(OK, "reading the band and telling the bot. The band accepts one telemetry client: close the Windows app if it is connected. Ctrl+C stops it.")
+    return subprocess.call(cmd, cwd=ALERTS)
+
+
 def cmd_send(args):
     if not have_settings(args):
         say(TODO, "no settings yet. Run this command: python tools/pathguide.py setup")
@@ -647,11 +669,14 @@ def main(argv=None):
     fk = sub.add_parser("fake", help="run the simulated wearer in this window (keys: s o b h q)")
     fk.add_argument("--interval", type=float, default=5, help="seconds between heartbeats (default 5)")
     fk.add_argument("--dry-run", action="store_true", help="show the command, and run nothing")
+    bd = sub.add_parser("band", help="connect the real band to the bot in this window (reads only; no Windows app needed)")
+    bd.add_argument("--ip", default="", help="the band's IP address (found automatically on the local network if left out)")
+    bd.add_argument("--dry-run", action="store_true", help="show the command, and run nothing")
     se = sub.add_parser("send", help="send a demo event to a running bot")
     se.add_argument("what", choices=["sos", "hazard", "battery", "position"])
     se.add_argument("coords", nargs="*", type=float, help="with position: the latitude and the longitude")
     args = p.parse_args(argv)
-    return {"setup": cmd_setup, "check": cmd_check, "start": cmd_start, "fake": cmd_fake, "send": cmd_send}[args.cmd](args)
+    return {"setup": cmd_setup, "check": cmd_check, "start": cmd_start, "fake": cmd_fake, "band": cmd_band, "send": cmd_send}[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- The real band can reach the bot without the Windows app: `python tools/pathguide.py band` (`alerts/band_bridge.py`) reads the band's telemetry and sends the bot a heartbeat while it arrives and a hazard with the distance for each of the band's own obstacle warnings. It only reads from the band. Tested against a fake band (10 tests) and the real bot; not yet run on a real band.
 - The demo kit has an optional section on connecting the real band (Wi-Fi and upload, then the desktop app to the bot), with what does not work yet.
 - Fixed: when Telegram answers "Too Many Requests: retry after 32" the bot now waits as long as Telegram asks (it retried after 3 seconds, which made the limit worse) and explains it correctly (new troubleshooting entry T11) instead of blaming the internet.
 - Ownership can be handed over. The owner sends `/makeowner` in Telegram (pick a caregiver, then confirm) or presses **Make owner** next to a caregiver in Admin (second click confirms). The previous owner stays an admin and can then `/unpair`; the new owner is told. `/makeadmin` lets an admin make another caregiver an admin from Telegram. The owner's `/unpair` reply now says how to leave.

@@ -67,8 +67,8 @@ docs/                   spec, architecture, protocol, hardware, model, testing, 
 ```bash
 # Alert bot
 python alerts/alert_bot.py                        # needs .env (python tools/pathguide.py setup creates it)
-python alerts/tests/test_alert_bot.py             # end-to-end tests, no internet needed
-python tools/pathguide.py setup|check|start|fake|send   # set up, check and run the bot and guardian app (see docs/RUN-AND-TEST.md)
+python alerts/tests/test_alert_bot.py             # end-to-end tests, no internet needed (alerts/tests/test_band_bridge.py tests the band bridge)
+python tools/pathguide.py setup|check|start|fake|band|send   # set up, check and run the bot and guardian app (see docs/RUN-AND-TEST.md)
 python tools/test_pathguide.py                   # tests for that helper (python tools/make_voice_prompts.py remakes the voice clips)
 python tools/e2e/notifier_check.py              # the Windows app's alert-bot connector against the real bot (needs the .NET SDK)
 python tools/e2e/tunnel_check.py                  # optional: a real tunnel must not skip sign-in (needs internet and cloudflared)

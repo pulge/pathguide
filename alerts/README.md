@@ -25,7 +25,7 @@ It's one Python file using only the standard library: no `pip install`, Python 3
 
 ```
 alert_bot.py          the bot + HTTP endpoint for device events
-fake_device.py        fake PathGuide (walking GPS, SOS key) for demos without hardware
+fake_device.py        fake PathGuide (walking GPS, SOS key) for demos without hardware; band_bridge.py reads the real band instead
 config.example.json   older way: copy to config.json (the .env file at the top of the repository now wins)
 tests/                end-to-end test against a fake Telegram API (no internet needed)
 ```
