@@ -229,6 +229,8 @@ function render(): void {
   statusEl.title = !connected ? NETWORK_HINT : ""; // hover for the possible reasons
   setText(factAgeEl, v.age);
   setText(factBattEl, v.battery);
+  // nothing reports a battery yet (Telegram cannot, the band does not): hide the fact instead of showing "not reported"
+  factBattEl.parentElement!.hidden = v.battery === "not reported" || v.battery === "-";
   const announce = `${CHIP[v.kind]}. ${v.headline}`;
   if (announce !== lastAnnounced) {
     lastAnnounced = announce;

@@ -80,6 +80,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .status { margin: 0 0 8px; color: var(--mute); min-height: 1.4em; }
 .facts { display: grid; grid-template-columns: 1fr 1fr; margin: 16px 0 6px; border-block: 1px solid var(--line); }
 .facts div { min-width: 0; padding: 12px 0; }
+.facts div[hidden] { display: none; }
+.facts:has(div[hidden]) { grid-template-columns: 1fr; }
 .facts div + div { border-left: 1px solid var(--line); padding-left: 16px; }
 .facts dt { font-size: 14px; color: var(--mute); }
 .facts dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }

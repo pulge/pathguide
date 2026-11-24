@@ -72,6 +72,7 @@ async function enterCode(code) {
   check("simulated data is labelled Test data", shown($("mock-tag")) && $("mock-tag").textContent === "Simulated wearer", $("mock-tag").textContent);
   check("Sign out is in the header", shown($("signout")));
   check("an admin gets the test buttons (in the Alerts panel) while the data is simulated", !!(await until(() => !$("sim").hidden)) && !!$("sim").querySelector("[data-sim=sos]") && $("toggle").hidden && /Test the alerts/.test($("sim-label").textContent), $("sim-label").textContent);
+  check("the battery is shown when the device reports one", !$("fact-batt").parentElement.hidden && /%$/.test($("fact-batt").textContent), $("fact-batt").textContent);
   check("the Admin button looks like a button (filled, with a pointer cursor), not a label", w.getComputedStyle($("admin-open")).backgroundColor !== "rgba(0, 0, 0, 0)" && w.getComputedStyle($("admin-open")).cursor === "pointer" && !!$("admin-open").querySelector("svg"));
   check("the Admin button shows for the admin", !!(await until(() => shown($("admin-open")))));
   check("the sign-in dialog code input was cleared", $("token").value === "");

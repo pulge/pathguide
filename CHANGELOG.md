@@ -20,6 +20,7 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- The app no longer shows "Battery: not reported". The Battery fact is hidden until something reports a battery (Telegram cannot give a phone's battery, and the band does not measure its own yet). Whose battery caregivers should see is an open question for the client (SPEC Q12).
 - When nobody is sharing a live location the app now says so: the chip reads **Not live**, the panel says "No one is live" and explains why, and no wearer pin is drawn. The hosted demo no longer runs the simulated wearer by default (`PATHGUIDE_FAKE_DEVICE=false` in `render.yaml`), so it shows no pin until a real phone shares; setting it to `true` brings the simulated wearer back.
 - The Admin button is now a filled button with an icon (and Sign out an outlined one), so it no longer looks like a label next to the tags and the status chip.
 - Deployed: a hosted demo runs on Render's free plan at https://pathguide-njsr.onrender.com (the bot, the app and the simulated wearer, no sign-in), redeployed on every push to `main` and kept awake by an UptimeRobot monitor on `/health`. See `docs/DEPLOY.md`, "What is deployed now".

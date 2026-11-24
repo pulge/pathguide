@@ -28,6 +28,7 @@ const $ = (id) => d.getElementById(id);
   check("the headline says No one is live", $("headline").textContent === "No one is live", $("headline").textContent);
   check("the panel explains it", /Nobody is sharing a live location/.test($("status").textContent), $("status").textContent);
   check("there is no wearer pin on the map", d.querySelector(".pin") === null);
+  check("no battery is shown when nothing reports one", $("fact-batt").parentElement.hidden);
   check("it does not say Live or No signal", !/^(Live|No signal)$/.test($("chip-text").textContent));
   document.getElementById("out").textContent = "RESULTS\n" + out.join("\n") + "\nDONE";
 })();

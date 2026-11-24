@@ -231,7 +231,7 @@ Every screen of the mock mode works against the real bot, because both speak the
 | Obstacle warning (Obstacle button) | The app's proximity hook posts `hazard obstacle_close`; the bot holds repeats of one kind for 60 s | Same: connector tested, their app not built |
 | SOS (Trigger SOS button) | **No SOS button exists on the band or in their app.** The wearer's paired phone can raise it with `/sos` | `/sos` built and tested. A physical button needs firmware and server work |
 | Acknowledge SOS in the app | The same acknowledgement as the Telegram button; the feed says who responded | Tested, including both phones' sign-in |
-| Battery percent and the Low battery alert (Low battery button) | **Nothing reports it.** The delivered firmware and app send no battery value, so the app says "not reported" | Not available until the firmware sends a battery line and their app forwards it |
+| Battery percent and the Low battery alert (Low battery button) | **Nothing reports it.** The delivered firmware and app send no battery value, so the app hides the Battery fact until something reports one | Not available until the firmware sends a battery line and their app forwards it |
 | Drop signal / Restore signal buttons, and the simulate buttons | Mock only, by design. The real equivalents are to stop the band's telemetry, or to run `python tools/pathguide.py send sos` and `fake` | n/a |
 | "Simulated wearer" tag and the test buttons | Shown only for `source: "mock"`. Turning test data off removes a simulated position and battery | Tested (REFACTOR A-08 fixed) |
 | Pan, zoom, follow, theme, the sheet, the alert feed, sign-in and Admin | The browser and the bot only | Tested in a browser (84 checks) |
