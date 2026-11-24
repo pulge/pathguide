@@ -15,7 +15,7 @@ related:
 
 # PathGuide Web App Demo Kit
 
-Run the PathGuide alert bot and guardian app on one Windows PC in about ten minutes, with a simulated wearer, and show a test SOS arriving on a phone. Each step names the repository file and line to open if you get blocked. The real band and the Windows desktop app are not connected in this demo (the optional section on the real band says how, and what is still missing).
+Run the PathGuide alert bot and guardian app on one Windows PC in about ten minutes, with a simulated wearer, and show a test SOS arriving on a phone. Each step names the repository file and line to open if you get blocked. The setup below uses a simulated wearer. Connecting the real band is the next step, in the section "Next: connect the real band". The Windows desktop app is not connected in this demo.
 
 This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]]. The same kit is shared as a document for exporting to PDF; if the two differ, this file in the repository wins. Line numbers are as of 2026-11-24: if a file was edited since, search for the heading instead.
 
@@ -51,38 +51,7 @@ This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]
 
 Stop everything with **Ctrl+C**.
 
-## Optional: the hosted copy (nothing to install)
-
-The same app runs online at **https://pathguide-njsr.onrender.com** (Render, free plan). It needs no sign-in: whoever opens the link is let in as the owner. It runs **without** the simulated wearer, so the map says **No one is live** until a real phone shares its location (pair one as in `docs/WEARER-SETUP.md`). The test buttons under Alerts raise simulated alerts, and **Load sample walks (demo)** under Admin, Device, Familiar routes shows the learned route. An UptimeRobot monitor keeps it awake, and every push to `main` redeploys it. Use one bot token in one place: stop the local bot while the hosted copy runs. Address, settings and how to update or switch it off: `docs/DEPLOY.md`.
-
-**Optional: the wearer's phone.** The band has no GPS, so the real location comes from the wearer's own phone through Telegram Live Location. The phone sets itself up with a guided chat made for a person who cannot see the screen: numbered buttons (press 1 or 2) and optional voice messages. In the app: Admin, Caregivers, Wearer's phone, Make a wearer code. Then either open the link it shows on the wearer's phone and tap Start, or on the wearer's phone send the bot `/initialize` and type the 6 digits when asked. The guide then asks voice or text, walks through sharing the location, and puts a big SOS button at the bottom of the chat (it asks to be confirmed). `/sos` also raises an SOS, because the band has no SOS button yet. Screen by screen: `docs/WEARER-SETUP.md`. Without the wearer's phone the map shows no position, or the simulated walk during the demo. This has not been tried on a real phone yet. Blocked? `docs/RUN-AND-TEST.md` line 153.
-
-## Optional: test the wearer's location with the screen locked
-
-Needs the bot running **without** the simulated wearer (`python tools/pathguide.py start`), your own phone paired as a caregiver, and the wearer's phone. Run it once on an Android phone and once on an iPhone. This has never been tried on a real phone.
-
-1. On the PC, open the app and go to Admin, Caregivers, Wearer's phone, Make a wearer code.
-2. On the wearer's phone, allow Telegram's location: **Always** (iPhone) or **Allow all the time** with battery set to **Unrestricted** (Android).
-3. In the bot's chat, send `/initialize` and follow the numbered buttons, typing the 6 digits from Admin when asked (or open the setup link from Admin and tap Start).
-4. Paperclip, Location, **Share My Live Location**, for 1 hour. Not "Send My Current Location".
-5. Go outside, lock the screen, and walk about 5 minutes (at least 300 m) without unlocking.
-6. Read the bot window. Each update prints `wearer phone location update`. **Pass:** gaps of about 2 minutes at most while locked, and the pin follows. **Fail:** the lines stop after the screen locks. Then Telegram does not work on that phone and a dedicated wearer app is needed.
-
-Every permission, what to record and how to stop: `docs/INTEGRATION.md` line 128.
-
-## Optional: the map learns the wearer's usual routes
-
-The owner's switch is on by default, but nothing is recorded until the wearer says yes. It keeps only a rough map (28 m squares) and the day, never a trail with times, for 30 days.
-
-1. Admin, Device, Familiar routes: check it says **On** (it is on by default).
-2. The wearer says yes: press 1 at "Usual routes" in the setup guide, or send `/learnroutes`. For a demo with no wearer phone, skip this and use step 3.
-3. Press **Load sample walks (demo)**. The map shows a blue corridor and an orange marker for a frequent place; name it in the list.
-4. Show a departure: run the bot without the simulated wearer (`python tools/pathguide.py start`), set minutes to 0 in the same section, then run `python tools/pathguide.py send position 14.61 121.05`. Caregivers get "Away from familiar routes" in Telegram and the app's alert feed.
-5. When you finish, press **Delete all route data** (press twice to confirm).
-
-How it works, the limits and the privacy rules: `docs/GUARDIAN-DESIGN.md` section 15.
-
-## Optional: connect the real band (untested on hardware)
+## Next: connect the real band (untested on hardware)
 
 This part has not been tried with a real band yet, so your first run is the real test: if it does not work, send the lines that start with `[band]` to the developer. The band does not talk to the bot directly. Either the Windows desktop app, or the small band bridge in this repository, reads the band over Wi-Fi and sends events to the bot. The demo above skips all of this with a simulated wearer.
 
@@ -121,6 +90,37 @@ band (ESP32) --Wi-Fi--> band bridge, or the Windows desktop app --HTTP--> alert 
 - The desktop app cannot be built here. The team's `BADGEv3` files and assets are missing, so the build stops with CS2001 errors. Section 5 lists what to ask the team for.
 - The bot receives only `heartbeat` and `obstacle_close`. The band sends no position, battery level or SOS button press yet. The wearer's phone supplies the location, and `/sos` raises the SOS.
 - The camera, the voice alerts and the AI run only in the desktop app.
+
+## Optional: the hosted copy (nothing to install)
+
+The same app runs online at **https://pathguide-njsr.onrender.com** (Render, free plan). It needs no sign-in: whoever opens the link is let in as the owner. It runs **without** the simulated wearer, so the map says **No one is live** until a real phone shares its location (pair one as in `docs/WEARER-SETUP.md`). The test buttons under Alerts raise simulated alerts, and **Load sample walks (demo)** under Admin, Device, Familiar routes shows the learned route. An UptimeRobot monitor keeps it awake, and every push to `main` redeploys it. Use one bot token in one place: stop the local bot while the hosted copy runs. Address, settings and how to update or switch it off: `docs/DEPLOY.md`.
+
+**Optional: the wearer's phone.** The band has no GPS, so the real location comes from the wearer's own phone through Telegram Live Location. The phone sets itself up with a guided chat made for a person who cannot see the screen: numbered buttons (press 1 or 2) and optional voice messages. In the app: Admin, Caregivers, Wearer's phone, Make a wearer code. Then either open the link it shows on the wearer's phone and tap Start, or on the wearer's phone send the bot `/initialize` and type the 6 digits when asked. The guide then asks voice or text, walks through sharing the location, and puts a big SOS button at the bottom of the chat (it asks to be confirmed). `/sos` also raises an SOS, because the band has no SOS button yet. Screen by screen: `docs/WEARER-SETUP.md`. Without the wearer's phone the map shows no position, or the simulated walk during the demo. This has not been tried on a real phone yet. Blocked? `docs/RUN-AND-TEST.md` line 153.
+
+## Optional: test the wearer's location with the screen locked
+
+Needs the bot running **without** the simulated wearer (`python tools/pathguide.py start`), your own phone paired as a caregiver, and the wearer's phone. Run it once on an Android phone and once on an iPhone. This has never been tried on a real phone.
+
+1. On the PC, open the app and go to Admin, Caregivers, Wearer's phone, Make a wearer code.
+2. On the wearer's phone, allow Telegram's location: **Always** (iPhone) or **Allow all the time** with battery set to **Unrestricted** (Android).
+3. In the bot's chat, send `/initialize` and follow the numbered buttons, typing the 6 digits from Admin when asked (or open the setup link from Admin and tap Start).
+4. Paperclip, Location, **Share My Live Location**, for 1 hour. Not "Send My Current Location".
+5. Go outside, lock the screen, and walk about 5 minutes (at least 300 m) without unlocking.
+6. Read the bot window. Each update prints `wearer phone location update`. **Pass:** gaps of about 2 minutes at most while locked, and the pin follows. **Fail:** the lines stop after the screen locks. Then Telegram does not work on that phone and a dedicated wearer app is needed.
+
+Every permission, what to record and how to stop: `docs/INTEGRATION.md` line 128.
+
+## Optional: the map learns the wearer's usual routes
+
+The owner's switch is on by default, but nothing is recorded until the wearer says yes. It keeps only a rough map (28 m squares) and the day, never a trail with times, for 30 days.
+
+1. Admin, Device, Familiar routes: check it says **On** (it is on by default).
+2. The wearer says yes: press 1 at "Usual routes" in the setup guide, or send `/learnroutes`. For a demo with no wearer phone, skip this and use step 3.
+3. Press **Load sample walks (demo)**. The map shows a blue corridor and an orange marker for a frequent place; name it in the list.
+4. Show a departure: run the bot without the simulated wearer (`python tools/pathguide.py start`), set minutes to 0 in the same section, then run `python tools/pathguide.py send position 14.61 121.05`. Caregivers get "Away from familiar routes" in Telegram and the app's alert feed.
+5. When you finish, press **Delete all route data** (press twice to confirm).
+
+How it works, the limits and the privacy rules: `docs/GUARDIAN-DESIGN.md` section 15.
 
 ## The one settings file
 

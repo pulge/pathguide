@@ -64,7 +64,7 @@ The message to send is in `docs/TEAM-REQUEST.private.md` (not in Git).
 
 1. Send the team message; try the app on a real phone through `python tools/pathguide.py start --fake-device --tunnel` and report what feels wrong (touch drag of the handle, the code box, the home-screen icon).
 2. Firmware: send the build to the team to flash, with the `secrets.h` step; ask them to change the hotspot password. Then R-05 frame-rate cap and R-07 outdoor LiDAR threshold.
-3. When their files arrive (the steps for the band and the app are in [[DEMO-KIT]], "Optional: connect the real band"): build the desktop app, apply `server/Pathguide/alert-bot-hooks.patch`, and watch the Admin row "Events from the real device" turn OK ([[INTEGRATION]]). Then position, battery and SOS need firmware lines and the missing LiDAR client.
+3. When their files arrive (the steps for the band and the app are in [[DEMO-KIT]], "Next: connect the real band"): build the desktop app, apply `server/Pathguide/alert-bot-hooks.patch`, and watch the Admin row "Events from the real device" turn OK ([[INTEGRATION]]). Then position, battery and SOS need firmware lines and the missing LiDAR client.
 4. Tuesday night: run every check, freeze features, tag `demo-20261125`.
 5. For Wednesday, propose the tested Telegram alert prototype plus the app demo, and prioritize the Wi-Fi-off firmware bench check. Confirm what the panel expects.
 
