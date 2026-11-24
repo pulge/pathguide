@@ -473,7 +473,7 @@ class AlertBot:
             self.send(chat_id, TEXT["status"].format(
                 state="online" if online else ("offline" if self.last_seen else "no signal yet"),
                 seen=ago(self.last_seen) if self.last_seen else "never",
-                batt=f"{self.battery}%" if self.battery is not None else "unknown",
+                batt=f"🔋 Band battery: {self.battery}%\n" if self.battery is not None else "",   # no line at all when nothing reports a battery
                 gps=ago(self.fix[2]) if self.fix else "no fix",
                 sos=("none" if not s or s["acked_by"] else f"yes, since {now_str(s['started'])}"),
                 n=len(self.caregivers)))

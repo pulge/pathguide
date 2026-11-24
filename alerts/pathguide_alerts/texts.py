@@ -124,7 +124,7 @@ TEXT = {
     "status": ("📊 PathGuide status\n\n"
                "📶 Device: {state}\n"
                "🕒 Last signal: {seen}\n"
-               "🔋 Band battery: {batt}\n"
+               "{batt}"
                "📍 Location: {gps}\n"
                "🆘 Active SOS: {sos}\n"
                "👥 Caregivers paired: {n}"),

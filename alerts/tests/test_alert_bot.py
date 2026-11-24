@@ -1361,7 +1361,7 @@ class AlertBotTest(unittest.TestCase):
         self.assertTrue(wait_for(lambda: self.tg.sent("sendLocation", 1)))
         self.assertTrue(any("maps.google.com/?q=14.597000,121.033800" in t for t in self.tg.texts(1)))
         self.tg.text(1, "/status")
-        self.assertTrue(wait_for(lambda: any("Band battery: 80%" in t for t in self.tg.texts(1))))
+        self.assertTrue(wait_for(lambda: any("🔋 Band battery: 80%" in t for t in self.tg.texts(1))))
 
     def test_sos_ack_flow(self):
         self.pair(1, "Ana")
