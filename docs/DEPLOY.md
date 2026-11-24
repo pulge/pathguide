@@ -14,6 +14,26 @@ related:
 
 The app as it runs today, in one container: the alert bot, the guardian app and the simulated wearer, with **no sign-in** (whoever opens the link is let in as the owner). The two features to show are the map with the wearer's position, and the map learning the wearer's routes.
 
+## What is deployed now (2026-11-24)
+
+| What | Where |
+|---|---|
+| The app | https://pathguide-njsr.onrender.com (Render, free plan, service `pathguide`, workspace "My Workspace") |
+| Built from | the `main` branch of the private GitHub repo `pulge/pathguide`, through the Blueprint `pathguide` (`render.yaml`). **Every push to `main` redeploys it** in about a minute |
+| Settings | set in the Render dashboard, Environment: `PATHGUIDE_BOT_TOKEN` (entered by the owner), `PATHGUIDE_DEVICE_KEY` and `PATHGUIDE_PAIR_CODE` (generated), `PATHGUIDE_AUTH_MODE=open`, `PATHGUIDE_LISTEN_HOST=0.0.0.0` |
+| Kept awake by | an UptimeRobot monitor (free plan): HTTP(s), `https://pathguide-njsr.onrender.com/health`, every 5 minutes. It emails the owner if the address stops answering. Its checks use HEAD, which the bot answers like GET without a body |
+| Data | simulated wearer only. Pairings and settings are not kept across a restart (no disk) |
+
+Look at it from the command line (after `render login`):
+
+```
+render services
+render deploys list srv-dc2du9u8bjmc73fd3jpg
+render logs -r srv-dc2du9u8bjmc73fd3jpg --limit 50
+```
+
+To go back to an earlier version: Render dashboard, the service, **Deploys**, pick an earlier one and **Rollback**; or `git revert` the commit and push. To switch it off: dashboard, the service, **Settings**, **Suspend**. The bot token is used by one copy at a time: keep the local bot and the local container stopped while the Render service runs.
+
 ## A. A public link in two minutes, from your PC
 
 1. Stop any PathGuide bot that is running with the same bot token (Ctrl+C in its window). A Telegram token can be used by one copy at a time.
@@ -41,7 +61,7 @@ Stop it with `docker rm -f pathguide`. After a change, run `docker rm -f pathgui
 2. In the Render dashboard (dashboard.render.com): **New**, **Blueprint**, connect GitHub, pick this repository, **Apply**. Render reads `render.yaml`, asks for `PATHGUIDE_BOT_TOKEN` (paste your token), and generates the device key and pair code.
 3. After about 5 minutes open the https address Render shows.
 
-The free plan sleeps after 15 minutes without a visit: open the link a minute before you present.
+The free plan sleeps after 15 minutes without a visit, so keep a pinger on `/health` (see "What is deployed now").
 
 ## Showing the two features
 

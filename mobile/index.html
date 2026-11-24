@@ -184,8 +184,11 @@
         <span id="mock-tag" class="tag" hidden>Mock mode</span>
         <span id="local-tag" class="tag" hidden title="No sign-in is needed on the computer that runs PathGuide">This computer</span>
         <span id="chip" class="chip notconnected"><i></i><span id="chip-text">Not connected</span></span>
-        <button id="admin-open" class="quiet" type="button" hidden>Admin</button>
-        <button id="signout" class="quiet" type="button" hidden>Sign out</button>
+        <button id="admin-open" class="pill-btn" type="button" title="Open the Admin settings" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9" /><path d="M17 7h3" /><circle cx="15" cy="7" r="2" /><path d="M4 17h3" /><path d="M11 17h9" /><circle cx="9" cy="17" r="2" /></svg>
+          <span>Admin</span>
+        </button>
+        <button id="signout" class="pill-btn outline" type="button" hidden>Sign out</button>
         <button id="collapse" class="quiet icon" type="button" aria-expanded="true" aria-controls="more" aria-label="Minimize panel">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6" /></svg>
         </button>

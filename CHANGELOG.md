@@ -20,6 +20,8 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- The Admin button is now a filled button with an icon (and Sign out an outlined one), so it no longer looks like a label next to the tags and the status chip.
+- Deployed: a hosted demo runs on Render's free plan at https://pathguide-njsr.onrender.com (the bot, the app and the simulated wearer, no sign-in), redeployed on every push to `main` and kept awake by an UptimeRobot monitor on `/health`. See `docs/DEPLOY.md`, "What is deployed now".
 - Fixed: the server answered an uptime monitor's HEAD request with 501, so UptimeRobot (which checks with HEAD on its free plan) showed the app as down. HEAD now gets the same answer as GET, without the body. This keeps the free Render plan awake (see `docs/DEPLOY.md`).
 - `docs/WEARER-SETUP.md`: a screen-by-screen guide for the person setting up the wearer's phone (what you see, what to press, on the app and on the wearer's phone), with the permissions to allow and what to do when something goes wrong.
 - The live app now says "Simulated wearer" (it said "Test data") and, for an admin, shows the Trigger SOS, Obstacle and Low battery buttons under Alerts while the data is simulated. They ask the bot to raise the event (`POST /api/admin/test-event`), so Telegram and the alert feed react for real. Before, those buttons existed only in the browser-only Mock mode.

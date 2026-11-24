@@ -46,7 +46,7 @@ python tools/pathguide.py setup                          # creates .env (the one
 python tools/pathguide.py start --fake-device            # the bot, which also serves the app, and a simulated wearer
 ```
 
-Open `http://127.0.0.1:8787/`. More in [`alerts/README.md`](alerts/README.md) and [`docs/GUARDIAN-DESIGN.md`](docs/GUARDIAN-DESIGN.md). Phones and other computers sign in with a code from the bot; the computer that runs it does not need to.
+Open `http://127.0.0.1:8787/`. To put the app online, see [`docs/DEPLOY.md`](docs/DEPLOY.md); the hosted demo runs at https://pathguide-njsr.onrender.com. More in [`alerts/README.md`](alerts/README.md) and [`docs/GUARDIAN-DESIGN.md`](docs/GUARDIAN-DESIGN.md). Phones and other computers sign in with a code from the bot; the computer that runs it does not need to.
 
 **Firmware:** open `firmware/pathguide/` in Arduino IDE 2.x. Board: *ESP32S3 Dev Module*, PSRAM *OPI*.
 **First create `firmware/pathguide/secrets.h` with your hotspot name and password:** put them in `.env` and run

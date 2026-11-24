@@ -30,7 +30,7 @@ Handoff audit (2026-11-24): C# connector rechecked, **20/20 pass**, and its hook
 
 Admin now has Setup, Caregivers and Device tabs, a fixed header, and keyboard tab navigation. Frontend build and the browser checks pass. Updated Admin captures replace the old monolithic dialog in `screenshots/pathguide-showcase/` and its ZIP; phone captures are in `screenshots/admin-tabs/`. Sample data and fake Telegram only. Next: check on a real phone.
 
-Automated check totals in [[RUN-AND-TEST]], "Checks at a glance": 78 bot tests, 29 helper tests, 8 app tests, a 92-check browser flow, a 20-check test of the Windows app connector, and a real-tunnel check. The frontend build, browser flow, helper tests and connector checks were rerun on 2026-11-24; the other results are from the previous session. Firmware R-01 to R-04 and R-06 compile (Arduino CLI 1.6.0, ESP32 core 4.0.0, 84% flash) but have **not run on the band**. Socket cleanup warnings are REFACTOR A-04.
+Automated check totals in [[RUN-AND-TEST]], "Checks at a glance": 78 bot tests, 29 helper tests, 8 app tests, a 93-check browser flow, a 20-check test of the Windows app connector, and a real-tunnel check. The frontend build, browser flow, helper tests and connector checks were rerun on 2026-11-24; the other results are from the previous session. Firmware R-01 to R-04 and R-06 compile (Arduino CLI 1.6.0, ESP32 core 4.0.0, 84% flash) but have **not run on the band**. Socket cleanup warnings are REFACTOR A-04.
 
 | Item | State | Notes |
 |---|---|---|
@@ -43,7 +43,7 @@ Automated check totals in [[RUN-AND-TEST]], "Checks at a glance": 78 bot tests, 
 
 ## Guardian app in one paragraph
 
-Opened on the computer that runs the bot it needs no sign-in (default `PATHGUIDE_AUTH_MODE=auto`); phones, other computers and tunnels sign in with a 4-digit code from `/appcode`. A real Cloudflare tunnel was checked and is treated as another computer. The first caregiver to pair is the owner (never removable); admins can add admins. One settings file (`.env`) and one script (`python tools/pathguide.py`) set it up and check it. The privacy notice wording is a draft that the team's adviser must approve. Not done: push, route learning, a cloud backend, real GPS (all wait on the client or the team; see [[0005-guardian-app-backend]] and [[0007-deployment-and-device-integration]]).
+Opened on the computer that runs the bot it needs no sign-in (default `PATHGUIDE_AUTH_MODE=auto`); phones, other computers and tunnels sign in with a 4-digit code from `/appcode`. A real Cloudflare tunnel was checked and is treated as another computer. The first caregiver to pair is the owner (never removable); admins can add admins. One settings file (`.env`) and one script (`python tools/pathguide.py`) set it up and check it. The privacy notice wording is a draft that the team's adviser must approve. A hosted copy with the simulated wearer and no sign-in runs on Render's free plan, kept awake by a pinger ([[DEPLOY]]). Route learning and the wearer's phone are built. Not done: push notifications, a real cloud backend with accounts, real GPS (they wait on the client or the team; see [[0005-guardian-app-backend]] and [[0007-deployment-and-device-integration]]).
 
 ## Blocked on the team (see [[SPEC#8. Assumptions and open questions|SPEC §8]])
 

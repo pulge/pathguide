@@ -19,6 +19,8 @@ related:
 
 **Status: proposed.** Hosting prices and free-tier limits below are from memory and not verified. Check each provider's current page before paying for anything.
 
+> **Update 2026-11-24:** a hosted demo now runs on Render's free plan (one container: bot, app and simulated wearer, sign-in mode `open`), kept awake by an UptimeRobot monitor. Steps and state: [[DEPLOY]]. The decision below for real use (sign-in `always`, a persistent disk, then a cloud backend) still stands.
+
 ## Context
 
 The alert bot is not a website. It is a long-running Python process that polls Telegram all the time, keeps the latest position and alerts in memory, and keeps three small files (`caregivers.json`, `guardians.json`, `settings.json`). It also serves the built guardian app. Hosts that only serve static files (Cloudflare Pages, Vercel, Netlify) cannot run it.

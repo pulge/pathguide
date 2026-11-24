@@ -127,6 +127,7 @@ An old bot left running answers with old behaviour or `not found`: run `python t
 | `docs/TESTING.md` | Pre-demo checklist | 74 |
 | `docs/STATUS.md` | What is built, blocked, and next | 48, 63 |
 | `AGENTS.md` | Project rules, including tagging a known-good build before a demo | 101 |
+| `docs/DEPLOY.md` | The hosted demo: its address, what keeps it awake, how to update or switch it off | whole file |
 
 ## Keep this kit current
 

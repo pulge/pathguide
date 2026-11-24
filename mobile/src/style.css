@@ -165,6 +165,11 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .gate h2 { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 700; }
 .gate .primary { width: 100%; }
 .gate .box input { background: var(--panel); }
+.pill-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; border: 1px solid var(--acc); border-radius: 999px; background: var(--acc); color: var(--on); font-weight: 700; cursor: pointer; }
+.pill-btn:hover { filter: brightness(1.08); }
+.pill-btn:active { transform: translateY(1px); }
+.pill-btn.outline { background: none; color: var(--acc); }
+.pill-btn[hidden] { display: none; }
 .quiet { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--acc); font-weight: 700; cursor: pointer; }
 
 /* thin, quiet scrollbars, only where the app scrolls */
