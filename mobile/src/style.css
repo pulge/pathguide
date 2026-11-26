@@ -171,6 +171,16 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .gate h2 { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 700; }
 .gate .primary { width: 100%; }
 .gate .box input { background: var(--panel); }
+.code-field {
+  display: flex; align-items: center; min-height: 48px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden;
+}
+.code-field:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; border-color: var(--acc); }
+.code-prefix {
+  flex: none; padding: 0 12px 0 14px; font-weight: 700; color: var(--mute); border-right: 1px solid var(--line); align-self: stretch; display: grid; place-items: center; user-select: none;
+}
+.gate .box .code-field input {
+  flex: 1; min-width: 0; border: 0; border-radius: 0; background: transparent; padding: 0 14px; letter-spacing: 0.14em; font-variant-numeric: tabular-nums; outline: none;
+}
 .pill-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; border: 1px solid var(--acc); border-radius: 999px; background: var(--acc); color: var(--on); font-weight: 700; cursor: pointer; }
 .pill-btn:hover { filter: brightness(1.08); }
 .pill-btn:active { transform: translateY(1px); }

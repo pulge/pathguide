@@ -264,6 +264,18 @@ class BandLink:
                 self.tel = None
                 return False
 
+    def send_motor_pattern(self, on_ms, off_ms, count):
+        """Send firmware R-16/R-09 multi-pulse pattern command (requires updated firmware)."""
+        with self.tel_lock:
+            if not self.tel:
+                return False
+            try:
+                self.tel.sendall(f"MOTOR,{int(on_ms)},{int(off_ms)},{int(count)}\n".encode("ascii"))
+                return True
+            except OSError:
+                self.tel = None
+                return False
+
     def send_clip(self, pcm):
         with self.aud_lock:
             if not self.aud:
@@ -306,6 +318,9 @@ class Relay:
         def vibrate():
             pulses = PATTERNS[kind]
             for i, ms in enumerate(pulses):
+                if i > 0 and self.link.obstacle_active(self.hold_sec):
+                    log(f"{kind} remaining vibration cancelled: local obstacle warning active")
+                    return
                 ok = self.link.send_motor(ms)
                 if i == 0:
                     result["motor_ms"] = round((time.perf_counter() - t0) * 1000, 1) if ok else None

@@ -33,16 +33,16 @@ export class HttpSource implements Source {
     setInterval(() => void this.poll(), POLL_MS);
   }
 
-  /** Swap the short code from Telegram /appcode for a session token. Returns an error message, or "" on success. */
+  /** Swap a short PG-XXXX code (from the PC server or Telegram /appcode) for a session token. Returns an error message, or "" on success. */
   async pair(code: string): Promise<string> {
-    if (code.replace(/\D/g, "").length < 4) return "Type the 4 digits from Telegram.";
+    if (code.replace(/\D/g, "").length < 4) return "Type the 4-digit sign-in code (for example PG-1234).";
     try {
       const r = await fetch(url("api/pair"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code }),
       });
-      if (r.status === 401) return "That code did not work. Send /appcode in Telegram for a new one.";
+      if (r.status === 401) return "That code did not work. Run python tools/pathguide.py code on the PC (or /appcode in Telegram) for a new one.";
       if (!r.ok) return "The server could not pair this phone. Try again.";
       this.token = (await r.json()).token as string;
       try {
@@ -95,7 +95,7 @@ export class HttpSource implements Source {
       const [stateRes, eventsRes] = await Promise.all([this.get("api/state"), this.get("api/events")]);
       if (stateRes.status === 401 || eventsRes.status === 401) {
         // Not allowed in. With a token that means it was ended; without one this phone has not signed in yet.
-        if (this.token) this.dropSession("You were signed out. Send /appcode in Telegram for a new code.");
+        if (this.token) this.dropSession("You were signed out. Get a new code on the PC (python tools/pathguide.py code) or Telegram /appcode.");
         else this.h.onAuthNeeded();
         return;
       }
@@ -143,7 +143,7 @@ export class HttpSource implements Source {
       throw new HintedError("Cannot reach the bot.", NETWORK_HINT);
     }
     if (r.status === 401) {
-      this.dropSession("You were signed out. Send /appcode in Telegram for a new code.");
+      this.dropSession("You were signed out. Get a new code on the PC (python tools/pathguide.py code) or Telegram /appcode.");
       throw new Error("signed out");
     }
     if (!r.ok) {

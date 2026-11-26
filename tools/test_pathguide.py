@@ -281,6 +281,97 @@ class PathguideToolTest(unittest.TestCase):
         code, out = self.cli("relay", "--dry-run", "--make-clips")
         self.assertEqual((code, "--make-clips" in out), (0, True))
 
+    def test_start_native_dry_run_includes_bot_relay_and_expo(self):
+        self.env.write_text("PATHGUIDE_BOT_TOKEN=t\nPATHGUIDE_DEVICE_KEY=k\nPATHGUIDE_PAIR_CODE=123456\n", encoding="utf-8")
+        with mock.patch.object(pathguide, "app_is_built", return_value=True), \
+             mock.patch.object(pathguide, "probe", return_value="none"), \
+             mock.patch.object(pathguide, "native_present", return_value=True), \
+             mock.patch.object(pathguide.shutil, "which", return_value="npm"):
+            code, out = self.cli("start", "--native", "--band-ip", "192.168.43.20", "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn("alert_bot.py", out)
+        self.assertIn("LAN 0.0.0.0", out)
+        self.assertIn("band_relay.py --ip 192.168.43.20", out)
+        self.assertIn("npm start (in native/)", out)
+        with mock.patch.object(pathguide, "app_is_built", return_value=True), \
+             mock.patch.object(pathguide, "probe", return_value="none"), \
+             mock.patch.object(pathguide, "native_present", return_value=True), \
+             mock.patch.object(pathguide.shutil, "which", return_value="npm"):
+            code, out = self.cli("start", "--native", "--dev-client", "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn("npm run start:dev (in native/)", out)
+        with mock.patch.object(pathguide, "app_is_built", return_value=True), \
+             mock.patch.object(pathguide, "probe", return_value="none"), \
+             mock.patch.object(pathguide, "native_present", return_value=True), \
+             mock.patch.object(pathguide.shutil, "which", return_value="npm"):
+            code, out = self.cli("start", "--fake-device", "--native", "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn("fake_band.py", out)
+        self.assertIn("band_relay.py --ip 127.0.0.1", out)
+
+    def test_private_ipv4_filter_rejects_loopback_and_public(self):
+        for good in ("10.0.0.5", "172.16.0.1", "172.31.255.4", "192.168.43.10"):
+            self.assertTrue(pathguide.is_private_ipv4(good), good)
+        for bad in ("127.0.0.1", "8.8.8.8", "172.15.0.1", "172.32.0.1", "192.168.1.999", "not-an-ip"):
+            self.assertFalse(pathguide.is_private_ipv4(bad), bad)
+
+    def test_setup_expo_account_handles_signed_in_login_register_and_noninteractive(self):
+        # Already signed in: reports username and does not run npx login
+        out = io.StringIO()
+        with mock.patch.object(pathguide, "native_deps_ready", return_value=True), \
+             mock.patch.object(pathguide, "expo_whoami", return_value="demo-user"), \
+             mock.patch.object(pathguide, "run_npx_in") as run_npx, \
+             contextlib.redirect_stdout(out):
+            self.assertTrue(pathguide.setup_expo_account(action=None, interactive=True))
+        run_npx.assert_not_called()
+        self.assertIn("signed in as demo-user", out.getvalue())
+
+        # Non-interactive when logged out: never blocks on input() and prints the login command
+        out = io.StringIO()
+        with mock.patch.object(pathguide, "native_deps_ready", return_value=True), \
+             mock.patch.object(pathguide, "expo_whoami", return_value=""), \
+             mock.patch("builtins.input", side_effect=AssertionError("must not prompt non-interactively")), \
+             contextlib.redirect_stdout(out):
+            self.assertTrue(pathguide.setup_expo_account(action=None, interactive=False))
+        self.assertIn("Run this command: python tools/pathguide.py setup --expo-login", out.getvalue())
+
+        # Explicit --expo-login runs npx expo login
+        self.env.write_text("PATHGUIDE_BOT_TOKEN=t\nPATHGUIDE_DEVICE_KEY=k\nPATHGUIDE_PAIR_CODE=123456\n", encoding="utf-8")
+        with mock.patch.object(pathguide, "native_present", return_value=True), \
+             mock.patch.object(pathguide, "native_deps_ready", return_value=True), \
+             mock.patch.object(pathguide, "probe", return_value="none"), \
+             mock.patch.object(pathguide, "expo_whoami", side_effect=["", "demo-user"]), \
+             mock.patch.object(pathguide, "run_npx_in", return_value=True) as run_npx:
+            code, text = self.cli("setup", "--no-build", "--expo-login")
+        self.assertEqual(code, 0)
+        run_npx.assert_called_once_with(pathguide.NATIVE, "expo", "login")
+        self.assertIn("Expo CLI signed in as demo-user", text)
+
+        # Explicit --expo-register runs npx expo register then npx expo login
+        with mock.patch.object(pathguide, "native_present", return_value=True), \
+             mock.patch.object(pathguide, "native_deps_ready", return_value=True), \
+             mock.patch.object(pathguide, "probe", return_value="none"), \
+             mock.patch.object(pathguide, "expo_whoami", side_effect=["", "new-user"]), \
+             mock.patch.object(pathguide, "run_npx_in", return_value=True) as run_npx:
+            code, text = self.cli("setup", "--no-build", "--expo-register")
+        self.assertEqual(code, 0)
+        self.assertEqual(run_npx.call_args_list, [
+            mock.call(pathguide.NATIVE, "expo", "register"),
+            mock.call(pathguide.NATIVE, "expo", "login"),
+        ])
+        self.assertIn("Expo CLI signed in as new-user", text)
+
+        # Interactive prompt choice 'l' runs login; 's' skips
+        out = io.StringIO()
+        with mock.patch.object(pathguide, "native_deps_ready", return_value=True), \
+             mock.patch.object(pathguide, "expo_whoami", side_effect=["", "prompt-user"]), \
+             mock.patch("builtins.input", return_value="l"), \
+             mock.patch.object(pathguide, "run_npx_in", return_value=True) as run_npx, \
+             contextlib.redirect_stdout(out):
+            self.assertTrue(pathguide.setup_expo_account(action=None, interactive=True))
+        run_npx.assert_called_once_with(pathguide.NATIVE, "expo", "login")
+        self.assertIn("Expo CLI signed in as prompt-user", out.getvalue())
+
     def test_fake_needs_a_running_bot_and_never_shows_the_key(self):
         free = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
         port = free.server_port
@@ -300,6 +391,52 @@ class PathguideToolTest(unittest.TestCase):
             code, out = self.run_cli("--env", str(Path(tmp) / "none.env"), "--config", str(missing), "start", "--dry-run")
             self.assertEqual(code, 1)
             self.assertIn("setup", out)
+
+    def test_telegram_is_optional_in_setup_check_and_start(self):
+        # Default setup (no flags) defaults to local-only mode without Telegram
+        code, out = self.cli("setup", "--no-build")
+        self.assertEqual(code, 0)
+        self.assertIn("Telegram skipped (local-only mode)", out)
+        env = read_env_file(self.env)
+        self.assertFalse(env.get("PATHGUIDE_BOT_TOKEN"))
+        self.assertGreaterEqual(len(env["PATHGUIDE_DEVICE_KEY"]), 20)
+        # Interactive prompt defaults to 'n' (skip); typing 'y' asks for BotFather token
+        with mock.patch.object(pathguide.sys.stdin, "isatty", return_value=True), \
+             mock.patch("builtins.input", return_value=""), \
+             mock.patch.object(pathguide.getpass, "getpass", side_effect=AssertionError("must not ask for token on default Enter")):
+            code, out = self.cli("setup", "--no-build")
+        self.assertEqual(code, 0)
+        with mock.patch.object(pathguide.sys.stdin, "isatty", return_value=True), \
+             mock.patch("builtins.input", return_value="y"), \
+             mock.patch.object(pathguide.getpass, "getpass", return_value="555:INTERACTIVE-TOKEN"):
+            code, out = self.cli("setup", "--no-build")
+        self.assertEqual(code, 0)
+        self.assertEqual(read_env_file(self.env)["PATHGUIDE_BOT_TOKEN"], "555:INTERACTIVE-TOKEN")
+        self.assertNotIn("INTERACTIVE-TOKEN", out)
+        # setup --no-telegram clears an existing bot token so local-only mode takes effect right away
+        self.assertEqual(read_env_file(self.env)["PATHGUIDE_BOT_TOKEN"], "555:INTERACTIVE-TOKEN")
+        code, out = self.cli("setup", "--no-build", "--no-telegram")
+        self.assertEqual(code, 0)
+        self.assertFalse(read_env_file(self.env).get("PATHGUIDE_BOT_TOKEN"))
+        self.assertIn("cleared PATHGUIDE_BOT_TOKEN", out)
+        with mock.patch.object(pathguide, "app_is_built", return_value=True), \
+             mock.patch.object(pathguide, "app_is_stale", return_value=False), \
+             mock.patch.object(pathguide, "probe", return_value="none"), \
+             mock.patch.object(pathguide, "windows_app_state", return_value=None):
+            code, out = self.cli("check", "--no-network")
+        self.assertEqual(code, 0)
+        self.assertIn("optional: local-only mode", out)
+        with mock.patch.object(pathguide, "app_is_built", return_value=True), \
+             mock.patch.object(pathguide, "probe", return_value="none"):
+            code, out = self.cli("start", "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertIn("alert_bot.py", out)
+        st = pathguide.Status()
+        st.feed("[14:00:00] Telegram: OFF (local-only mode: no PATHGUIDE_BOT_TOKEN set; caregiver Telegram alerts are disabled)")
+        st.feed("[14:00:00] Local phone sign-in code: PG-4821   (valid 10 min)")
+        st.feed("[14:00:00] Local wearer code: 654321   (valid 10 min)")
+        st.feed("[14:00:00] 0 caregiver(s) already paired. Ctrl+C to stop.")
+        self.assertEqual((st.telegram[0], st.local_code, st.wearer_code, st.done.is_set()), ("off", "PG-4821", "654321", True))
 
 
 class DocsForPowerShellTest(unittest.TestCase):

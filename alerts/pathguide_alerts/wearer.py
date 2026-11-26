@@ -19,11 +19,16 @@ class WearerPhone:
         self.last_update = 0
         self.expires = 0
         self.stopped = False
+        self.phone_battery = None
+        self.phone_charging = None
+        self.phone_battery_at = 0
 
     def restore(self, identity):
-        if (isinstance(identity, dict) and str(identity.get("chat_id", "")).isdigit()
-                and isinstance(identity.get("name"), str)
-                and isinstance(identity.get("paired_at"), (int, float))):
+        if not isinstance(identity, dict):
+            return
+        cid = str(identity.get("chat_id", ""))
+        valid_id = cid.isdigit() or (cid == "app" and isinstance(identity.get("token_hash"), str) and len(identity["token_hash"]) == 64)
+        if valid_id and isinstance(identity.get("name"), str) and isinstance(identity.get("paired_at"), (int, float)):
             self.identity = identity
 
     def issue_code(self):
@@ -64,6 +69,68 @@ class WearerPhone:
         self.message_id = self.last_update = self.expires = 0
         self.stopped = False
         return True
+
+    def pair_app(self, code, name, save):
+        """Pair the native wearer app with the same 6-digit code. Returns a secret Bearer token, or None."""
+        pending = self.pending
+        if not pending or time.time() >= pending["expires"]:
+            self.pending = None
+            return None
+        pending["tries"] -= 1
+        clean = "".join(ch for ch in str(code) if ch.isdigit())
+        if len(clean) != 6 or not hmac.compare_digest(hashlib.sha256(clean.encode()).digest(), pending["hash"]):
+            if pending["tries"] <= 0:
+                self.pending = None
+            return None
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        clean_name = (str(name).strip() if name else "")[:80] or "Wearer phone"
+        identity = {"chat_id": "app", "name": clean_name, "paired_at": int(time.time()), "token_hash": token_hash}
+        if not save("the wearer pairing", wearer=identity):
+            raise OSError("could not save wearer pairing")
+        self.identity = identity
+        self.pending = None
+        self.message_id = self.last_update = self.expires = 0
+        self.stopped = False
+        return token
+
+    def check_app_token(self, token):
+        if not token or not self.identity or self.identity.get("chat_id") != "app":
+            return False
+        stored = self.identity.get("token_hash")
+        if not isinstance(stored, str) or len(stored) != 64:
+            return False
+        return hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(), stored)
+
+    def update_battery(self, battery, charging=None):
+        """Record the paired wearer's phone battery (0-100). Never touches band battery or band online."""
+        if not self.identity or self.identity.get("chat_id") != "app":
+            return False
+        if type(battery) not in (int, float) or not math.isfinite(battery) or not 0 <= battery <= 100:
+            return False
+        if charging is not None and not isinstance(charging, bool):
+            return False
+        self.phone_battery = int(round(battery))
+        self.phone_charging = charging
+        self.phone_battery_at = time.time()
+        return True
+
+    def app_location(self, lat, lon, accuracy_m=None, battery=None, charging=None):
+        """Validate a live GPS fix from the paired native wearer app. Returns fix dict or None."""
+        if not self.identity or self.identity.get("chat_id") != "app":
+            return None
+        if (not all(type(v) in (float, int) and math.isfinite(v) for v in (lat, lon))
+                or not -90 <= lat <= 90 or not -180 <= lon <= 180 or (lat == 0 and lon == 0)):
+            return None
+        if accuracy_m is not None and (type(accuracy_m) not in (float, int) or not math.isfinite(accuracy_m) or not 0 <= accuracy_m <= 1500):
+            return None
+        if battery is not None:
+            self.update_battery(battery, charging)
+        now = time.time()
+        self.last_update = now
+        self.expires = now + 300
+        self.stopped = False
+        return {"lat": float(lat), "lon": float(lon), "ts": now, "accuracy_m": float(accuracy_m) if accuracy_m is not None else None}
 
     def revoke(self, save):
         if not save("the wearer removal", wearer=None):
@@ -110,4 +177,6 @@ class WearerPhone:
         return {"paired": self.identity is not None,
                 "name": self.identity["name"] if self.identity else None,
                 "sharing": bool(self.identity and not self.stopped and time.time() < self.expires),
-                "last_location_ago": max(0, int(time.time() - self.last_update)) if self.last_update else None}
+                "last_location_ago": max(0, int(time.time() - self.last_update)) if self.last_update else None,
+                "battery": self.phone_battery,
+                "charging": self.phone_charging}

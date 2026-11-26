@@ -53,21 +53,24 @@
         <h2 id="privacy-title">About location data</h2>
         <p>PathGuide shows you where the wearer is, their battery level, and alerts such as SOS, offline and obstacle warnings, so you can look after them.</p>
         <ul>
-          <li>Only caregivers paired in the PathGuide Telegram bot can sign in.</li>
-          <li>The latest position and recent alerts are kept in memory on the team's computer. They are not saved as a trail, and they are cleared when the bot restarts.</li>
-          <li>Alerts, including a position, also reach caregivers through Telegram.</li>
+          <li>Only paired caregivers or devices with a one-time sign-in code from the PathGuide server can sign in.</li>
+          <li>The latest position and recent alerts are kept in memory on the team's computer. They are not saved as a trail, and they are cleared when the server restarts.</li>
+          <li>If Telegram is connected, alerts (including a position) also reach paired caregivers through Telegram.</li>
           <li>Use this only to help the wearer. Do not share screenshots or codes.</li>
-          <li>To stop, tap Sign out, or send /unpair in Telegram to remove all your phones.</li>
+          <li>To stop, tap Sign out (or send /unpair in Telegram to remove all your phones).</li>
         </ul>
         <p>The wearer, or their parent or guardian, must have agreed to this. Ask the PathGuide team if you are not sure.</p>
         <button id="privacy-ok" class="primary" type="button">I understand</button>
       </section>
         <form id="connect" class="box" hidden aria-labelledby="signin-title">
         <h2 id="signin-title">Sign in</h2>
-        <label for="token">Code from Telegram</label>
-        <input id="token" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="PG-1234" required />
+        <label for="token">Sign-in code</label>
+        <div class="code-field">
+          <span class="code-prefix" aria-hidden="true">PG-</span>
+          <input id="token" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="8" placeholder="1234" required />
+        </div>
         <button class="primary" type="submit">Connect</button>
-        <small>Send <b>/appcode</b> to the PathGuide bot in Telegram (nothing after it). It replies with a code like PG-1140: type that here.</small>
+        <small>Type the 4 digits after <b>PG-</b> shown in the PC window (or run <b>python tools/pathguide.py code</b>). If Telegram is connected, <b>/appcode</b> also works.</small>
         <p id="connect-msg" class="problem" role="alert"></p>
       </form>
       </div>

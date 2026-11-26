@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "PathGuide",
+    "slug": "pathguide-native",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "org.pathguide.wearer",
+      "permissions": [
+        "RECORD_AUDIO",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MICROPHONE",
+        "FOREGROUND_SERVICE_DATA_SYNC",
+        "POST_NOTIFICATIONS",
+        "WAKE_LOCK",
+        "INTERNET",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "org.pathguide.wearer",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "PathGuide uses sound levels to request noise alerts on your band.",
+        "NSLocationWhenInUseUsageDescription": "PathGuide shares your live location with your caregiver on the local Guardian map.",
+        "NSLocalNetworkUsageDescription": "PathGuide connects to your PC relay on the same local network.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "plugins": [
+      "./plugins/with-local-relay.cjs",
+      "expo-audio"
+    ],
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}

@@ -1751,5 +1751,189 @@ class TelegramSlowDownTest(unittest.TestCase):
         self.assertEqual(telegram_topic(TelegramError("Conflict: terminated by other getUpdates request")), "T3")
 
 
+class LocalOnlyNoTelegramTest(unittest.TestCase):
+    """When PATHGUIDE_BOT_TOKEN is blank, the server runs locally without calling Telegram, while keeping sign-in rules intact."""
+
+    def test_runs_without_telegram_handles_events_and_redeems_local_phone_code(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = dict(
+                alert_bot.DEFAULTS,
+                bot_token="",
+                pair_code="482100",
+                device_key="local-key",
+                listen_port=0,
+                telegram_api="http://127.0.0.1:1",  # unreachable on purpose: must never be called
+                poll_timeout_sec=1,
+                auth_mode="auto",
+                app_dir="",
+                data_file=str(Path(d) / "c.json"),
+                guardians_file=str(Path(d) / "g.json"),
+                settings_file=str(Path(d) / "s.json"),
+                routes_file=str(Path(d) / "r.json"),
+            )
+            bot, server = alert_bot.start(cfg)
+            port = server.server_port
+            try:
+                self.assertFalse(bot.telegram_enabled)
+                # Device heartbeat & SOS work without touching Telegram
+                for payload in (
+                    {"type": "heartbeat", "lat": 14.6, "lon": 121.05, "source": "mock"},
+                    {"type": "sos", "lat": 14.6, "lon": 121.05, "source": "mock"},
+                ):
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/event",
+                        data=json.dumps(payload).encode(),
+                        headers={"Content-Type": "application/json", "X-Device-Key": "local-key"},
+                    )
+                    with urllib.request.urlopen(req, timeout=5) as r:
+                        self.assertEqual(r.status, 200)
+                # Local computer skips sign-in under auto; look-alike proxy request is still 401
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=5) as r:
+                    state = json.loads(r.read())
+                self.assertTrue(state["sos_active"])
+                proxied = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/state",
+                    headers={"X-Forwarded-For": "203.0.113.5"},
+                )
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    urllib.request.urlopen(proxied, timeout=5)
+                self.assertEqual(caught.exception.code, 401)
+                # Local PC admin endpoint issues a PG-XXXX code without Telegram; proxy/remote callers are still rejected
+                proxy_code = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/admin/app-code",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json", "X-Forwarded-For": "203.0.113.5"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    urllib.request.urlopen(proxy_code, timeout=5)
+                self.assertEqual(caught.exception.code, 401)
+                local_code_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/admin/app-code",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(local_code_req, timeout=5) as r:
+                    issued = json.loads(r.read())["code"]
+                self.assertTrue(issued.startswith("PG-"))
+                pair_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/pair",
+                    data=json.dumps({"code": issued}).encode(),
+                    headers={"Content-Type": "application/json", "X-Forwarded-For": "192.168.1.50"},
+                )
+                with urllib.request.urlopen(pair_req, timeout=5) as r:
+                    token = json.loads(r.read())["token"]
+                authed = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/state",
+                    headers={"Authorization": f"Bearer {token}", "X-Forwarded-For": "192.168.1.50"},
+                )
+                with urllib.request.urlopen(authed, timeout=5) as r:
+                    st_body = json.loads(r.read())
+                    self.assertEqual(r.status, 200)
+                    self.assertTrue(st_body["me"]["admin"])
+            finally:
+                server.shutdown()
+                server.server_close()
+                bot.stop_event.set()
+
+    def test_native_wearer_app_api_pairs_sends_gps_sos_and_routes_without_faking_band_online(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = dict(
+                alert_bot.DEFAULTS,
+                bot_token="",
+                pair_code="482100",
+                device_key="local-key",
+                listen_port=0,
+                telegram_api="http://127.0.0.1:1",
+                poll_timeout_sec=1,
+                auth_mode="auto",
+                app_dir="",
+                data_file=str(Path(d) / "c.json"),
+                guardians_file=str(Path(d) / "g.json"),
+                settings_file=str(Path(d) / "s.json"),
+                routes_file=str(Path(d) / "r.json"),
+            )
+            bot, server = alert_bot.start(cfg)
+            port = server.server_port
+
+            def call(method, path, body=None, token=None):
+                headers = {}
+                data = None
+                if body is not None:
+                    data = json.dumps(body).encode()
+                    headers["Content-Type"] = "application/json"
+                if token:
+                    headers["Authorization"] = f"Bearer {token}"
+                req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, headers=headers, method=method)
+                try:
+                    with urllib.request.urlopen(req, timeout=5) as r:
+                        return r.status, json.loads(r.read())
+                except urllib.error.HTTPError as e:
+                    return e.code, json.loads(e.read())
+
+            try:
+                # Reject unauthenticated wearer requests
+                self.assertEqual(call("GET", "/api/wearer/status")[0], 401)
+                self.assertEqual(call("POST", "/api/wearer/sos", {})[0], 401)
+
+                # Pair with 6-digit wearer code
+                wcode = bot.wearer.issue_code()
+                self.assertEqual(call("POST", "/api/wearer/pair", {"code": "000000"})[0], 401)
+                st, paired = call("POST", "/api/wearer/pair", {"code": wcode, "name": "Wen"})
+                self.assertEqual(st, 200)
+                wtoken = paired["token"]
+                self.assertTrue(paired["status"]["paired"])
+                self.assertEqual(paired["status"]["name"], "Wen")
+
+                # Live GPS updates map with source="phone" and NEVER marks the band online
+                st, loc = call("POST", "/api/wearer/location", {"lat": 14.599, "lon": 121.045, "accuracy_m": 9.5, "battery": 84, "charging": False}, token=wtoken)
+                self.assertEqual(st, 200)
+                self.assertTrue(loc["status"]["sharing"])
+                self.assertFalse(loc["status"]["band_online"])
+                self.assertEqual(loc["status"]["phone_battery"], 84)
+                self.assertEqual(loc["status"]["phone_charging"], False)
+                _, app_state = call("GET", "/api/state")
+                self.assertFalse(app_state["online"])  # band is still offline!
+                self.assertIsNone(app_state["battery"])  # bodyband battery stays separate/unreported
+                self.assertEqual(app_state["phone_location"]["battery"], 84)
+                self.assertEqual(app_state["phone_location"]["charging"], False)
+                self.assertEqual(app_state["fix"]["source"], "phone")
+                self.assertAlmostEqual(app_state["fix"]["lat"], 14.599, places=4)
+
+                # Standalone phone battery endpoint updates wearer phone battery without touching band state
+                st, batt = call("POST", "/api/wearer/battery", {"battery": 79, "charging": True}, token=wtoken)
+                self.assertEqual((st, batt["status"]["phone_battery"], batt["status"]["phone_charging"]), (200, 79, True))
+                self.assertEqual(call("POST", "/api/wearer/battery", {"battery": 150}, token=wtoken)[0], 400)
+                _, app_state = call("GET", "/api/state")
+                self.assertIsNone(app_state["battery"])
+                self.assertFalse(app_state["online"])
+                self.assertEqual(app_state["phone_location"]["battery"], 79)
+                self.assertEqual(app_state["phone_location"]["charging"], True)
+
+                # Route consent + forget
+                st, r_yes = call("POST", "/api/wearer/routes", {"consent": True}, token=wtoken)
+                self.assertEqual((st, r_yes["status"]["routes_consent"]), (200, True))
+                st, r_del = call("POST", "/api/wearer/routes", {"forget": True}, token=wtoken)
+                self.assertEqual((st, r_del["status"]["routes_consent"]), (200, False))
+
+                # Confirmed SOS raises real SOS on Guardian map without marking band online
+                st, sos = call("POST", "/api/wearer/sos", {}, token=wtoken)
+                self.assertEqual((st, sos["status"]["sos_active"], sos["status"]["band_online"]), (200, True, False))
+                _, app_state = call("GET", "/api/state")
+                self.assertTrue(app_state["sos_active"])
+                self.assertFalse(app_state["online"])
+
+                # Stop location + unpair revokes token
+                st, stopped = call("POST", "/api/wearer/stop-location", {}, token=wtoken)
+                self.assertEqual((st, stopped["status"]["sharing"]), (200, False))
+                self.assertEqual(call("POST", "/api/wearer/unpair", {}, token=wtoken)[0], 200)
+                self.assertEqual(call("GET", "/api/wearer/status", token=wtoken)[0], 401)
+            finally:
+                server.shutdown()
+                server.server_close()
+                bot.stop_event.set()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

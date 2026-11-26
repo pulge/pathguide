@@ -1,0 +1,49 @@
+{
+  "name": "pathguide-native",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start --go",
+    "start:dev": "expo start --dev-client",
+    "android": "expo run:android",
+    "web": "expo start --web",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts tests/*.test.cjs",
+    "export:android": "expo export --platform android",
+    "test:engine": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-engine.ps1"
+  },
+  "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "babel-preset-expo": "~58.0.0",
+    "expo": "~58.0.26",
+    "expo-audio": "~58.0.12",
+    "expo-battery": "~58.0.4",
+    "expo-blur": "~58.0.6",
+    "expo-dev-client": "~58.0.21",
+    "expo-haptics": "~58.0.8",
+    "expo-keep-awake": "~58.0.4",
+    "expo-location": "~58.0.22",
+    "expo-modules-core": "~58.1.0",
+    "expo-notifications": "~58.1.9",
+    "expo-speech": "~58.0.4",
+    "expo-system-ui": "~58.0.7",
+    "nativewind": "4.2.7",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-css-interop": "0.2.7",
+    "react-native-maps": "1.29.11",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-web": "^0.21.2",
+    "react-native-webview": "14.0.1",
+    "react-native-worklets": "0.13.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "tailwindcss": "^3.4.17",
+    "typescript": "~6.0.3"
+  }
+}

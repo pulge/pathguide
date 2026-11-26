@@ -94,3 +94,17 @@ These are planned checks. For Wednesday, use the already runnable Telegram proce
 | Route add-on | Use repeated example walks and a separately labeled test set containing a normal trip, GPS drift, a detour and a signal gap. | Named routes remain distinct from suggested ones. Record correct, missed and false deviation alerts against agreed thresholds. Check consent, access and deletion before trials with real trips. |
 | Sign-in and admin flow | Run `python tools/e2e/guardian_flow.py` after `npm run build`. | All checks pass: login page first, wrong and right code, session kept on reload, Admin dialog for the admin only, Sign out ends the session on the server, a regular guardian is refused admin data. |
 | Sign-in modes | Run `python tools/e2e/guardian_flow.py` (part two) and `python tools/e2e/tunnel_check.py`. On a real phone, open the tunnel link while the bot runs in the default mode. | The bot's own computer opens straight to the map (**This computer** tag). The phone through the tunnel gets the privacy notice and the code box, never the map. A request that only looks local (a tunnel's name, a proxy header, another web page) is refused. |
+
+## Native listening checks (2026-11-26)
+
+The Expo/NativeWind implementation is in `native/`; steps and provisional thresholds are in [[NATIVE-APP]]. Windows, Node 24.19.0, Expo 57.0.34, NativeWind 4.2.7, JDK 21.0.13.1 and Kotlin CLI 2.1.20 were used.
+
+- `npm.cmd run typecheck` from `native/`: passed.
+- `npm.cmd test`: 5 endpoint/status and configuration checks passed.
+- `npm.cmd run test:engine`: 21 checks passed against the production Kotlin detector, address validator and transport: PCM levels, calibration, crowd duration/reset/cooldown, spike onset/release/cooldown, feedback hold, capture gaps, invalid readings, private endpoints, actual local HTTP bodies, partial health, suppressed replies, redirects, oversized replies and no sends after closing. Synthetic samples and this PC's private adapter only.
+- `npm.cmd run export:android`: Android JavaScript bundle exported. Expo Android prebuild succeeded; autolinking found `org.pathguide.noise.NoiseListenerModule`. These checks do not compile the Android service or produce an APK. See the latest native compile status in [[STATUS]].
+- Existing relay and bridge suites: 15 and 19 tests passed. Relay teardown printed Windows socket-close exceptions and the bridge printed socket resource warnings; see the A-04 follow-up in [[REFACTOR]]. Existing code and assertions were not changed.
+
+**Not performed:** real phone capture, locked-screen delivery, battery drain, TalkBack, permission/interruption lifecycle, real Wi-Fi/band outputs or overlapping obstacle/noise. No latency improvement or one-second compliance is claimed.
+
+For physical timing, record the detector decision and both first motor movement and first audible sample using a shared timing reference. The app's decision-to-HTTP-reply duration is not end-to-end latency. Relay timings stop at socket sends. Do not subtract unsynchronized phone and PC clocks. Use synchronized instrumentation or an external bench recording and record uncertainty. Report median, p95, maximum, misses and suppression across at least 15 trials per trigger, screen on/off and after network recovery. The one-second goal starts at the decision; the crowd's 3-second persistence window is separate.

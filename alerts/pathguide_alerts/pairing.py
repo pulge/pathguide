@@ -70,7 +70,7 @@ class AppPairing:
         if not self.codes:
             self.wrong = 0
 
-    def issue(self, chat_id, name):
+    def issue(self, chat_id, name, local_admin=False):
         """A new code for this caregiver. Their earlier code, if any, stops working."""
         with self.lock:
             now = time.time()
@@ -81,7 +81,10 @@ class AppPairing:
                 code = f"{secrets.randbelow(10 ** CODE_DIGITS):0{CODE_DIGITS}d}"
                 if code not in self.codes:
                     break
-            self.codes[code] = {"chat_id": chat_id, "name": name, "expires": now + CODE_TTL_SEC}
+            entry = {"chat_id": chat_id, "name": name, "expires": now + CODE_TTL_SEC}
+            if local_admin:
+                entry["local_admin"] = True
+            self.codes[code] = entry
             return code
 
     def redeem(self, raw):
@@ -103,8 +106,10 @@ class AppPairing:
             if not self.codes:
                 self.wrong = 0
             token = secrets.token_urlsafe(32)
-            self.sessions[_hash(token)] = {"chat_id": entry["chat_id"], "name": entry["name"],
-                                           "created": int(now)}
+            sess = {"chat_id": entry["chat_id"], "name": entry["name"], "created": int(now)}
+            if entry.get("local_admin"):
+                sess["local_admin"] = True
+            self.sessions[_hash(token)] = sess
             self._save()
             log(f"guardian app paired for {entry['name']} ({entry['chat_id']})")
             return token, entry["name"]

@@ -93,3 +93,9 @@ Fill in from measurements ([[TESTING]]). These stages are where time goes:
 - The server and the bot run on one PC. If the PC turns off, there are no AI alerts and no offline alert to caregivers. The on-device LiDAR warning (planned) still works.
 - One device per server (as stated in the research plan).
 - The device has to be within Wi-Fi range of the PC. Outdoor tests need the laptop nearby.
+
+## Native noise path (2026-11-26)
+
+`native/` uses Expo and NativeWind for the TypeScript UI. A local Kotlin Android module owns a microphone foreground service: 100 ms PCM windows feed the loudness detector; a decision sends `POST /noise` directly to `alerts/band_relay.py` on the PC. The relay owns TCP 10001 for vibration and TCP 10000 for short English voice clips. The phone sends only a kind, not audio. HTTP runs independently of the UI; failed events are not queued or retried. The UI polls service status; service health checks distinguish relay, band and audio connectivity.
+
+This path is local only and separate from Telegram and the existing web app. The relay cannot share band connections with the Windows app or read-only bridge and does not forward their caregiver heartbeats. Actual Android capture and locked-screen operation remain unvalidated. Guardian WebView and iPhone listening are deferred. See [[0012-expo-and-native-listening-engine]] and [[NATIVE-APP]].

@@ -1,0 +1,10 @@
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'org.pathguide.noise'
+version = '0.1.0'
+
+android {
+  namespace 'org.pathguide.noise'
+  defaultConfig { versionCode 1; versionName '0.1.0' }
+}

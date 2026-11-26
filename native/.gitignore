@@ -1,0 +1,12 @@
+node_modules/
+/android/
+/ios/
+.expo/
+dist/
+.tools/
+.gradle/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore

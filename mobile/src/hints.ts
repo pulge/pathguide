@@ -7,7 +7,8 @@ export const NETWORK_HINT =
   "Try: python tools/pathguide.py check. See docs/RUN-AND-TEST.md, T4, T7 and T9.";
 
 export const CODE_HINT =
-  "A sign-in code lasts 10 minutes, works once, and 5 wrong tries cancel every code. Send /appcode to the bot for a new one. " +
+  "A sign-in code lasts 10 minutes, works once, and 5 wrong tries cancel every code. " +
+  "Run python tools/pathguide.py code on the PC (or send /appcode in Telegram) for a new one. " +
   "See docs/RUN-AND-TEST.md, T8.";
 
 /** A short message plus the possible reasons, so the screen can say what happened and why it may have. */

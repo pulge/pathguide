@@ -106,7 +106,7 @@ def make_handler(bot):
             return True
 
         def _is_admin(self, session):
-            return bool(session.get("local")) or bot.is_admin(session["chat_id"])
+            return bool(session.get("local") or session.get("local_admin")) or bot.is_admin(session["chat_id"])
 
         def _guardian(self):
             """The signed-in guardian. If there is none, sends a 401 and returns None."""
@@ -124,6 +124,15 @@ def make_handler(bot):
                 self._reply(403, {"ok": False, "error": "admins only"})
                 return None
             return session
+
+        def _wearer(self):
+            """The paired native wearer app (Bearer token from POST /api/wearer/pair)."""
+            header = self.headers.get("Authorization", "")
+            token = header[7:] if header.startswith("Bearer ") else ""
+            if not bot.wearer.check_app_token(token):
+                self._reply(401, {"ok": False, "error": "wearer phone is not paired"})
+                return False
+            return True
 
         def _static(self, path):
             if root is None:
@@ -155,7 +164,8 @@ def make_handler(bot):
                 if session:
                     state = bot.app_state()
                     local = bool(session.get("local"))
-                    state["me"] = {"name": session["name"], "admin": self._is_admin(session), "owner": local or session["chat_id"] == bot.owner, "local": local}
+                    is_owner = local or session["chat_id"] == bot.owner or (bool(session.get("local_admin")) and bot.owner is None)
+                    state["me"] = {"name": session["name"], "admin": self._is_admin(session), "owner": is_owner, "local": local}
                     if session.get("open"):
                         state["me"]["open"] = True
                     self._reply(200, state)
@@ -170,6 +180,10 @@ def make_handler(bot):
                     with bot.lock:
                         data = bot.routes.public()
                     self._reply(200, data)
+                return
+            if url.path == "/api/wearer/status":
+                if self._wearer():
+                    self._reply(200, bot.wearer_app_status())
                 return
             if url.path == "/api/events":
                 if self._guardian():
@@ -202,6 +216,8 @@ def make_handler(bot):
                 return
             if path == "/api/pair":
                 return self._post_pair(raw, length)
+            if path.startswith("/api/wearer/"):
+                return self._post_wearer(path, raw, length)
             if path.startswith("/api/admin/"):
                 return self._post_admin(path, raw, length)
             if path == "/api/signout":
@@ -252,12 +268,94 @@ def make_handler(bot):
             self._send(200, "application/json", json.dumps({"ok": True, "token": token, "name": name}).encode(),
                        {"Cache-Control": "no-store"})
 
+        def _post_wearer(self, path, raw, length):
+            """Native wearer app API: pair with 6-digit wearer code, send live GPS, SOS, and route consent."""
+            try:
+                body = {} if length == 0 else (json.loads(raw) if length <= 4096 else None)
+            except ValueError:
+                body = None
+            if path == "/api/wearer/pair":
+                code = body.get("code") if isinstance(body, dict) else None
+                name = body.get("name") if isinstance(body, dict) else None
+                if not isinstance(code, str) or not code.strip():
+                    return self._reply(400, {"ok": False, "error": 'send {"code": "123456"}'})
+                try:
+                    with bot.lock:
+                        token = bot.wearer.pair_app(code, name, bot._save_settings)
+                        if token is not None:
+                            bot.fix = bot.fix_accuracy = bot.fix_source = None
+                except OSError:
+                    return self._reply(500, {"ok": False, "error": "could not save the wearer pairing; try again"})
+                if token is None:
+                    return self._reply(401, {"ok": False, "error": "that wearer code did not work; make a new code in Admin or restart"})
+                log("paired native wearer app")
+                st = bot.wearer_app_status()
+                return self._send(200, "application/json", json.dumps({"ok": True, "token": token, "status": st}).encode(),
+                                  {"Cache-Control": "no-store"})
+            if not self._wearer():
+                return
+            if path == "/api/wearer/location":
+                if not isinstance(body, dict):
+                    return self._reply(400, {"ok": False, "error": 'send {"lat": ..., "lon": ...}'})
+                fix = bot.handle_app_location(
+                    body.get("lat"),
+                    body.get("lon"),
+                    body.get("accuracy_m"),
+                    body.get("battery"),
+                    body.get("charging"),
+                )
+                if not fix:
+                    return self._reply(400, {"ok": False, "error": "invalid coordinates or accuracy"})
+                return self._reply(200, {"ok": True, "status": bot.wearer_app_status()})
+            if path == "/api/wearer/battery":
+                if not isinstance(body, dict) or not bot.handle_app_battery(body.get("battery"), body.get("charging")):
+                    return self._reply(400, {"ok": False, "error": 'send {"battery": 0..100, "charging": true|false}'})
+                return self._reply(200, {"ok": True, "status": bot.wearer_app_status()})
+            if path == "/api/wearer/stop-location":
+                with bot.lock:
+                    bot.wearer.stop()
+                return self._reply(200, {"ok": True, "status": bot.wearer_app_status()})
+            if path == "/api/wearer/sos":
+                bot.wearer_app_sos()
+                return self._reply(200, {"ok": True, "status": bot.wearer_app_status()})
+            if path == "/api/wearer/routes":
+                if not isinstance(body, dict):
+                    return self._reply(400, {"ok": False, "error": 'send {"consent": true} or {"forget": true}'})
+                with bot.lock:
+                    if body.get("forget") is True:
+                        bot.routes.delete_all()
+                        log("wearer app deleted all learned routes")
+                    elif body.get("consent") is True:
+                        bot.routes.give_consent((bot.wearer.identity or {}).get("name", "Wearer"))
+                        log("wearer app gave consent to learn usual routes")
+                    elif body.get("consent") is False:
+                        bot.routes.delete_all()
+                        log("wearer app declined usual routes")
+                    else:
+                        return self._reply(400, {"ok": False, "error": 'send {"consent": true|false} or {"forget": true}'})
+                return self._reply(200, {"ok": True, "status": bot.wearer_app_status()})
+            if path == "/api/wearer/unpair":
+                try:
+                    with bot.lock:
+                        bot.revoke_wearer()
+                except OSError:
+                    return self._reply(500, {"ok": False, "error": "could not remove wearer pairing"})
+                return self._reply(200, {"ok": True})
+            return self._reply(404, {"ok": False, "error": "not found"})
+
         def _post_admin(self, path, raw, length):
             session = self._admin()
             if session is None:
                 return
+            if path == "/api/admin/app-code":
+                cid = bot.owner if (session.get("local") and bot.owner) else session["chat_id"]
+                name = bot.caregivers.get(cid, session["name"]) if cid != "local" else "Local guardian"
+                code = bot.pairing.issue(cid, name, local_admin=bool(session.get("local") or session.get("local_admin")))
+                return self._send(200, "application/json", json.dumps({"ok": True, "code": f"PG-{code}", "expires_in": 600}).encode(),
+                                  {"Cache-Control": "no-store"})
             if path in ("/api/admin/wearer-code", "/api/admin/wearer/revoke"):
-                if not (session.get("local") or session["chat_id"] == bot.owner):
+                is_owner = bool(session.get("local") or session["chat_id"] == bot.owner or (session.get("local_admin") and bot.owner is None))
+                if not is_owner:
                     return self._reply(403, {"ok": False, "error": "only the owner can pair or remove the wearer"})
                 try:
                     with bot.lock:

@@ -467,6 +467,11 @@ async function main(): Promise<void> {
     const id = sosAckEl.dataset.id;
     if (id) source.ack(id).catch(() => say("Could not send the acknowledgement. Try again."));
   });
+  tokenEl.addEventListener("input", () => {
+    const digits = tokenEl.value.replace(/\D/g, "").slice(0, 4);
+    if (tokenEl.value !== digits) tokenEl.value = digits;
+  });
+
   connectEl.addEventListener("submit", async (e) => {
     e.preventDefault();
     connectMsgEl.textContent = "Checking...";

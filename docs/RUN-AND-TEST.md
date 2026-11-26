@@ -393,3 +393,20 @@ Telegram answered, so the internet works: it is asking this bot token to slow do
 ## Keep this guide current
 
 When a change affects setup, a command, or an expected result, update that step in the same change. Rerun it from the project root and record the date, branch/commit (including any local firmware edits), tool versions, result and remaining phone or device checks in [[STATUS]] and in section 6.5 here. Keep measured response-time results in [[TESTING]]. The numbers in "Checks at a glance" are real totals; if a suite grows, change them here too.
+
+## 8. Expo native listening app (2026-11-26 addition)
+
+Build and local bench instructions are in [[NATIVE-APP]]. This separate `native/` app uses Expo, TypeScript and NativeWind, with a Kotlin Android microphone service. Earlier section 6 still describes the existing web app. One-command setup (`python tools/pathguide.py setup`; add `--android` with a USB-connected phone to install the APK) now prepares both the guardian web app and the native listening app (including `alerts/voice_band/` clips and Android prebuild), and `python tools/pathguide.py start --native` starts the bot, guardian app, PC noise relay (port 8790) and native Expo dev server together in one window. Standalone relay commands (`python tools/pathguide.py relay` and `python alerts/fake_phone.py crowd`) still work too. Stop the Windows band app and band bridge before using the relay.
+
+From the repository root:
+
+```powershell
+Set-Location native
+npm.cmd ci
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run export:android
+npm.cmd run test:engine
+```
+
+Expected: TypeScript exits 0, 5 Node checks pass, an Android JavaScript bundle exports, and 21 Kotlin engine/HTTP checks pass. The engine command also needs JDK 21 and Kotlin CLI 2.1.20+; setup is in [[NATIVE-APP]]. A JavaScript export is not an APK. Use `npm.cmd run android` with the Android SDK and an authorized USB-connected phone for a development build. Expo Go is a screen preview only. No Android phone was available for this session; locked-screen operation and one-second physical-output latency remain unverified. The latest native compilation result is at the end of [[STATUS]].

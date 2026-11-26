@@ -31,7 +31,9 @@ HAZARD_KINDS = {"obstacle_close", "vehicle_ahead", "stairs_ahead", "crowd_ahead"
 class AlertBot:
     def __init__(self, cfg):
         self.cfg = cfg
-        self.tg = Telegram(cfg["telegram_api"], cfg["bot_token"])
+        token = (cfg.get("bot_token") or "").strip()
+        self.telegram_enabled = bool(token) and token != PLACEHOLDERS.get("bot_token") and not token.startswith("change-this")
+        self.tg = Telegram(cfg["telegram_api"], token)
         self.lock = threading.RLock()
         self.stop_event = threading.Event()
         data_file = Path(cfg["data_file"])
@@ -108,6 +110,8 @@ class AlertBot:
 
     # ---------- sending ----------
     def send(self, chat_id, text, keyboard=None, markup=None):
+        if not self.telegram_enabled:
+            return None
         params = {"chat_id": int(chat_id), "text": text, "disable_web_page_preview": True}
         if keyboard:
             params["reply_markup"] = {"inline_keyboard": keyboard}
@@ -121,6 +125,8 @@ class AlertBot:
 
     def send_voice(self, chat_id, name):
         """Send the voice clip `name` (alerts/voice/<name>.ogg, .mp3 or .m4a) if there is one. The text always carries the same words."""
+        if not self.telegram_enabled:
+            return
         path = next((p for p in (self.voice_dir / (name + ext) for ext in (".ogg", ".mp3", ".m4a")) if p.is_file()), None)
         if path is None:
             return
@@ -131,7 +137,7 @@ class AlertBot:
             log(f"voice clip to {chat_id} failed: {e}. {explain(e)}")
 
     def send_pin(self, chat_id):
-        if not self.fix:
+        if not self.telegram_enabled or not self.fix:
             return
         try:
             self.tg.call("sendLocation", chat_id=int(chat_id),
@@ -249,6 +255,8 @@ class AlertBot:
             self.low_batt_alerted = False
 
     def _update_live_locations(self):
+        if not self.telegram_enabled:
+            return
         lat, lon, _ = self.fix
         for chat_id, t in list(self.tracking.items()):
             if time.time() > t["until"]:
@@ -284,6 +292,9 @@ class AlertBot:
         else:
             text = TEXT["sos_reminder"].format(n=s["count"], max=self.cfg["sos_max_repeats"],
                                                loc=self.loc_text())
+        if not self.telegram_enabled:
+            log("SOS raised (local-only mode: Telegram is off)")
+            return
         keyboard = [[{"text": TEXT["ack_button"], "callback_data": f"ack:{s['id']}"}]]
         delivered = self.broadcast(text, keyboard, pin=True)
         s["messages"] += delivered
@@ -322,6 +333,8 @@ class AlertBot:
 
     # ---------- Telegram updates ----------
     def poll_loop(self):
+        if not self.telegram_enabled:
+            return
         failures = 0
         while not self.stop_event.is_set():
             try:
@@ -556,6 +569,46 @@ class AlertBot:
                   and not (msg.get("location") or {}).get("live_period")):
                 self.send(str(msg["chat"]["id"]), TEXT["wearer_live_needed"])
 
+    def handle_app_location(self, lat, lon, accuracy_m=None, battery=None, charging=None):
+        """Live GPS position from the paired native wearer app. Never marks the band online."""
+        with self.lock:
+            fix = self.wearer.app_location(lat, lon, accuracy_m, battery, charging)
+            if not fix:
+                return None
+            self.fix = (fix["lat"], fix["lon"], fix["ts"])
+            self.fix_accuracy, self.fix_source = fix["accuracy_m"], "phone"
+            self._route_observe(fix["lat"], fix["lon"], fix["ts"], "phone")
+            log(f"wearer app location update (accuracy {fix['accuracy_m']} m)")
+            self._update_live_locations()
+            return fix
+
+    def handle_app_battery(self, battery, charging=None):
+        """Wearer phone battery telemetry from the paired native app. Separate from band battery."""
+        with self.lock:
+            return self.wearer.update_battery(battery, charging)
+
+    def wearer_app_sos(self):
+        """Confirmed SOS raised from the paired native wearer app. Never marks the band online."""
+        with self.lock:
+            self._trigger_sos()
+
+    def wearer_app_status(self):
+        with self.lock:
+            ov = self.wearer.overview()
+            return {
+                "ok": True,
+                "paired": ov["paired"],
+                "name": ov["name"],
+                "sharing": ov["sharing"],
+                "last_location_ago": ov["last_location_ago"],
+                "phone_battery": ov["battery"],
+                "phone_charging": ov["charging"],
+                "routes_enabled": bool(self.routes.enabled),
+                "routes_consent": self.routes.consent is not None,
+                "sos_active": bool(self.sos and not self.sos["acked_by"]),
+                "band_online": bool(self.last_seen and not self.offline_alerted),
+            }
+
     def _route_observe(self, lat, lon, ts, source):
         """Feed a position to route learning. Never lets it break the position path, and never blocks an alert."""
         try:
@@ -711,12 +764,13 @@ class AlertBot:
             sos_event = self.events.get(self.sos.get("event_id"))
             if sos_event:
                 self._mark_acked(sos_event, name)
-            for c, mid in self.sos["messages"]:   # remove buttons everywhere
-                try:
-                    self.tg.call("editMessageReplyMarkup", chat_id=int(c), message_id=mid,
-                                 reply_markup={"inline_keyboard": []})
-                except (TelegramError, OSError):
-                    pass
+            if self.telegram_enabled:
+                for c, mid in self.sos["messages"]:   # remove buttons everywhere
+                    try:
+                        self.tg.call("editMessageReplyMarkup", chat_id=int(c), message_id=mid,
+                                     reply_markup={"inline_keyboard": []})
+                    except (TelegramError, OSError):
+                        pass
             self.broadcast(TEXT["acked"].format(name=name, time=now_str()))
 
     def _mark_acked(self, sos_event, name):
@@ -891,8 +945,8 @@ class AlertBot:
         key_ok = bool(key) and not key.startswith("change-this")
         key_detail = ("Set. The PathGuide server must send it as X-Device-Key." if key_ok else "Not set, or still the example value from the repository: any device on the network can post events. Set device_key.")
         checks = [
-            ("telegram", "ok" if cfg.get("bot_token") else "todo", "Telegram bot",
-             "The bot token is set." if cfg.get("bot_token") else "Set PATHGUIDE_BOT_TOKEN in .env."),
+            ("telegram", "ok" if self.telegram_enabled else "todo", "Telegram bot",
+             "The bot token is set." if self.telegram_enabled else "Optional: Telegram is off (local-only mode). Set PATHGUIDE_BOT_TOKEN in .env for Telegram alerts."),
             ("caregivers", "ok" if self.caregivers else "todo", "Caregivers",
              f"{len(self.caregivers)} paired." if self.caregivers else "Nobody is paired. Send /start and the pair code to the bot in Telegram."),
             ("pair_code", "ok" if pair_ok else "warn", "Pair code", pair_detail),

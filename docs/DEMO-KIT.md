@@ -1,11 +1,12 @@
 ---
-title: "PathGuide Web App Demo Kit"
+title: "PathGuide Demo Kit (Web App and Native Listening App)"
 type: guide
-tags: [pathguide, demo, setup]
+tags: [pathguide, demo, setup, native]
 created: 2026-11-24
 updated: 2026-11-26
 related:
   - "[[RUN-AND-TEST]]"
+  - "[[NATIVE-APP]]"
   - "[[STATUS]]"
   - "[[INTEGRATION]]"
   - "[[TESTING]]"
@@ -13,47 +14,62 @@ related:
   - "[[WEARER-SETUP]]"
 ---
 
-# PathGuide Web App Demo Kit
+# PathGuide Demo Kit
 
-Run the PathGuide alert bot and guardian app on one Windows PC in about ten minutes, with a simulated wearer, and show a test SOS arriving on a phone. Each step names the repository file and line to open if you get blocked. The setup below uses a simulated wearer. Connecting the real band is the next step, in the section "Next: connect the real band". The Windows desktop app is not connected in this demo.
+Run the PathGuide alert bot, guardian web app, PC noise relay and native listening app (iPhone via Expo Go, or Android) from one Windows PC with one setup command and one start command. Each step names the repository file and line to open if you get blocked. The quick demo below uses a simulated wearer; connecting the real band and the phone listening app are right after it. The Windows desktop app is not connected in this demo.
 
-This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]]. The same kit is shared as a document for exporting to PDF; if the two differ, this file in the repository wins. Line numbers are as of 2026-11-24: if a file was edited since, search for the heading instead.
+This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]] and [[NATIVE-APP]]. A matching PDF export lives beside this file at `docs/PathGuide-Demo-Kit.pdf`; if the two differ, this Markdown file in the repository wins. Line numbers are as of 2026-11-26: if a file was edited since, search for the heading instead.
 
 ## What you need
 
-- A Windows PC with **Python 3.9+** and **Node.js 20+**, plus internet.
-- A phone with **Telegram**.
-- The PathGuide repository folder. Every command below runs from its top folder, in PowerShell.
-- Optional, only for the phone view: `cloudflared` (a free tunnel tool).
+- A Windows PC with **Python 3.9+** and **Node.js 20+** (Node 24 recommended for the native app), plus internet for first-time setup.
+- The PathGuide repository folder. Every command below runs from its top folder, in Windows PowerShell.
+- For the phone app on **iPhone or Android with Expo Go** (no JDK, Android Studio or USB cable needed): the free **Expo Go** app from the Apple App Store or Google Play.
+- Optional, only for building/installing the custom **Android background-service APK** (`setup --android`): **JDK 21**, **Android Studio / Android SDK**, and an **Android phone** with USB debugging enabled.
+- Optional, for remote off-Wi-Fi caregiver alerts and locked-screen wearer GPS (see **Optional: connect Telegram** below): a phone with **Telegram**, and optionally `cloudflared` (a free tunnel tool).
 
-## Set up
+## Set up and run (default: local-only, no Telegram needed)
 
-1. **Create the bot.** In Telegram, message **@BotFather**, send `/newbot`, follow the prompts, and keep the token it gives you.
-    - Blocked? `alerts/README.md` line 35.
-2. **Run setup.** Paste the token when asked (typing is hidden). It creates `.env` with a generated pair code and device key, then builds the guardian app.
+1. **Run one-command setup.** Defaults to **local-only mode (no Telegram)** — press **Enter** at the Telegram prompt (or pass `--no-telegram` to skip asking or clear an old token). Creates `.env` (with a generated pair code and device key), builds the guardian web app (`mobile/`), installs the native listening app (`native/`), makes the relay's English voice clips (`alerts/voice_band/`), prebuilds Android (`native/android/`), and offers to log in to or register an Expo account (for Expo Go on iPhone/Android).
 
     `python tools/pathguide.py setup`
 
-    - Blocked? `docs/RUN-AND-TEST.md` line 101 (the helper script), or line 328 if the token is rejected.
-3. **Start the bot with a simulated wearer.** Wait for the summary box to show Telegram connected.
+    **Optional flags:**
+    - `--expo-login` — sign in to Expo CLI in your browser (needed if Expo Go on your phone is signed into an Expo account; use the same account on both).
+    - `--expo-register` — open Expo account sign-up (`https://expo.dev/signup`) in your browser, then sign in to Expo CLI.
+    - `--no-expo-login` — skip the Expo account prompt.
+    - `--android` — build and install the Android background-service APK onto a USB-connected phone (not needed for Expo Go).
+    - `--no-native` — set up the guardian web app and server only.
+    - `--firmware` — write `firmware/pathguide/secrets.h` from your Wi-Fi settings in `.env` (add `--force` to replace an existing file).
+    - `--windows-app` — write `alert-bot.json` for the Windows desktop app.
+    - `--no-telegram` — skip the Telegram prompt and clear any saved `PATHGUIDE_BOT_TOKEN` in `.env`.
+    - `--telegram` — set or update an optional Telegram BotFather token (see **Optional: connect Telegram** below).
+    - Blocked? `docs/RUN-AND-TEST.md` line 101 (the helper script) or `docs/NATIVE-APP.md` for Android SDK setup.
+2. **Start the system with one command.** Runs the local PathGuide server, guardian web app, PC noise relay and Expo Go server (with a scannable QR code for iPhone/Android) in one window. The summary box prints a **Phone app code** (`PG-XXXX` for the Guardian tab) and a **Wearer setup code** (6 digits for in-app Wearer setup) — no Telegram required.
 
-    `python tools/pathguide.py start --fake-device`
+    `python tools/pathguide.py start --native`
 
-    - Blocked? `docs/RUN-AND-TEST.md` line 323 (cannot reach Telegram), 333 (same token used elsewhere), 343 (port 8787 busy or an old bot running).
-4. **Pair your phone.** Open your bot in Telegram and send `/start <pair code>`, typing your 6 digits in place of `<pair code>` with no brackets (for example `/start 123456`). The bot prints the code while nobody is paired; it is also `PATHGUIDE_PAIR_CODE` in `.env`. For more caregivers, press **Make a new pair code** in Admin: it also shows a link to send them, and one tap on it pairs them. The owner can hand ownership to another caregiver (`/makeowner`, or **Make owner** in Admin) and then leave with `/unpair`; `/makeadmin` makes an admin.
-    - Blocked? `docs/RUN-AND-TEST.md` line 134 (section 2, a test SOS on a phone).
-5. **Open the app** on this PC at `http://127.0.0.1:8787/`. It goes straight to the map with no sign-in, shown as **This computer**. With the simulated wearer a **Simulated wearer** tag shows and the pin walks; without it the chip says **Not live** and the panel says **No one is live** until a phone shares its location.
+    **Optional flags:**
+    - `--fake-device` — demo without hardware (adds a simulated wearer on the map and a local `[SIMULATED BAND]` so you can test your phone right away).
+    - `--fake-band` — simulate only the ESP32 band locally (no simulated wearer).
+    - `--no-telegram` — force local-only mode for this run even if `.env` has a Telegram token (avoids token conflict with Render).
+    - `--dev-client` — use custom dev-client mode for the installed Android APK instead of Expo Go QR.
+    - `--band-ip <band-ip>` — connect to a specific real band IP, replacing `<band-ip>` without the brackets (for example `--band-ip 192.168.43.20`).
+    - Web app + server only (no phone listening or relay): leave out `--native` (for example `python tools/pathguide.py start --fake-device`).
+    - Need a fresh phone code later? In a second window run `python tools/pathguide.py code` (for `PG-XXXX` Guardian sign-in) or `python tools/pathguide.py code --wearer` (for a 6-digit Wearer setup code).
+    - Blocked? `docs/RUN-AND-TEST.md` line 343 (port 8787 busy or an old bot running).
+3. **Connect your phone (Wearer & Guardian tabs).** Scan the QR code with iPhone Camera or Android Expo Go (or open the installed Android dev build). Both the PC relay IP and Guardian server IP auto-fill automatically.
+    - On the **Wearer** tab: tap **Start listening** for noise alerts, and tap **Wearer setup** with the printed 6-digit code to enable **Share GPS** and the 2-step **Emergency SOS** button.
+    - On the **Guardian** tab: type the printed `PG-XXXX` code to open the live map, SOS alerts, familiar routes and Admin panel.
+4. **Open on this PC (optional)** at `http://127.0.0.1:8787/`. It goes straight to the map with no sign-in, shown as **This computer**. With `--fake-device` a **Simulated wearer** tag shows and the pin walks; without it the chip says **Not live** and the panel says **No one is live** until a phone shares its location.
     - Blocked? `docs/RUN-AND-TEST.md` line 362 (page missing) or 377 (sign-in prompt when it should not appear).
-6. **Trigger an alert.** In a second window run `python tools/pathguide.py send sos` (also `hazard` and `battery`). Telegram shows the alert with a map pin; tap **I'm responding**. With the simulated wearer, the buttons under Alerts in the app (**Trigger SOS**, **Obstacle**, **Low battery**) do the same.
-    - Blocked? `docs/RUN-AND-TEST.md` line 357 (nobody receives alerts).
-7. **Optional, see it on a phone.** Add `--tunnel` to the command in step 3, open the https address it prints, send `/appcode` to the bot (nothing after it), and type the code it replies with, such as `PG-1140`, into the app. Stop the tunnel when you finish: the link is public while it runs.
-    - Blocked? `docs/RUN-AND-TEST.md` line 372 (phone link) or 367 (code does not work).
+5. **Trigger a test alert.** Press the 2-step **Emergency SOS** button on the phone, or in a second window run `python tools/pathguide.py send sos` (also `hazard` and `battery`). The Guardian map shows a red SOS block; tap **I'm responding**. With `--fake-device`, the buttons under Alerts in the app (**Trigger SOS**, **Obstacle**, **Low battery**) do the same.
 
 Stop everything with **Ctrl+C**.
 
-## Next: connect the real band (confirmed working on the band)
+## Next: connect the real band (bridge confirmed on real band; relay untested on band)
 
-This part has not been tried with a real band yet, so your first run is the real test: if it does not work, send the lines that start with `[band]` to the developer. The band does not talk to the bot directly. Either the Windows desktop app, or the small band bridge in this repository, reads the band over Wi-Fi and sends events to the bot. The demo above skips all of this with a simulated wearer.
+The band bridge (`python tools/pathguide.py band`) was confirmed working with the real band on 2026-11-26; the PC noise relay (`--native` / `relay`) has passed fake-band tests but has not yet run on a real band. The band does not talk to the bot directly. Either the Windows desktop app, or the small band bridge in this repository, reads the band over Wi-Fi and sends events to the bot. The demo above skips all of this with a simulated wearer.
 
 ```
 band (ESP32) --Wi-Fi--> band bridge, or the Windows desktop app --HTTP--> alert bot --> Telegram and the guardian app
@@ -70,7 +86,15 @@ band (ESP32) --Wi-Fi--> band bridge, or the Windows desktop app --HTTP--> alert 
 **Part 2. Send the band's alerts to the bot (works without the desktop app):**
 
 1. Start the bot **without** the simulated wearer: `python tools/pathguide.py start`.
-2. In a second window run `python tools/pathguide.py band`. The PC must be on the **same hotspot** as the band, and it finds the band on the Wi-Fi by itself (some phone hotspots stop devices from seeing each other: if it never finds the band, use the address below, or try another hotspot). If it cannot, run `python tools/pathguide.py band --ip <band ip>`, typing the band's address in place of `<band ip>` with no brackets (for example `python tools/pathguide.py band --ip 192.168.43.20`). The address is the one the serial monitor printed in Part 1. If it still fails, copy the lines that start with `[band]` and send them to the developer.
+2. **In a second window, start the band bridge.** The PC must be on the **same hotspot** as the band; it finds the band on Wi-Fi automatically.
+
+    `python tools/pathguide.py band`
+
+    **Optional flags:**
+    - `--ip <band ip>` — use if automatic discovery fails (some phone hotspots isolate clients); replace `<band ip>` without the brackets (for example `--ip 192.168.43.20`, from the serial monitor in Part 1).
+    - `--close-cm <cm>` — change the close-obstacle threshold (default `120` cm).
+    - `--ai` — also run the optional camera AI guess (needs the local SmolVLM server; add `--ai-url <address>` if not on port `8085`, for example `--ai-url http://127.0.0.1:9000`).
+    - If it still fails, copy the lines that start with `[band]` and send them to the developer.
 3. The window says `connected to the band`. In the app, Admin, Setup, the row "Events from the real device" turns OK, and Admin, Device shows the time of the last event.
 4. Hold a flat object about 1 m in front of the LiDAR. Caregivers get "Obstacle warning ... about 90 cm ahead" in Telegram (the number is the real distance). The bridge decides "close" itself when two valid readings in a row are at or under 120 cm (change it with `--close-cm`), because the firmware the team flashed has no obstacle line of its own. The band vibrates by itself only with our newer firmware; with theirs the Windows app does that.
 5. Stop it with **Ctrl+C**. Caregivers then see the band as offline after the offline timeout.
@@ -95,10 +119,53 @@ band (ESP32) --Wi-Fi--> band bridge, or the Windows desktop app --HTTP--> alert 
 
 **What does not work yet:**
 
-- **Not run on a real band.** The bridge was written from `docs/PROTOCOL.md` and the firmware source and passes its tests against a fake band. The team's shared sketch is identical to the firmware we imported, so this is the firmware it was written for. Report what happens on the first real run.
+- The band bridge works on the real band, but the **PC noise relay** and **Android native listening app** have not yet run on a real phone and real band together.
 - The desktop app cannot be built here. The team's `BADGEv3` files and assets are missing, so the build stops with CS2001 errors. Section 5 lists what to ask the team for.
 - The bot receives only `heartbeat`, `obstacle_close` and, with `--ai`, the camera AI's three guesses (vehicle, stairs, crowd). The band sends no position, battery level or SOS button press yet. The wearer's phone supplies the location, and `/sos` raises the SOS.
-- The voice alerts run only in the desktop app. The AI in the bridge is the optional, unvalidated `--ai` above; the app's own AI (its prompt and rules) is not available to us as source.
+- The obstacle voice alerts run only in the desktop app; the relay plays short English noise clips ("Crowded area." and "Loud noise."). The AI in the bridge is the optional, unvalidated `--ai` above; the app's own AI (its prompt and rules) is not available to us as source.
+
+## Next: native listening app (iPhone via Expo Go, or Android dev build)
+
+The `native/` app (Expo, TypeScript, NativeWind) listens on the wearer's phone microphone and sends `crowd` (sustained loud noise) or `spike` (sudden loud sound) events over local Wi-Fi to the PC relay on port `8790`. On an **Android dev build**, it runs our custom Kotlin microphone foreground service; on **iPhone (Expo Go)** or Android Expo Go, it runs in foreground live-test mode via `expo-audio`. No cloud service is used.
+
+1. **Choose your phone path:**
+    - **iPhone (Expo Go — fastest for live bench tests):** install **Expo Go** from the Apple App Store on your iPhone. No Mac or USB cable is needed. If you are signed into an Expo account in Expo Go on your phone, sign into the **same** account on this PC with `python tools/pathguide.py setup --expo-login` (or `--expo-register` to create one), or sign out in Expo Go. Run step 2 below and scan the printed QR code with your iPhone Camera. Keep the screen on while testing; locked-screen iOS operation still requires a custom native iOS build.
+    - **Android phone (custom dev build for background Kotlin service):** connect the phone by USB with USB debugging enabled and authorized, then run `python tools/pathguide.py setup --android` once (or sideload `native/android/app/build/outputs/apk/debug/app-debug.apk`). Then start with `--dev-client` in step 2.
+2. **Start everything in one window.** Close the Windows desktop band app and stop `python tools/pathguide.py band` first (the band accepts one client per port). Put the phone, PC and band on the same Wi-Fi/hotspot, then run:
+
+    `python tools/pathguide.py start --native`
+
+    The summary box prints **Phone relay URL** (for example `192.168.43.10:8790`), **Guardian on phone** (`http://<PC-IP>:8787/`), and a **scannable QR code** (`exp://<PC-IP>:8081`) for Expo Go.
+    - `--fake-device` or `--fake-band` — no physical band on hand; runs a local `[SIMULATED BAND]` on `127.0.0.1` that logs every `MOTOR` pulse and received voice clip.
+    - `--dev-client` — use with the installed Android dev build APK instead of Expo Go.
+    - `--band-ip <band-ip>` — connect to a specific real band IP without discovery (for example `--band-ip 192.168.43.20`).
+3. **Connect the phone app.** Scan the QR code with your iPhone Camera (opens in **Expo Go**) or open the installed **PathGuide** Android app. The **PC relay address** and **Guardian** tab address are auto-detected from your PC automatically (editable if needed). On the **Wearer** tab, tap **Start listening** (allow Microphone, Local Network on iPhone, Notification on Android), and tap **Wearer setup** with the printed 6-digit code to enable live **Share GPS** and the 2-step **Emergency SOS** button. Switch to the **Guardian** tab anytime and enter the printed `PG-XXXX` code to view the live location map, SOS alerts, familiar routes and Admin panel (`http://<PC-IP>:8787/`) while listening continues in the background.
+4. **Verify status and stop.** The app shows microphone, relay, band and speaker status separately. Stop from the app or the Android notification (**Stop listening**), and stop the PC window with **Ctrl+C**.
+    - To test the relay from the PC without a phone microphone, run `python alerts/fake_phone.py crowd` or `python alerts/fake_phone.py spike` in a second window.
+    - **Not yet verified on real hardware:** locked-screen listening reliability, battery drain, TalkBack/VoiceOver accessibility, and the 1-second decision-to-physical-output timing target require physical phone and real band bench tests (`docs/NATIVE-APP.md`).
+    - Blocked? Open `docs/NATIVE-APP.md` for full Android SDK setup, Windows space-in-path notes, detector defaults and the physical-phone checklist.
+
+## Optional: connect Telegram (remote caregiver alerts & locked-screen GPS)
+
+The default setup above runs on local Wi-Fi without Telegram. Add Telegram whenever you want **remote off-Wi-Fi caregiver alerts** (SOS with map pin, offline, obstacle, route departure) or **locked-screen wearer GPS** via Telegram Live Location.
+
+1. **Create the bot.** In Telegram, message **@BotFather**, send `/newbot`, follow the prompts, and keep the token it gives you.
+    - Blocked? `alerts/README.md` line 35.
+2. **Add the token to `.env`.** Paste the token when asked (typing is hidden):
+
+    `python tools/pathguide.py setup --telegram`
+
+    - Blocked? `docs/RUN-AND-TEST.md` line 328 if the token is rejected.
+3. **Start with Telegram enabled.** Wait for the summary box to show Telegram connected (use one bot token in one place — stop Render or use a separate dev token):
+
+    `python tools/pathguide.py start --native`
+
+    - Add `--tunnel` to also open a temporary public HTTPS link for viewing the guardian web app from another network.
+    - Blocked? `docs/RUN-AND-TEST.md` line 323 (cannot reach Telegram), 333 (same token used elsewhere), 343 (port 8787 busy or an old bot running).
+4. **Pair your caregiver phone.** Open your bot in Telegram and send `/start <pair code>`, typing your 6 digits in place of `<pair code>` with no brackets (for example `/start 123456`). The bot prints the code while nobody is paired; it is also `PATHGUIDE_PAIR_CODE` in `.env`. For more caregivers, press **Make a new pair code** in Admin: it also shows a link to send them, and one tap on it pairs them. The owner can hand ownership to another caregiver (`/makeowner`, or **Make owner** in Admin) and then leave with `/unpair`; `/makeadmin` makes an admin.
+    - Blocked? `docs/RUN-AND-TEST.md` line 134 (section 2, a test SOS on a phone) or 357 (nobody receives alerts).
+5. **Sign in remotely on a phone (with `--tunnel`).** Open the `https` address `--tunnel` prints, send `/appcode` to the bot (nothing after it), and type the code it replies with, such as `PG-1140`, into the app. Stop the tunnel when you finish: the link is public while it runs.
+    - Blocked? `docs/RUN-AND-TEST.md` line 372 (phone link) or 367 (code does not work).
 
 ## Optional: the hosted copy (nothing to install)
 
@@ -133,11 +200,11 @@ How it works, the limits and the privacy rules: `docs/GUARDIAN-DESIGN.md` sectio
 
 ## The one settings file
 
-Everything lives in `.env` at the top of the repository. For a local demo you supply one value; setup fills the rest. Never share or screenshot this file.
+Everything lives in `.env` at the top of the repository. For the default local demo, `setup` fills everything in automatically — no token required. Never share or screenshot this file.
 
 | Setting | Demo value | Who sets it |
 |---|---|---|
-| `PATHGUIDE_BOT_TOKEN` | the token from @BotFather | you |
+| `PATHGUIDE_BOT_TOKEN` | blank (local-only) or token from @BotFather | optional (`setup --telegram`) |
 | `PATHGUIDE_PAIR_CODE` | 6 digits | setup generates it |
 | `PATHGUIDE_DEVICE_KEY` | long random string | setup generates it |
 | `PATHGUIDE_AUTH_MODE` | `auto` (this PC needs no code, phones do) | default, leave it |
@@ -185,6 +252,8 @@ An old bot left running answers with old behaviour or `not found`: run `python t
 | `AGENTS.md` | Project rules, including tagging a known-good build before a demo | 101 |
 | `docs/DEPLOY.md` | The hosted demo: its address, what keeps it awake, how to update or switch it off | whole file |
 | `docs/WEARER-SETUP.md` | Screen-by-screen guide to setting up the wearer's phone | whole file |
+| `docs/NATIVE-APP.md` | Android native listening app build steps, detector defaults and real-phone bench checklist | whole file |
+| `docs/ORCA-WORKFLOW.md` | Parallel agent worktrees (Orca and Antigravity/Gemini) and model/effort selection | whole file |
 
 ## Keep this kit current
 

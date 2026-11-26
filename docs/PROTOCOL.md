@@ -78,7 +78,9 @@ Sent right after the `MOTOR` line, **only when the device vibrated on its own** 
 | Command | Effect |
 |---|---|
 | `FLASH,1` / `FLASH,0` | flashlight on / off |
-| `MOTOR,<ms>` | one vibration pulse, clamped to 50–2000 ms |
+| `MOTOR,<ms>` | one vibration pulse, clamped to 50–2000 ms (yields to local obstacle priority, R-15) |
+| `MOTOR,<on_ms>,<off_ms>,<count>` | non-blocking multi-pulse pattern (50–2000 ms on/off, 1–5 pulses; R-16/R-09, compiled not device-tested; yields to local obstacle priority, R-15) |
+| `AUDIO,STOP` | interrupts any currently playing `BADGE_AUDIO_V1` clip cleanly while preserving TCP framing (R-08, compiled not device-tested; local obstacles also trigger this automatically) |
 | `CFG,OBSTACLE_CM,<cm>` | sets the on-device obstacle warning threshold, clamped to 30–400 cm. Resets to 150 on reboot. |
 
 Commands longer than 32 characters are thrown away. Commands are read every 5 ms (R-04), so a command waits
@@ -263,3 +265,15 @@ For a wearer who cannot see the screen. `/initialize` (or a link `https://t.me/<
 6. **Done:** a spoken summary. "Repeat setup guide" starts again.
 
 Voice clips are `alerts/voice/<step>.ogg` (Opus), sent with `sendVoice`; a `.mp3` or `.m4a` is sent with `sendAudio`. `python tools/make_voice_prompts.py` makes them from the words in `texts.py` with the Windows voice and ffmpeg, and a test fails if a clip no longer matches its words. A person can record the same file names instead (for example in Filipino). A missing clip never stops the guide: the text always carries the same words. State (which step a chat is on) is in memory: after a restart, send `/initialize` again. **Not tried with VoiceOver or TalkBack.**
+
+## 7. Phone noise to PC relay: HTTP 8790 (prototype)
+
+Existing relay contract, now consumed by the Android source ([[0011-native-wearer-listening-app]], [[0012-expo-and-native-listening-engine]]):
+
+- `POST /noise`, `Content-Type: application/json`, body `{"kind":"crowd"}` or `{"kind":"spike"}`. No audio payload and no authentication in this local prototype. Other kinds are rejected.
+- `GET /health` returns `{"band":true,"audio":true}` with independent flags. Connection health does not prove physical outputs.
+- Suppression returns HTTP 200 with `sent:false` and `reason` (`obstacle`, `cooldown`, or `band not connected`); cooldown can include `wait_sec`. HTTP 200 is not delivery success.
+- Dispatch returns `sent:true`, `kind`, `motor_ms`, `voice_ms` and `voice`. Null motor timing or false `voice` means incomplete output. These timings cover relay sends only, not actuation or playback.
+- The native sender accepts private IPv4 addresses only, uses no proxy/redirect/retry/backlog, and treats a missing response as delivery unknown. Android cleartext HTTP and an iOS local-network exception are configured; iOS listening is unimplemented.
+
+No firmware or existing bot protocol changes. The relay's initial obstacle check does not fix mid-alert motor arbitration or queued audio (R-15, R-08).

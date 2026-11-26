@@ -1,0 +1,4 @@
+{
+  "platforms": ["android"],
+  "android": { "modules": ["org.pathguide.noise.NoiseListenerModule", "org.pathguide.noise.GuardianMonitorModule", "org.pathguide.noise.VoiceCommandModule"] }
+}

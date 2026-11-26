@@ -19,7 +19,7 @@ related:
 
 # AGENTS.md
 
-Context for AI coding agents (Claude Code, Codex, Gemini CLI, Copilot, Cursor, IBM Bob).
+Context for AI coding agents (Claude Code, Codex, Antigravity / Gemini CLI, Copilot, Cursor, IBM Bob).
 This is the **single source of truth** for agents.
 Read this file fully, then `docs/STATUS.md`, before changing anything.
 
@@ -60,7 +60,7 @@ docs/                   spec, architecture, protocol, hardware, model, testing, 
 | `docs/TESTING.md` | before saying anything is "done" |
 | `docs/REFACTOR.md` | before cleaning up code |
 | `docs/decisions/` | before reversing an earlier choice |
-| `docs/ORCA-WORKFLOW.md` | before starting parallel work: Orca worktrees, rules for workers, model and effort per task |
+| `docs/ORCA-WORKFLOW.md` | before starting parallel work: Orca/Antigravity worktrees, rules for workers, Gemini/Claude model and effort per task |
 
 ## Commands
 

@@ -50,3 +50,9 @@ The developer wants the guardian web app's features and the listening app merged
 - **A web page for the mic only:** works only with the screen on and the page open.
 - **Through the hosted bot:** adds internet delay and needs the PC to poll; the local network path is faster.
 - **Extra microphone hardware on the band:** the client rejected added hardware.
+
+## Update 2026-11-26: Expo and NativeWind approved; Android implementation started
+
+The developer approved **Expo + TypeScript + NativeWind** in `native/`, superseding the initial Capacitor scaffold. The screen uses Tailwind-style classes. A local Kotlin Expo module owns microphone capture, decisions and HTTP independently of UI timers; see [[0012-expo-and-native-listening-engine|ADR-0012]]. The generated Capacitor project was removed; Expo-generated Android/iOS folders are ignored and handwritten native code stays under `native/modules/`.
+
+The detector and wearer screen are implemented in source. The existing relay is unchanged. Android cleartext HTTP is enabled and an iOS local-network exception is configured; no cloud is configured. iPhone listening and the guardian WebView are deferred. Synthetic detector and local HTTP checks do not prove locked-screen operation; the one-second target remains unmeasured. See [[NATIVE-APP]], [[TESTING]] and the latest entry at the end of [[STATUS]]. Earlier "not started" statements above describe earlier decisions.

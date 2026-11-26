@@ -85,6 +85,19 @@ String handshakeBuffer = "";
 bool flashlightOn = false;
 bool vibrationMotorOn = false;
 unsigned long vibrationMotorOffAt = 0;
+// R-15 & R-16/R-09: motor priority arbitration and non-blocking vibration patterns.
+portMUX_TYPE motorMux = portMUX_INITIALIZER_UNLOCKED;
+volatile bool obstacleMotorActive = false;
+unsigned long obstacleMotorHoldUntil = 0;
+bool remotePatternActive = false;
+bool remotePatternInGap = false;
+unsigned long remotePatternNextAt = 0;
+unsigned long remotePatternOnMs = 0;
+unsigned long remotePatternOffMs = 0;
+uint8_t remotePatternRemaining = 0;
+// R-08: backward-compatible audio interrupt (local obstacle or AUDIO,STOP).
+volatile bool audioClipPlaying = false;
+volatile bool audioInterruptRequested = false;
 volatile uint16_t obstacleThresholdCm = OBSTACLE_DEFAULT_CM;
 bool lidarReady = false;
 volatile bool netServicesStarted = false;   // set by wifiTask once Wi-Fi is first up
@@ -93,6 +106,7 @@ String telemetryCommand = "";
 
 bool initAudio();
 void audioTask(void* parameter);
+void requestAudioInterrupt();
 void cameraStreamTask(void* parameter);
 void wifiTask(void* parameter);
 void startNetworkServices();
@@ -109,7 +123,9 @@ void lidarTask(void* parameter);
 bool checkLocalObstacle(bool valid, uint16_t distanceCm);
 void setFlashlight(bool enabled);
 void setVibrationMotor(bool enabled);
+void triggerLocalObstacleMotor();
 void pulseVibrationMotor(unsigned long durationMs);
+void startRemoteVibrationPattern(unsigned long onMs, unsigned long offMs, uint8_t count);
 void updateVibrationMotor();
 void handleTelemetryCommands(WiFiClient& client);
 void setup() {
@@ -413,6 +429,12 @@ void audioTask(void* parameter) {
         break;
       }
 
+      // R-08: allow urgent local obstacle or AUDIO,STOP to interrupt an active clip
+      // without breaking BADGE_AUDIO_V1 TCP framing.
+      audioInterruptRequested = false;
+      audioClipPlaying = true;
+      bool interrupted = false;
+
       while (remaining > 0 && client.connected()) {
         size_t chunk = remaining > sizeof(mono) ? sizeof(mono) : remaining;
         if (!readAudioExact(client, mono, chunk)) {
@@ -421,25 +443,42 @@ void audioTask(void* parameter) {
           break;
         }
 
-        // Duplicate mono samples into left and right I2S slots. This works
-        // with either MAX98357 channel-selection setting.
-        for (size_t source = 0, target = 0; source < chunk; source += 2) {
-          stereo[target++] = mono[source];
-          stereo[target++] = mono[source + 1];
-          stereo[target++] = mono[source];
-          stereo[target++] = mono[source + 1];
+        if (!interrupted && audioInterruptRequested) {
+          interrupted = true;
+          memset(stereo, 0, sizeof(stereo));
+          writeAudio(stereo, sizeof(stereo));
+          Serial0.println("Audio: interrupted playing clip for urgent alert (R-08)");
         }
-        if (!writeAudio(stereo, chunk * 2)) {
-          client.stop();
-          remaining = 0;
-          break;
+
+        if (!interrupted) {
+          // Duplicate mono samples into left and right I2S slots. This works
+          // with either MAX98357 channel-selection setting.
+          for (size_t source = 0, target = 0; source < chunk; source += 2) {
+            stereo[target++] = mono[source];
+            stereo[target++] = mono[source + 1];
+            stereo[target++] = mono[source];
+            stereo[target++] = mono[source + 1];
+          }
+          if (!writeAudio(stereo, chunk * 2)) {
+            client.stop();
+            remaining = 0;
+            break;
+          }
         }
         remaining -= chunk;
       }
+      audioClipPlaying = false;
+      audioInterruptRequested = false;
     }
 
     client.stop();
     Serial0.println("Audio: client disconnected");
+  }
+}
+
+void requestAudioInterrupt() {
+  if (audioClipPlaying) {
+    audioInterruptRequested = true;
   }
 }
 
@@ -582,7 +621,8 @@ bool checkLocalObstacle(bool valid, uint16_t distanceCm) {
 
   warnedBefore = true;
   lastWarnAt = now;
-  pulseVibrationMotor(OBSTACLE_PULSE_MS);
+  triggerLocalObstacleMotor();
+  requestAudioInterrupt();
   Serial0.printf("LiDAR: local obstacle warning at %u cm (threshold %u cm)\n",
                  distanceCm, (unsigned)obstacleThresholdCm);
   return true;
@@ -600,18 +640,103 @@ void setVibrationMotor(bool enabled) {
                enabled == VIBRATION_MOTOR_ACTIVE_HIGH ? HIGH : LOW);
 }
 
+// R-15: Local close-obstacle motor warning always wins and preempts any remote motor command
+// or multi-pulse noise pattern, holding priority for OBSTACLE_COOLDOWN_MS.
+void triggerLocalObstacleMotor() {
+  unsigned long now = millis();
+  portENTER_CRITICAL(&motorMux);
+  remotePatternActive = false;
+  remotePatternInGap = false;
+  remotePatternRemaining = 0;
+  obstacleMotorActive = true;
+  obstacleMotorHoldUntil = now + OBSTACLE_COOLDOWN_MS;
+  vibrationMotorOffAt = now + OBSTACLE_PULSE_MS;
+  setVibrationMotor(true);
+  portEXIT_CRITICAL(&motorMux);
+}
+
+// R-15: Remote single-pulse MOTOR,<ms> (backward compatible) yields during local obstacle priority.
 void pulseVibrationMotor(unsigned long durationMs) {
   if (durationMs < 50) durationMs = 50;
   if (durationMs > 2000) durationMs = 2000;
-  vibrationMotorOffAt = millis() + durationMs;
-  setVibrationMotor(true);
+  unsigned long now = millis();
+  bool dropped = false;
+  portENTER_CRITICAL(&motorMux);
+  if (obstacleMotorActive || (long)(now - obstacleMotorHoldUntil) < 0) {
+    dropped = true;
+  } else {
+    remotePatternActive = false;
+    remotePatternInGap = false;
+    remotePatternRemaining = 0;
+    vibrationMotorOffAt = now + durationMs;
+    setVibrationMotor(true);
+  }
+  portEXIT_CRITICAL(&motorMux);
+  if (dropped) {
+    Serial0.println("Motor: dropped remote pulse during local obstacle priority (R-15)");
+  }
+}
+
+// R-16 / R-09: Non-blocking multi-pulse pattern MOTOR,<on_ms>,<off_ms>,<count> so noise alerts
+// feel distinct from the single obstacle warning pulse while still yielding to R-15.
+void startRemoteVibrationPattern(unsigned long onMs, unsigned long offMs, uint8_t count) {
+  if (onMs < 50) onMs = 50;
+  if (onMs > 2000) onMs = 2000;
+  if (offMs < 50) offMs = 50;
+  if (offMs > 2000) offMs = 2000;
+  if (count < 1) count = 1;
+  if (count > 5) count = 5;
+  unsigned long now = millis();
+  bool dropped = false;
+  portENTER_CRITICAL(&motorMux);
+  if (obstacleMotorActive || (long)(now - obstacleMotorHoldUntil) < 0) {
+    dropped = true;
+  } else {
+    remotePatternActive = true;
+    remotePatternInGap = false;
+    remotePatternOnMs = onMs;
+    remotePatternOffMs = offMs;
+    remotePatternRemaining = count - 1;
+    remotePatternNextAt = now + onMs;
+    vibrationMotorOffAt = now + onMs;
+    setVibrationMotor(true);
+  }
+  portEXIT_CRITICAL(&motorMux);
+  if (dropped) {
+    Serial0.println("Motor: dropped remote pattern during local obstacle priority (R-15)");
+  }
 }
 
 void updateVibrationMotor() {
-  if (vibrationMotorOn &&
-      (long)(millis() - vibrationMotorOffAt) >= 0) {
+  unsigned long now = millis();
+  portENTER_CRITICAL(&motorMux);
+  if (obstacleMotorActive) {
+    if ((long)(now - vibrationMotorOffAt) >= 0) {
+      setVibrationMotor(false);
+      obstacleMotorActive = false;
+    }
+  } else if (remotePatternActive) {
+    if ((long)(now - remotePatternNextAt) >= 0) {
+      if (!remotePatternInGap) {
+        setVibrationMotor(false);
+        if (remotePatternRemaining > 0) {
+          remotePatternInGap = true;
+          remotePatternNextAt = now + remotePatternOffMs;
+        } else {
+          remotePatternActive = false;
+        }
+      } else {
+        remotePatternInGap = false;
+        remotePatternRemaining--;
+        remotePatternNextAt = now + remotePatternOnMs;
+        vibrationMotorOffAt = now + remotePatternOnMs;
+        setVibrationMotor(true);
+      }
+    }
+  } else if (vibrationMotorOn && (long)(now - vibrationMotorOffAt) >= 0) {
     setVibrationMotor(false);
   }
+  portEXIT_CRITICAL(&motorMux);
 }
 
 void handleTelemetryCommands(WiFiClient& client) {
@@ -621,8 +746,26 @@ void handleTelemetryCommands(WiFiClient& client) {
       telemetryCommand.trim();
       if (telemetryCommand == "FLASH,1") setFlashlight(true);
       else if (telemetryCommand == "FLASH,0") setFlashlight(false);
-      else if (telemetryCommand.startsWith("MOTOR,"))
-        pulseVibrationMotor((unsigned long)telemetryCommand.substring(6).toInt());
+      else if (telemetryCommand == "AUDIO,STOP") requestAudioInterrupt();
+      else if (telemetryCommand.startsWith("MOTOR,")) {
+        String args = telemetryCommand.substring(6);
+        int c1 = args.indexOf(',');
+        if (c1 < 0) {
+          pulseVibrationMotor((unsigned long)args.toInt());
+        } else {
+          int c2 = args.indexOf(',', c1 + 1);
+          if (c2 > c1) {
+            unsigned long onMs = (unsigned long)args.substring(0, c1).toInt();
+            unsigned long offMs = (unsigned long)args.substring(c1 + 1, c2).toInt();
+            long count = args.substring(c2 + 1).toInt();
+            if (count < 1) count = 1;
+            if (count > 5) count = 5;
+            startRemoteVibrationPattern(onMs, offMs, (uint8_t)count);
+          } else {
+            pulseVibrationMotor((unsigned long)args.substring(0, c1).toInt());
+          }
+        }
+      }
       else if (telemetryCommand.startsWith("CFG,OBSTACLE_CM,")) {
         long cm = telemetryCommand.substring(16).toInt();
         if (cm < OBSTACLE_MIN_CM) cm = OBSTACLE_MIN_CM;

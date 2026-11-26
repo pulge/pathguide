@@ -14,7 +14,7 @@ related:
 
 Start with [[STATUS]]. Open the graph view to see how everything connects.
 
-To run the project, follow [[RUN-AND-TEST|Run and test PathGuide on Windows]]. For a short ten-minute path (with optional sections on the hosted copy, the wearer's phone, familiar routes and the real band), use the [[DEMO-KIT]]. To put it online, follow [[DEPLOY]]. To set up the wearer's phone screen by screen, follow [[WEARER-SETUP]].
+To run the project, follow [[RUN-AND-TEST|Run and test PathGuide on Windows]]. For a short ten-minute path (with optional sections on the hosted copy, the wearer's phone, familiar routes, the real band and the Android native listening app), use [[DEMO-KIT]] (PDF export: `docs/PathGuide-Demo-Kit.pdf`). To put it online, follow [[DEPLOY]]. To set up the wearer's phone screen by screen, follow [[WEARER-SETUP]].
 
 ## Where things stand
 - [[STATUS]]: current goal, blockers, next steps
@@ -52,4 +52,9 @@ To run the project, follow [[RUN-AND-TEST|Run and test PathGuide on Windows]]. F
 - [[AGENTS]]: rules, commands, conventions
 - [[INTEGRATION]]: connecting the Windows desktop app to the alert bot and the guardian app
 - [[GUARDIAN-DESIGN]]: the guardian app screen design (adopted), with notes on the real build
-- [[ORCA-WORKFLOW]]: parallel work with Orca worktrees, and which model and effort per worker
+- [[ORCA-WORKFLOW]]: parallel work with Orca and Antigravity (Gemini) worktrees, and which model and effort per worker
+
+## Native listening prototype (2026-11-26)
+
+- [[NATIVE-APP]]: Expo build, local relay setup, detector defaults and real-phone checklist
+- [[0012-expo-and-native-listening-engine|ADR-0012]]: Expo, TypeScript and NativeWind, with a local Android Kotlin listening service
