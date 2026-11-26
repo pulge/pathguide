@@ -3,7 +3,7 @@ title: "Testing"
 type: guide
 tags: [pathguide, testing]
 created: 2026-11-23
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[SPEC]]"
   - "[[PROTOCOL]]"
@@ -20,7 +20,7 @@ related:
 | What | Command | Needs |
 |---|---|---|
 | Alert bot and guardian API (87 tests, including the wearer's phone location: pairing, device key, SOS and acknowledgement, offline, battery, hazards, sign-in codes and sessions, owner and admins, test data, the three sign-in modes, settings loader, error pointers, the wait Telegram asks for on Too Many Requests) | `python alerts/tests/test_alert_bot.py` | Python only, no internet. The band bridge has `python alerts/tests/test_band_bridge.py` (19 tests, against a fake band, a fake camera and a fake model) |
-| The helper script (30 tests: setup, `.env`, Windows app and firmware files, Telegram check, start-up summary, and that the docs use no bash-only commands) | `python tools/test_pathguide.py` | Python only, no internet |
+| The helper script (31 tests: setup, `.env`, Windows app and firmware files, Telegram check, start-up summary, and that the docs use no bash-only commands) | `python tools/test_pathguide.py` | Python only, no internet |
 | Guardian app logic (9 tests) | `cd mobile; npm test` | Node 24 |
 | Guardian app in a browser, with sign-in, Admin tabs and local mode (104 checks) | `python tools/e2e/guardian_flow.py` | built app, Edge or Chrome |
 | Windows app connector against the real bot (20 checks) | `python tools/e2e/notifier_check.py` | .NET SDK |

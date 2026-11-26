@@ -3,7 +3,7 @@ title: "Architecture"
 type: design
 tags: [pathguide, architecture]
 created: 2026-11-23
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[SPEC]]"
   - "[[PROTOCOL]]"
@@ -58,7 +58,7 @@ The "server" is a WinUI 3 desktop program (`server/Pathguide/`, .NET 8, Windows)
 3. **Server AI alert.** The frame goes to SmolVLM, the answer becomes a prioritized voice alert, and vibration may be added.
 4. **Caregiver alert.** SOS, offline or low battery go through the alert bot to Telegram. This needs internet.
 
-**Band to bot without the Windows app (2026-11-24, [[0010-band-bridge-and-camera-ai|ADR-0010]]):** `alerts/band_bridge.py` reads the band's telemetry on TCP 10001 and posts a heartbeat and obstacle warnings to the bot; the optional `--ai` also reads the camera (TCP 9999) and asks the local vision server for vehicle, stairs or crowd guesses. It only reads from the band, and it cannot run beside the desktop app (the band serves one client per port). Not yet run on a real band.
+**Band to bot without the Windows app (2026-11-24, [[0010-band-bridge-and-camera-ai|ADR-0010]]):** `alerts/band_bridge.py` reads the band's telemetry on TCP 10001 and posts a heartbeat and obstacle warnings to the bot; the optional `--ai` also reads the camera (TCP 9999) and asks the local vision server for vehicle, stairs or crowd guesses. It only reads from the band, and it cannot run beside the desktop app (the band serves one client per port). The developer confirmed on 2026-11-26 that the web app works with the real band; the camera AI is not validated on real pictures.
 
 ## Proposed guardian app data flow
 

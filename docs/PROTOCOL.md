@@ -3,7 +3,7 @@ title: "Protocol"
 type: reference
 tags: [pathguide, protocol, firmware, server, alerts]
 created: 2026-11-23
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[ARCHITECTURE]]"
   - "[[HARDWARE]]"
@@ -109,7 +109,7 @@ the on-device obstacle warning counts readings at that rate, see [[REFACTOR]] R-
 - Responses: `200 {"ok": true, "caregivers": n}`, `400` bad body, `401` bad key.
 - `GET /health` returns `{ "ok": true }`. With a signed-in guardian (section 6.5) it returns the bot state, including the last position.
 
-Server mapping (PROPOSED): `GPS,...` becomes `location`; `SOS` becomes `sos`; a timer every 10 s while connected sends `heartbeat` with the last fix and battery. `alerts/band_bridge.py` already does the `heartbeat` (every 5 s while `LIDAR` lines arrive) and the `hazard` from `LOCAL,OBSTACLE` (or, on firmware without it, from two valid close `LIDAR` readings), straight from the band's telemetry, with no position (CURRENT in the bridge; not yet run on a real band).
+Server mapping (PROPOSED): `GPS,...` becomes `location`; `SOS` becomes `sos`; a timer every 10 s while connected sends `heartbeat` with the last fix and battery. `alerts/band_bridge.py` already does the `heartbeat` (every 5 s while `LIDAR` lines arrive) and the `hazard` from `LOCAL,OBSTACLE` (or, on firmware without it, from two valid close `LIDAR` readings), straight from the band's telemetry, with no position (CURRENT in the bridge; the developer confirmed on 2026-11-26 that the web app works with the real band).
 
 ## 6. Guardian app: fix and event contract (PROPOSED, v1)
 

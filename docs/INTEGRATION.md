@@ -3,7 +3,7 @@ title: "Integrating the Windows desktop app with the alert bot and guardian app"
 type: guide
 tags: [pathguide, integration, server, alerts]
 created: 2026-11-23
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[ARCHITECTURE]]"
   - "[[PROTOCOL]]"
@@ -98,7 +98,7 @@ The AI answer, the stoplight state and the camera are not sent. Which hazards ca
 
 ## Other ways in, if the team's source cannot be rebuilt
 
-The band could post `heartbeat` and `sos` to the bot over HTTPS by itself. That is a firmware change and a flash, and it removes the laptop link as the "alive" signal. Treat it as the fallback, not the plan. **Available now without their files:** `alerts/band_bridge.py` (`python tools/pathguide.py band`) reads the band's telemetry on TCP 10001 and sends the bot a `heartbeat` while it arrives and a `hazard` for each `LOCAL,OBSTACLE` or, when the firmware has none, when two valid readings in a row are at or under 120 cm. The team's shared `Sketch.ino` and `Camera.h` (Google Drive, checked 2026-11-24) are identical to the as-received firmware we imported (`baseline-20261123`), so the band they flashed most likely has no `LOCAL,OBSTACLE` line. It only reads, sends no position or battery, and the band accepts one telemetry client, so it cannot run beside the desktop app. With the optional camera AI (`python tools/pathguide.py band --ai`, off by default) it also reads the band's camera and asks the local vision model, and sends `vehicle_ahead`, `stairs_ahead` or `crowd_ahead` (an AI guess; the camera accepts one client too). Not yet run on a real band.
+The band could post `heartbeat` and `sos` to the bot over HTTPS by itself. That is a firmware change and a flash, and it removes the laptop link as the "alive" signal. Treat it as the fallback, not the plan. **Available now without their files:** `alerts/band_bridge.py` (`python tools/pathguide.py band`) reads the band's telemetry on TCP 10001 and sends the bot a `heartbeat` while it arrives and a `hazard` for each `LOCAL,OBSTACLE` or, when the firmware has none, when two valid readings in a row are at or under 120 cm. The team's shared `Sketch.ino` and `Camera.h` (Google Drive, checked 2026-11-24) are identical to the as-received firmware we imported (`baseline-20261123`), so the band they flashed most likely has no `LOCAL,OBSTACLE` line. It only reads, sends no position or battery, and the band accepts one telemetry client, so it cannot run beside the desktop app. With the optional camera AI (`python tools/pathguide.py band --ai`, off by default) it also reads the band's camera and asks the local vision model, and sends `vehicle_ahead`, `stairs_ahead` or `crowd_ahead` (an AI guess; the camera accepts one client too). The bridge and web app were confirmed working with the real band by the developer on 2026-11-26; the camera AI has not been validated on real pictures.
 
 ## Handoff confidence and the checks still to run (2026-11-24)
 
@@ -106,7 +106,7 @@ The band could post `heartbeat` and `sos` to the bot over HTTPS by itself. That 
 
 **What depends on the team.** The connection from the band to the bot goes through their desktop app. The connector and its five hook lines are tested, but have never been built into their app, because BADGEv3, the assets and the models were not delivered. Until it is built, the real band cannot make the bot show "connected", send an obstacle alert, or report anything to caregivers.
 
-**What has never run on a real phone.** The wearer's location (ADR-0008). The main unknown is whether it keeps updating **with the screen locked**, on both an Android phone and an iPhone. Nothing here proves that: the tests use a fake Telegram.
+**Real-phone result (2026-11-26).** The developer confirmed that the wearer's location (ADR-0008) works on a real phone, including **with the screen locked**, and that route learning works, with no problems. Which phones and for how long were not recorded, and the automated tests still use a fake Telegram.
 
 | Check | How | Pass |
 |---|---|---|

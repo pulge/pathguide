@@ -4,7 +4,7 @@ type: agent-guide
 aliases: [AGENTS]
 tags: [pathguide, agents]
 created: 2026-11-23
-updated: 2026-11-23
+updated: 2026-11-26
 related:
   - "[[INDEX]]"
   - "[[STATUS]]"
@@ -67,8 +67,8 @@ docs/                   spec, architecture, protocol, hardware, model, testing, 
 ```bash
 # Alert bot
 python alerts/alert_bot.py                        # needs .env (python tools/pathguide.py setup creates it)
-python alerts/tests/test_alert_bot.py             # end-to-end tests, no internet needed (alerts/tests/test_band_bridge.py tests the band bridge)
-python tools/pathguide.py setup|check|start|fake|band|send   # set up, check and run the bot and guardian app (see docs/RUN-AND-TEST.md)
+python alerts/tests/test_alert_bot.py             # end-to-end tests, no internet needed (alerts/tests/test_band_bridge.py tests the band bridge, alerts/tests/test_band_relay.py the band relay)
+python tools/pathguide.py setup|check|start|fake|band|relay|send   # set up, check and run the bot and guardian app (see docs/RUN-AND-TEST.md)
 python tools/test_pathguide.py                   # tests for that helper (python tools/make_voice_prompts.py remakes the voice clips)
 python tools/e2e/notifier_check.py              # the Windows app's alert-bot connector against the real bot (needs the .NET SDK)
 python tools/e2e/tunnel_check.py                  # optional: a real tunnel must not skip sign-in (needs internet and cloudflared)
@@ -124,3 +124,9 @@ dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x6
 2. Add user-visible changes to `CHANGELOG.md` under `Unreleased`.
 3. If you made a lasting choice (library, architecture, protocol change), add an ADR in `docs/decisions/`.
 4. If you found tech debt you didn't fix, add it to `docs/REFACTOR.md`.
+
+## Server recovery and refactor constraint (user instruction, 2026-11-26)
+
+Strictly retain the existing server business logic and observable behavior during recovery and refactoring. Preserve prompts, guardrails, thresholds, alert priority and wording, timing rules, protocol messages, settings defaults, and error/reconnect behavior. Any intentional behavior change is separate work requiring explicit user authorization; do not silently fix or simplify it during a refactor. Record discrepancies between the delivered source and compiled app instead of guessing.
+
+Before adding recovered files or changing server code, retain the verified snapshot described in `docs/REFACTOR.md`, under "Server snapshot and recovery". Never modify that snapshot or the original `Pathguide/` compiled reference. Recover into a separate working location, keep the initial recovered output for comparison, and verify behavior against the original before claiming equivalence. A successful build alone does not establish equivalence.

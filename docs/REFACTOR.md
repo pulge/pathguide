@@ -3,7 +3,7 @@ title: "Refactor plan and tech debt"
 type: backlog
 tags: [pathguide, tech-debt, firmware]
 created: 2026-11-23
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[PROTOCOL]]"
   - "[[TESTING]]"
@@ -36,13 +36,15 @@ Status: `open` · `in progress` · `done (compiled)` · `done (device-tested)` �
 | R-05 | P1 | The camera streams as fast as possible and competes with audio and telemetry on the hotspot. | cap the frame rate (config) or capture on server request | 1–2 h | open |
 | R-06 | P1 | Wi-Fi name and password are hardcoded in `pathguide.ino` and were shared in plain text. | move them to a gitignored `secrets.h` with a `secrets.example.h`; change the hotspot password | 0.5 h | done (compiled): credentials moved. **Still open on the team's side:** change the hotspot password, because the old one remains in git history (tag `baseline-20261123` and earlier commits) |
 | R-07 | P1 | LiDAR readings with strength < 100 are thrown out, which may silently disable detection in sunlight. | measure outdoors; make the threshold configurable; report "LiDAR blind" to the server instead of failing silently | 1 h | open |
-| R-08 | P2 | Audio clips can't be interrupted, so an urgent alert waits behind a long one. | add a "flush" header or a priority byte (protocol change: plan it with the server) | 2–3 h | open |
+| R-08 | P2 | Audio clips can't be interrupted, so an urgent alert waits behind a long one. | add a "flush" header or a priority byte (protocol change: plan it with the server); also needed so a noise voice alert never delays an obstacle one | 2–3 h | open |
 | R-09 | P2 | Only single vibration pulses are possible. | `MOTOR,<on>,<off>,<count>` patterns, keeping `MOTOR,<ms>` | 1.5 h | open |
 | R-10 | P2 | "BADGEbeta" names left over from an earlier project (protocol strings, log tags, task names). | rename log tags and task names now; protocol strings only in a coordinated release with the server | 0.5 h + coordinated | open |
 | R-11 | P2 | `diagnosticProbe()` prints hardcoded `SIOD=40/SIOC=39` (XIAO pins) while the AI-Thinker board uses 4/5. | print the actual `SIOD_GPIO_NUM`/`SIOC_GPIO_NUM` | 0.2 h | open |
 | R-12 | P3 | `activeFrameSize` is declared but never used; `printFramesize` labels any size "(max supported)". | remove or use it; fix the label | 0.2 h | open |
 | R-13 | P3 | Audio at 12 kHz may sound muffled; the team asked about changing the speaker. | try 16–22 kHz (the server's TTS must match) before buying hardware | 1 h | open |
 | R-14 | P3 | Boot logs go to both `Serial` and `Serial0`, and other logs mix the two. | one logging macro with a level | 0.5 h | open |
+| R-15 | P1 | `pulseVibrationMotor()` replaces the shared motor-off deadline on every call. A shorter remote pulse can shorten an active local obstacle pulse; the planned phone-noise vibration adds another trigger. No priority arbitration is implemented. | Before adding noise-triggered vibration, define and test arbitration that preserves local obstacle warnings, including simultaneous triggers and repeated noise. Keep existing protocol commands compatible; treat behavior changes separately from server refactoring. | TBD | open; source finding, not reproduced on hardware |
+| R-16 | P1 | The motor command takes only a duration (50 to 2000 ms), so a wearer cannot tell a noise vibration from the obstacle warning. | Before the noise feature: choose a distinct pattern (for example short repeated pulses) and keep the obstacle warning as it is; a firmware change the team must flash. | TBD | open |
 
 ## Server
 
@@ -51,6 +53,27 @@ The desktop window calls the model, voice and transport services. Review their t
 | ID | Pri | Finding | Fix | Effort | Status |
 |---|---|---|---|---|---|
 | S-01 | P0 | The desktop project relies on sibling BADGEv3 sources and content missing from the upload. The current build stops before a runnable binary. | Restore the handoff listed in [[RUN-AND-TEST]] and verify the desktop build and one camera-to-voice test. | TBD | open |
+| S-02 | P1 | Recovering the missing C# by decompiling the delivered `Pathguide.dll` (all 8 service names are in it) needs the client's permission, and the result will not be identical to their source. | Ask the client first; recover into a separate working location; compare behavior with the original app before any refactor. | TBD | open |
+
+### Server snapshot and recovery
+
+User requirement (2026-11-26): **strictly retain the server's existing business logic and observable behavior**. Recovery and structural cleanup must preserve prompts, guardrails, thresholds, alert priority and wording, timing rules, protocol messages, settings defaults, and error/reconnect behavior. Intentional behavior changes need separate user authorization. Where the delivered source and compiled app differ, record the discrepancy and establish the original behavior before proceeding; do not invent missing logic.
+
+Before adding recovered files or refactoring, a complete local snapshot was made of `server/` and the compiled `Pathguide/` directory, including ignored files. Location: `backups/server-before-refactor-20261126-090242/`. This directory is excluded from Git and must be kept unchanged.
+
+- Archive: `server-and-compiled-app.zip` (601 files; 1,501,613,074 source bytes).
+- `manifest.json`: original Git commit, creation time, relative paths, file sizes and SHA-256 hashes. Every archived file was read back and matched against its source; source sizes and timestamps and the file inventory were checked for changes during the copy.
+- `SHA256SUMS.txt`: archive checksum, `1087262694cedd22bbddb96ab67127c91d3d502f261c33b1eab0a82056512c45`.
+- This is a local snapshot on the same disk, not a remote backup. The snapshot preserves the incomplete source handoff as delivered; it does not supply the missing source or establish runtime correctness.
+
+To recover a copy, run from the repository root. Check that the hash below matches `SHA256SUMS.txt`, then extract into the new, empty review directory shown. Keep the archive and the original compiled folder unchanged; review and validate the restored files before replacing any working files.
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath 'backups/server-before-refactor-20261126-090242/server-and-compiled-app.zip'
+Expand-Archive -LiteralPath 'backups/server-before-refactor-20261126-090242/server-and-compiled-app.zip' -DestinationPath 'backups/restore-review-20261126'
+```
+
+Next: recover the missing services in a separate working location and retain that initial recovered output. Establish a working build, then compare representative inputs, outputs, alerts, failures and reconnects with the original app before structural refactoring. Build success alone does not prove behavior preservation; device-dependent behavior remains unverified until tested on hardware. No recovery or refactoring has started.
 
 ## Alert bot
 
@@ -63,7 +86,8 @@ The desktop window calls the model, voice and transport services. Review their t
 | A-09 | P2 | The wearer's guided setup keeps its step in memory, so a bot restart in the middle needs `/initialize` again. The voice clips are English only (the Windows voice Zira); a Filipino voice or human recordings can replace the files (`alerts/voice/<step>.ogg`). | persist the step; record Filipino clips once the language is chosen (Q7) | 2 h | open |
 | A-10 | P2 | Route learning has not met real walks. The stop rule needs a position after 5 minutes of standing still, and Telegram sends fewer updates then, so frequent places may be missed. The defaults (3 walks, 150 m, 2 min) are guesses until Q11 is answered. | tune on real phones; ask the client | 2 h | open |
 | A-11 | P2 | The hazard kinds are listed in three places: `HAZARD_KINDS` in `alerts/pathguide_alerts/bot.py` with their texts in `texts.py`, the wording in `mobile/src/feed.ts`, and the labels in `alerts/band_vision.py`. Adding a kind means editing all of them. | one list the bot serves to the app, or a shared file | 2 h | open |
-| A-12 | P2 | The band bridge and its camera AI have never met a real band or real pictures; the 120 cm close distance, the two-answers-in-a-row rule and the prompt are guesses ([[0010-band-bridge-and-camera-ai]]). | run them on the real band; check the AI on real pictures; ask the client (Q11) | 3 h | open |
+| A-12 | P2 | The band bridge and web app were confirmed working with a real band on 2026-11-26, but the camera AI has never met real pictures; the 120 cm close distance, the two-answers-in-a-row rule and the prompt are guesses ([[0010-band-bridge-and-camera-ai]]). | check the AI on real pictures; ask the client (Q11) | 3 h | open |
+| A-13 | P2 | The PC relay is built (`alerts/band_relay.py`, tested against a fake band); the phone app that sends the events is not, and R-15, R-16 and R-08 are still open on the band. Proposed path in [[0011-native-wearer-listening-app|ADR-0011]]. Noise-triggered vibration and voice have no path to the band yet (both must fire together: `MOTOR` on 10001 and a short PCM clip on 10000; the voice clip queues behind clips already playing, R-08). The band accepts one telemetry client and only the Windows app (no source) sends commands; the band bridge only reads. Browsers also block the phone microphone on a plain `http://` page. | Decide between a relay that shares the band and letting the bridge send `MOTOR` (then the Windows app cannot run beside it); serve the app over HTTPS or build a native app; record the choice in an ADR. | TBD | open |
 | A-06 | P1 | The Windows app connector's five hook lines (`server/Pathguide/alert-bot-hooks.patch`) have not been built into the real app. The connector itself is tested against the real bot. | apply the patch, build and run once the team's files arrive (S-01) | 1 h | blocked |
 | A-07 | P3 | The browser and tunnel checks run by hand and need Edge or Chrome, the .NET SDK or `cloudflared`; there is no automatic run on every change. | add a CI job, or a single `python tools/check_all.py` | 2 h | open |
 | A-04 | P3 | Python 3.13 reports unclosed socket warnings during alert-bot test teardown. | Close the test HTTP server sockets after shutdown and verify a warning-free run. | TBD | open |

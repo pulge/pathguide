@@ -6,7 +6,7 @@ version: 0.4
 owner: project developer
 tags: [pathguide, spec, scope]
 created: 2026-11-23
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[STATUS]]"
   - "[[ARCHITECTURE]]"
@@ -61,8 +61,34 @@ The team's own priority is **faster response time**, done through software.
 | P2-3 | Server speed work: model size and runtime choice, pre-recorded audio clips, frame throttling (see [[AI_MODEL]]) | Not started. Blocked on the model runtime. |
 | P2-4 | Reliability polish: reconnects, timeouts, logging, a clean shutdown | Partly: R-03 Wi-Fi reconnect compiled, not tested on a device. |
 | P2-5 | Requested standalone guardian app. Proposed base delivery is an installable web app with a map, alert feed and push. Revised scope, platform and quote await approval. | Partly: mock-mode and live-mode app (map, alert feed, SOS acknowledgement, short-code sign-in) built and tested offline. Not built: push, real GPS, route learning. See [[0006-bot-as-guardian-api-gateway\|ADR-0006]]. |
-| P2-6 | Noise detection (needs an INMP441 microphone; optional) | Not started. |
+| P2-6 | Detect noise/loud sound through the wearer's phone microphone and trigger the existing bodyband vibration motor and, at the same time, a voice alert through the bodyband's speaker; no added hardware (client requirement, 2026-11-26) | Planning only, local first. See the agreed considerations below. No implementation started; preserve current logic and tests. |
 | P2-7 | Handover: recorded walkthrough + this documentation, so the team can explain the system | Partly: written docs only. No recorded walkthrough. |
+
+### Phone noise detection and bodyband vibration: planning considerations
+
+Recorded from the user's requirements on 2026-11-26. **Documentation and planning only; this does not authorize implementation or refactoring.**
+
+- **No additional hardware.** Use only the wearer's existing phone microphone for noise/loudness detection.
+- **Integrate with the app.** Detected noise/loudness must trigger vibration on the existing bodyband and, at the same time, a voice alert through the bodyband's speaker (the band already has a speaker, so no added hardware). The alert wording and language are still open (Q7).
+- **Local first.** Plan the first version around the phone, local PC and bodyband on the same local network, with the PC forwarding the vibration request.
+- **Preserve existing logic.** Retain current application behavior and especially the server's business logic. Treat the proposed noise feature as a separate addition; do not silently change existing rules during recovery or refactoring. Follow [[AGENTS#Server recovery and refactor constraint (user instruction, 2026-11-26)]].
+- **Preserve existing tests.** Retain the current tests and their assertions; do not delete, skip or weaken them to accommodate future changes. Existing checks must continue to pass when implementation is separately authorized.
+- **Preserve the original files.** Keep the verified pre-refactor snapshot and original compiled app unchanged and available for recovery. See [[REFACTOR#Server snapshot and recovery]].
+- **Feasibility findings (2026-11-26).** Microphone: a phone that opens the guardian app over plain `http://<PC address>:8787` is not on a secure page, so the browser blocks the microphone; the web route needs HTTPS (the hosted copy has it but is not local, and a certificate on the local network is extra work), and listening with the screen locked needs a native app. Band path: the band accepts one telemetry client and only the Windows app (no source) sends commands, while the band bridge only reads ([[0010-band-bridge-and-camera-ai|ADR-0010]]); so it needs a relay or a new decision that lets the bridge send `MOTOR`, and then the Windows app cannot run beside it. Voice: the band plays 16-bit mono 12 kHz audio sent to it on TCP 10000, one client at a time, and clips play one after another with no interrupt ([[PROTOCOL]] section 3, R-08), so a noise clip waits behind any clip already playing and must never delay an obstacle voice alert; the clip needs a short pre-made recording in that format, and the sender needs the audio connection as well as the telemetry one. Vibration and voice go out over two separate connections (10001 and 10000), so "at the same time" means both sent together, not synchronized on the band. Firmware: the motor takes only a duration, so a wearer cannot tell noise from an obstacle warning; distinct patterns and the R-15 priority fix are firmware changes the team must flash ([[REFACTOR]] R-15, R-16).
+- **Developer answers (2026-11-26).** Must work with the phone locked; Android and iPhone if possible, with Android first and the iPhone deferred (the developer has an iPhone, but a test build needs an Apple developer account and a cloud build; decided 2026-11-26); the delay as small as possible with a hard limit of 1 second; privacy and security are for later, because this is a prototype (NFR-4 still applies before real use); the voice alert is in English for now (Q7, Filipino or English, stays open for the client). Direction, proposed in [[0011-native-wearer-listening-app|ADR-0011]]: a small native wearer app that only listens, a PC relay that sends `MOTOR` and the voice clip to the band, and Telegram kept for location and alerts. A sideloaded prototype, not an app-store app. The client's wording, relayed by the developer: the vibration should trigger in a crowded place. What counts as crowded is not yet defined. Two triggers, and both fire the vibration and the English voice alert together: (1) a crowded place, detected as loud ambient sound that stays above the wearer's own recent baseline for several seconds, with a slower repeated vibration pattern and a cooldown so it does not repeat; (2) a sudden loud sound, a spike above that baseline, with a short pattern. The camera AI's `crowd_ahead` (`alerts/band_vision.py`, off by default, not validated) can feed trigger 1 as a second signal. The 1-second limit runs from the decision to the vibration and the voice, not over the seconds trigger 1 needs to decide the place is crowded. Noise is a rough stand-in for a crowd: traffic, music or a loud room look the same, a quiet queue does not register, and a phone in a pocket hears less, so the thresholds must be tuned on real walks.
+- **One native app, built apart (developer decision, 2026-11-26).** The listening app and the guardian web app's features are merged in one native app in a new `native/` directory, with nothing in the existing web app refactored: the noise listening comes first, a wearer screen second, and the guardian web app shown inside it (loaded from the PC) last, dropped first if tokens or time run short. Local network only for now, no cloud. The PC relay is built ([[0011-native-wearer-listening-app]]).
+- **Keep interface choices open.** Moving to an in-app chatbot or using Telegram was discussed, but no chatbot rewrite or Telegram-call approach has been selected. Phone support and implementation details remain undecided.
+
+### C# server real-time response logs: planning considerations
+
+Client request recorded on 2026-11-26. **Planning only; no logging refactor or implementation is authorized by this note.**
+
+- Refactor the C# server's real-time log display to show response times for objects, people and hazards observed through the bodyband's sensors/camera.
+- Keep a log of the current server session from startup, showing when each event occurred and the elapsed time since server startup.
+- For each detection and resulting alert, show the measured response duration separately from server uptime, with the detection category and resulting response (such as voice or vibration).
+- State the start and end points of each measurement using [[TESTING#2. Measuring response time]]. Distinguish band capture/local detection, server receipt, AI classification and alert delivery; people/hazard classification may occur on the server. A server send timestamp does not prove that the band has played audio or vibrated. If the required device timing is unavailable, label the measurement as server-only or unavailable rather than claiming an end-to-end response time.
+- Feasibility (2026-11-26): this waits for the missing C# to be recovered and built ([[REFACTOR]] S-01, S-02). Decompiling the delivered `Pathguide.dll` is plausible, because all 8 service names are in it, but it needs the client's permission and the result will not be identical to their original source. Server-side timing and band-side timing stay separate.
+- Preserve the existing server business logic, alert behavior, current tests and their assertions, and the verified pre-refactor snapshot. Logging must not alter detection rules or delay safety alerts. Exact display and instrumentation remain to be planned.
 
 ### Guardian mobile app proposal
 

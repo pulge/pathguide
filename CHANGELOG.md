@@ -3,7 +3,7 @@ title: "Changelog"
 type: log
 tags: [pathguide, changelog]
 created: 2026-11-23
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[STATUS]]"
   - "[[SPEC]]"
@@ -17,11 +17,14 @@ Each entry says **what changed for the user or the tester**, not how the code ch
 
 ## [Unreleased]
 
+- Confirmed by the developer on 2026-11-26: the web app works with the real band, and the wearer's location with the screen locked and route learning work on a real phone, with no problems. The camera AI is still not validated on real pictures.
+- Planning notes only, no code changed: a verified local snapshot of the server source and the compiled app (restore steps in `docs/REFACTOR.md`), the rule to keep the server's existing behavior, and plans in `docs/SPEC.md` for noise detection with the wearer's phone microphone (no added hardware; it must trigger the band's vibration and, at the same time, a voice alert through the band's speaker; the motor first needs a priority rule, R-15, and voice clips have no interrupt, R-08) and for C# server response logs (a native wearer app and a PC relay are proposed in ADR-0011), with the feasibility findings (decompiling needs the client's permission; the phone microphone needs HTTPS or a native app; noise vibration needs a relay or a bridge that sends `MOTOR`, and a distinct pattern, R-16).
 - The partial Windows desktop project is in `server/Pathguide/`. The run guide lists the missing service files, assets and model package needed to reproduce the team's setup.
 
 ### Added
+- Band relay for phone noise: `python tools/pathguide.py relay` takes a `crowd` or `spike` event from the wearer's phone over the local network and sends the band a vibration pattern and a short English voice clip at the same time. It drops a noise alert when the band has just warned about an obstacle, and has a cooldown per kind. `python alerts/fake_phone.py crowd` stands in for the phone, and `python tools/pathguide.py relay --make-clips` makes the two English clips (`alerts/voice_band/`). 15 tests against a fake band (about 0.3 ms to the first pulse and 0.5 ms to the voice on this computer's loopback; not a real band or Wi-Fi). The phone app that sends the events is not built yet.
 - Optional camera AI for the band bridge, off by default: `python tools/pathguide.py band --ai` reads the band's camera, asks the local SmolVLM server (the one the Windows app uses, port 8085) whether it sees a vehicle, stairs or a crowd, and sends the bot `vehicle_ahead`, `stairs_ahead` or `crowd_ahead` after two matching answers in a row. Caregivers get a "possible ..." message that says it is an AI guess, and the app feed says "camera AI guess". New hazard kinds in the bot; the three kinds are a first proposal for Q11. Tested with a fake camera and a fake model only: never run on real pictures.
-- The real band can reach the bot without the Windows app: `python tools/pathguide.py band` (`alerts/band_bridge.py`) reads the band's telemetry and sends the bot a heartbeat while it arrives and a hazard with the distance for each obstacle: the band's own warning where the firmware sends one, otherwise two valid close readings in a row (the team's shared sketch has no such line). It only reads from the band. Tested against a fake band (19 tests with the camera AI) and the real bot; not yet run on a real band.
+- The real band can reach the bot without the Windows app: `python tools/pathguide.py band` (`alerts/band_bridge.py`) reads the band's telemetry and sends the bot a heartbeat while it arrives and a hazard with the distance for each obstacle: the band's own warning where the firmware sends one, otherwise two valid close readings in a row (the team's shared sketch has no such line). It only reads from the band. Tested against a fake band (19 tests with the camera AI) and the real bot; the developer confirmed on 2026-11-26 that the web app works with the real band (the camera AI is still not validated on real pictures).
 - The demo kit has an optional section on connecting the real band (Wi-Fi and upload, then the desktop app to the bot), with what does not work yet.
 - Fixed: when Telegram answers "Too Many Requests: retry after 32" the bot now waits as long as Telegram asks (it retried after 3 seconds, which made the limit worse) and explains it correctly (new troubleshooting entry T11) instead of blaming the internet.
 - Ownership can be handed over. The owner sends `/makeowner` in Telegram (pick a caregiver, then confirm) or presses **Make owner** next to a caregiver in Admin (second click confirms). The previous owner stays an admin and can then `/unpair`; the new owner is told. `/makeadmin` lets an admin make another caregiver an admin from Telegram. The owner's `/unpair` reply now says how to leave.

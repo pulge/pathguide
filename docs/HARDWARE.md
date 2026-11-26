@@ -3,7 +3,7 @@ title: "Hardware"
 type: reference
 tags: [pathguide, hardware, firmware]
 created: 2026-11-23
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[PROTOCOL]]"
   - "[[ARCHITECTURE]]"
@@ -42,7 +42,7 @@ Software-relevant hardware facts. Choosing, buying and wiring parts is the resea
 
 Confirmed by the user on 2026-11-24: **the current prototype has no GPS**. Its live position is therefore unavailable; positions in the demo are synthetic. The wearer's location comes from the wearer's phone instead (ADR-0008), so a GPS module is no longer needed for the first version; one remains an option later, with no model or wiring selected.
 
-Other planned additions (availability **UNKNOWN**): BH1750 light sensor, SOS push button, optional INMP441 microphone.
+Client constraint (2026-11-26): no additional hardware; noise detection must use the wearer's phone microphone. The earlier BH1750, SOS button and INMP441 proposals below are historical options, not approved additions; whether the team already owns any remains **UNKNOWN**.
 
 ## Pin map
 
@@ -67,7 +67,7 @@ Other planned additions (availability **UNKNOWN**): BH1750 light sensor, SOS pus
 | BH1750 | I2C | GPIO1/2 (shared) | address 0x23 (ADDR pin low) or 0x5C; doesn't clash with TF-Luna at 0x10 |
 | GPS module | UART RX (+TX optional) | GPIO 41/42 or 39/40 → `Serial1` | GPIO 39–42 are JTAG pins but fine as normal I/O. GPS TX goes to the ESP32 RX. |
 | SOS button | 1 input with pull-up | GPIO 38 or a leftover from 39–42 | debounce in software |
-| INMP441 microphone | I2S (3 pins) | from the leftovers | uses the second I2S peripheral; pins are tight; optional |
+| INMP441 microphone (earlier proposal) | I2S (3 pins) | from the leftovers | superseded for noise detection by the phone-microphone requirement (2026-11-26) |
 
 **Avoid GPIO 35–37** if the module has octal PSRAM (N8R8 or N16R8), because the memory uses them. Also avoid 0, 45 and 46: they're boot strapping pins.
 GPIO3 is a strapping pin too, but it only matters if the JTAG eFuses are set, so using it for the motor is fine.

@@ -3,7 +3,7 @@ title: "PathGuide Web App Demo Kit"
 type: guide
 tags: [pathguide, demo, setup]
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[RUN-AND-TEST]]"
   - "[[STATUS]]"
@@ -51,7 +51,7 @@ This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]
 
 Stop everything with **Ctrl+C**.
 
-## Next: connect the real band (untested on hardware)
+## Next: connect the real band (confirmed working on the band)
 
 This part has not been tried with a real band yet, so your first run is the real test: if it does not work, send the lines that start with `[band]` to the developer. The band does not talk to the bot directly. Either the Windows desktop app, or the small band bridge in this repository, reads the band over Wi-Fi and sends events to the bot. The demo above skips all of this with a simulated wearer.
 
@@ -104,11 +104,11 @@ band (ESP32) --Wi-Fi--> band bridge, or the Windows desktop app --HTTP--> alert 
 
 The same app runs online at **https://pathguide-njsr.onrender.com** (Render, free plan). It needs no sign-in: whoever opens the link is let in as the owner. It runs **without** the simulated wearer, so the map says **No one is live** until a real phone shares its location (pair one as in `docs/WEARER-SETUP.md`). The test buttons under Alerts raise simulated alerts, and **Load sample walks (demo)** under Admin, Device, Familiar routes shows the learned route. An UptimeRobot monitor keeps it awake, and every push to `main` redeploys it. Use one bot token in one place: stop the local bot while the hosted copy runs. Address, settings and how to update or switch it off: `docs/DEPLOY.md`.
 
-**Optional: the wearer's phone.** The band has no GPS, so the real location comes from the wearer's own phone through Telegram Live Location. The phone sets itself up with a guided chat made for a person who cannot see the screen: numbered buttons (press 1 or 2) and optional voice messages. In the app: Admin, Caregivers, Wearer's phone, Make a wearer code. Then either open the link it shows on the wearer's phone and tap Start, or on the wearer's phone send the bot `/initialize` and type the 6 digits when asked. The guide then asks voice or text, walks through sharing the location, and puts a big SOS button at the bottom of the chat (it asks to be confirmed). `/sos` also raises an SOS, because the band has no SOS button yet. Screen by screen: `docs/WEARER-SETUP.md`. Without the wearer's phone the map shows no position, or the simulated walk during the demo. This has not been tried on a real phone yet. Blocked? `docs/RUN-AND-TEST.md` line 153.
+**Optional: the wearer's phone.** The band has no GPS, so the real location comes from the wearer's own phone through Telegram Live Location. The phone sets itself up with a guided chat made for a person who cannot see the screen: numbered buttons (press 1 or 2) and optional voice messages. In the app: Admin, Caregivers, Wearer's phone, Make a wearer code. Then either open the link it shows on the wearer's phone and tap Start, or on the wearer's phone send the bot `/initialize` and type the 6 digits when asked. The guide then asks voice or text, walks through sharing the location, and puts a big SOS button at the bottom of the chat (it asks to be confirmed). `/sos` also raises an SOS, because the band has no SOS button yet. Screen by screen: `docs/WEARER-SETUP.md`. Without the wearer's phone the map shows no position, or the simulated walk during the demo. The developer confirmed on 2026-11-26 that this works on a real phone. Blocked? `docs/RUN-AND-TEST.md` line 153.
 
 ## Optional: test the wearer's location with the screen locked
 
-Needs the bot running **without** the simulated wearer (`python tools/pathguide.py start`), your own phone paired as a caregiver, and the wearer's phone. Run it once on an Android phone and once on an iPhone. This has never been tried on a real phone.
+Needs the bot running **without** the simulated wearer (`python tools/pathguide.py start`), your own phone paired as a caregiver, and the wearer's phone. Run it once on an Android phone and once on an iPhone. The developer reported on 2026-11-26 that it passed on a real phone with no problems, and that route learning works too.
 
 1. On the PC, open the app and go to Admin, Caregivers, Wearer's phone, Make a wearer code.
 2. On the wearer's phone, allow Telegram's location: **Always** (iPhone) or **Allow all the time** with battery set to **Unrestricted** (Android).

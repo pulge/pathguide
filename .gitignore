@@ -26,6 +26,9 @@ docs/*.private.md
 # The client's compiled Windows app, uploaded as a read-only reference (about 1.4 GB; never commit it)
 /Pathguide/
 
+# Local recovery snapshots (may contain private settings and large binaries)
+/backups/
+
 # models (large files, download separately)
 *.gguf
 *.onnx

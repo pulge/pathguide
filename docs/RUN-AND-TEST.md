@@ -3,7 +3,7 @@ title: "Run and test PathGuide on Windows"
 type: guide
 tags: [pathguide, testing, setup]
 created: 2026-11-23
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[STATUS]]"
   - "[[TESTING]]"
@@ -65,7 +65,7 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 | Check | Command | Expected last lines | Needs |
 |---|---|---|---|
 | Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 87 tests` and `OK` | Python |
-| The helper script | `python tools/test_pathguide.py` | `Ran 30 tests` and `OK` | Python |
+| The helper script | `python tools/test_pathguide.py` | `Ran 31 tests` and `OK` | Python |
 | The guardian app's own logic | `cd mobile; npm test` | `pass 9`, `fail 0` | Node 24 |
 | Guardian app in a browser: login, admin tabs, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `104 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
 | The Windows app's connector against the real bot | `python tools/e2e/notifier_check.py` | `20 passed, 0 failed` | the .NET SDK |
@@ -73,7 +73,7 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 | Firmware compiles | the `arduino-cli compile` command in section 3 | exit code `0` | Arduino CLI |
 | Hotspot-off obstacle vibration | by hand, section 4 | the motor pulses at about 1 m | the band |
 
-Python 3.13 can print an unclosed-socket `ResourceWarning` during test cleanup (REFACTOR A-04). A final `FAILED` or a traceback at exit needs investigation. The band bridge has its own check: `python alerts/tests/test_band_bridge.py` ends with `Ran 19 tests` and `OK`.
+Python 3.13 can print an unclosed-socket `ResourceWarning` during test cleanup (REFACTOR A-04). A final `FAILED` or a traceback at exit needs investigation. The band bridge has its own check: `python alerts/tests/test_band_bridge.py` ends with `Ran 19 tests` and `OK`, and the band relay (phone noise to the band) has `python alerts/tests/test_band_relay.py`, which ends with `Ran 15 tests` and `OK`.
 
 ### Where the settings live (one file)
 
@@ -150,7 +150,7 @@ Use Python 3.9 or newer (if Windows knows `py` but not `python`, use `py -3`). T
 
 4. In the fake-device window, look for `[MOCK MODE] heartbeat` lines ending in `ok`. Paired phones can receive real Telegram notifications during this demo. Press **Enter** after each key.
 
-   **Whose location is on the map?** In this demo, `alerts/fake_device.py` sends coordinates from a preset walking route along real streets. The caregiver's phone receives those coordinates. Neither the phone nor the laptop supplies its own GPS position, so `/track` follows the route even when everyone is sitting still. **For a real wearer the location comes from the wearer's own phone, through Telegram Live Location, because the band has no GPS.** The owner opens **Admin > Caregivers > Wearer's phone > Make a wearer code**. The Admin page also shows a setup link: open it on the wearer's phone and tap Start, or have them send the bot `/initialize` and type the 6 digits when asked. A guided chat then walks them through it with numbered buttons (press 1 or 2) and optional voice messages, and puts a big SOS button at the bottom of the chat. By hand, they can send `/wearer <code>` (their 6-digit number in place of `<code>`, no brackets), then in the same chat tap Attach > Location > **Share My Live Location** (not "Send My Current Location", which is one pin) and allow precise and background location in the phone's settings. The map then follows that phone, the pin says so, and the band's connection is shown separately, so a moving phone never hides a disconnected band. `/sos` from that phone raises an SOS (the band has no SOS button yet), `/stoplocation` stops the sharing, `/unwearer` disconnects the phone and clears the position, and the owner can remove it from Admin. **Not yet tried on a real phone:** whether Android and iPhone keep updating with the screen locked, how often Telegram sends updates, and the battery cost. Check each on both phones before relying on it.
+   **Whose location is on the map?** In this demo, `alerts/fake_device.py` sends coordinates from a preset walking route along real streets. The caregiver's phone receives those coordinates. Neither the phone nor the laptop supplies its own GPS position, so `/track` follows the route even when everyone is sitting still. **For a real wearer the location comes from the wearer's own phone, through Telegram Live Location, because the band has no GPS.** The owner opens **Admin > Caregivers > Wearer's phone > Make a wearer code**. The Admin page also shows a setup link: open it on the wearer's phone and tap Start, or have them send the bot `/initialize` and type the 6 digits when asked. A guided chat then walks them through it with numbered buttons (press 1 or 2) and optional voice messages, and puts a big SOS button at the bottom of the chat. By hand, they can send `/wearer <code>` (their 6-digit number in place of `<code>`, no brackets), then in the same chat tap Attach > Location > **Share My Live Location** (not "Send My Current Location", which is one pin) and allow precise and background location in the phone's settings. The map then follows that phone, the pin says so, and the band's connection is shown separately, so a moving phone never hides a disconnected band. `/sos` from that phone raises an SOS (the band has no SOS button yet), `/stoplocation` stops the sharing, `/unwearer` disconnects the phone and clears the position, and the owner can remove it from Admin. **Real-phone result:** the developer confirmed on 2026-11-26 that the location keeps updating with the screen locked and that route learning works, with no problems. Not recorded: how often Telegram sends updates, and the battery cost.
 
    | Where | Action | What you should see |
    |---|---|---|

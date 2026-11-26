@@ -6,7 +6,7 @@ status: accepted
 deciders: [project developer, client]
 tags: [pathguide, adr, location, privacy]
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[0006-bot-as-guardian-api-gateway]]"
   - "[[0007-deployment-and-device-integration]]"
@@ -33,7 +33,7 @@ Use **Telegram Live Location**. The owner pairs the wearer's Telegram account fr
 
 ## Consequences
 
-- **Unverified on real phones:** locked-screen updates on both systems, update frequency while stationary, battery use, and what happens when the share's time runs out. These must be tested before anyone relies on it.
+- **Real-phone result (2026-11-26):** the developer confirmed locked-screen updates work on a real phone, with no problems. Not recorded: which systems, update frequency while stationary, battery use, and what happens when the share's time runs out.
 - The wearer needs a Telegram account and must remember to start the share. A share that ended gives no position, shown as an old position and an age.
 - Phone location never counts as the band being online, so the offline alert and obstacle alerts still come only from the band.
 - The same paired phone can raise an SOS with `/sos`, because the band has no SOS button yet. It is a typed command, so it is a stopgap and not a replacement for a physical button.

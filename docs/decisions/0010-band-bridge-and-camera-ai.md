@@ -6,7 +6,7 @@ status: accepted
 deciders: [project developer]
 tags: [pathguide, adr, firmware, alerts, ai]
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[0003-on-device-lidar-fast-path]]"
   - "[[0007-deployment-and-device-integration]]"
@@ -31,8 +31,9 @@ The planned way to get the band's events to caregivers was the Windows desktop a
 
 - Caregivers can get the band's heartbeat and obstacle warnings without the desktop app, with the firmware already on the band.
 - The bridge cannot run beside the desktop app, because the band takes one telemetry client (and one camera client with `--ai`).
-- Nothing here has met a real band or real pictures. It was written from the firmware source and the protocol and tested against a fake band, a fake camera and a fake model. The first real run is the real test, and the AI may miss hazards or raise false alarms.
+- Written from the firmware source and the protocol and tested against a fake band, a fake camera and a fake model. On 2026-11-26 the developer confirmed the web app works with the real band. The camera AI has not met real pictures, and it may miss hazards or raise false alarms.
 - The desktop app's own AI (its prompt and rules) is unavailable to us, so `--ai` is our own, simpler check.
+- The noise feature in [[SPEC]] P2-6 would reopen the read-only choice: the band takes one telemetry client and only the Windows app sends commands, so it would need a relay or a bridge that sends `MOTOR`, and a new ADR.
 
 ## Alternatives not taken
 

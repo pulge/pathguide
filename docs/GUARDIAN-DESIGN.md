@@ -6,7 +6,7 @@ version: 0.1
 owner: project developer
 tags: [pathguide, design, guardian-app, ui]
 created: 2026-11-23
-updated: 2026-11-24
+updated: 2026-11-26
 related:
   - "[[SPEC]]"
   - "[[PROTOCOL]]"
@@ -188,7 +188,7 @@ Sections 1 to 7 are the design. This section records how `mobile/` follows it an
 - **Sign-in dialog:** the privacy notice (once per phone, with an "I understand" button) and then the **Sign in** code box appear as a centred dialog over the map, on phones and laptops. They appear only when a guardian server is there to sign in to. **Sign out** is a button in the panel header while signed in. Scrollbars in the panel and the dialog are thin and quiet.
 - **Theme button:** one button under the follow button cycles System, Light and Dark (icon: monitor, sun, moon). The choice is kept on the phone. System follows the device and is the default. The map darkens through the same `--mapf` token in dark mode.
 - **Panel positions (replaces the two-position sheet in section 4):** minimized (header and chips only), summary (status and facts), and full (adds alerts and the mock buttons). On a phone the grab handle moves between them: a tap goes one step (minimized to summary to full, and full back to summary), and a drag moves the sheet with the finger and changes position after 40 px. On a laptop the panel starts full and a chevron in the header minimizes it. An open SOS block stays visible and can be acknowledged in every position.
-- **Checked:** headless Edge screenshots on 2026-11-23 (phone and laptop layouts, light and dark, mock and live, with a real bot). Not yet on a real phone.
+- **Checked:** headless Edge screenshots on 2026-11-23 (phone and laptop layouts, light and dark, mock and live, with a real bot). On 2026-11-26 the developer confirmed the wearer's location (also with the screen locked) and route learning on a real phone, with no problems.
 - **Not built:** push and installed-app notifications. The contrast values in section 3 have not been measured.
 
 ## 12. Buttons and brand assets (real build)
