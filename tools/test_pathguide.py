@@ -274,6 +274,13 @@ class PathguideToolTest(unittest.TestCase):
         code, out = self.cli("band", "--dry-run")  # a hosted bot: its address is used, no local bot needed
         self.assertEqual((code, "https://example.onrender.com/event" in out), (0, True))
 
+    def test_relay_needs_no_bot_or_settings_and_passes_the_ip(self):
+        code, out = self.cli("relay", "--dry-run", "--ip", "192.168.43.20")
+        self.assertEqual(code, 0)
+        self.assertIn("band_relay.py --ip 192.168.43.20", out)
+        code, out = self.cli("relay", "--dry-run", "--make-clips")
+        self.assertEqual((code, "--make-clips" in out), (0, True))
+
     def test_fake_needs_a_running_bot_and_never_shows_the_key(self):
         free = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
         port = free.server_port

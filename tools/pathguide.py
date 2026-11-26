@@ -619,6 +619,22 @@ def cmd_band(args):
     return subprocess.call(cmd, cwd=ALERTS)
 
 
+def cmd_relay(args):
+    """The wearer's phone noise to the band: vibration and an English voice alert together, local network only. Needs no bot and no settings."""
+    cmd = [sys.executable, "band_relay.py"]
+    if args.make_clips:
+        cmd.append("--make-clips")
+    elif args.ip:
+        cmd += ["--ip", args.ip]
+    if args.dry_run:
+        print("relay:", " ".join(cmd))
+        return 0
+    if not args.make_clips:
+        say(OK, "the relay listens for the wearer's phone on this PC's network and sends vibration and a voice alert to the band. "
+                "The band accepts one client per port: close the Windows app and stop the band command first. Ctrl+C stops it.")
+    return subprocess.call(cmd, cwd=ALERTS)
+
+
 def cmd_send(args):
     if not have_settings(args):
         say(TODO, "no settings yet. Run this command: python tools/pathguide.py setup")
@@ -676,11 +692,15 @@ def main(argv=None):
     bd.add_argument("--ai", action="store_true", help="also look through the band's camera with the local vision model (off by default; a guess)")
     bd.add_argument("--ai-url", default="", help="with --ai: the vision model's address (default http://127.0.0.1:8085)")
     bd.add_argument("--dry-run", action="store_true", help="show the command, and run nothing")
+    rl = sub.add_parser("relay", help="phone noise to the band: vibration and an English voice alert, local network only (needs no bot)")
+    rl.add_argument("--ip", default="", help="the band's IP address (found automatically on the local network if left out)")
+    rl.add_argument("--make-clips", action="store_true", help="make the English voice clips with the Windows voice, then stop")
+    rl.add_argument("--dry-run", action="store_true", help="show the command, and run nothing")
     se = sub.add_parser("send", help="send a demo event to a running bot")
     se.add_argument("what", choices=["sos", "hazard", "battery", "position"])
     se.add_argument("coords", nargs="*", type=float, help="with position: the latitude and the longitude")
     args = p.parse_args(argv)
-    return {"setup": cmd_setup, "check": cmd_check, "start": cmd_start, "fake": cmd_fake, "band": cmd_band, "send": cmd_send}[args.cmd](args)
+    return {"setup": cmd_setup, "check": cmd_check, "start": cmd_start, "fake": cmd_fake, "band": cmd_band, "relay": cmd_relay, "send": cmd_send}[args.cmd](args)
 
 
 if __name__ == "__main__":

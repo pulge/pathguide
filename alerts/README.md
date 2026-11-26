@@ -105,3 +105,7 @@ The wearer may not be able to see the screen, so the phone sets itself up throug
 python tests/test_alert_bot.py
 ```
 Runs 87 end-to-end checks against a fake Telegram API: pairing, device key, SOS acknowledgement, reminders, offline, low battery, hazard events, the guardian app API and codes, and live tracking.
+
+## Band relay (phone noise to the band)
+
+`band_relay.py` (`python tools/pathguide.py relay`) takes a `noise` event from the wearer's phone (`POST /noise` with `crowd` or `spike`) and sends the band a vibration pattern and a short English voice clip at the same time, over the local network only. `fake_phone.py` sends the same event by hand (`python alerts/fake_phone.py crowd`). `python alerts/band_relay.py --make-clips` makes the two voice clips in `alerts/voice_band/` with the Windows voice. It drops a noise alert when the band has just warned about an obstacle, and it never runs beside the Windows app or the band bridge (one client per band port). `python alerts/tests/test_band_relay.py` runs 15 checks against a fake band. Not yet run on a real band. Design: [[0011-native-wearer-listening-app]].
