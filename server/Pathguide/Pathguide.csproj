@@ -44,11 +44,20 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
-    <Content Include="..\BADGEv3\Runtime\**\*" Link="Runtime\%(RecursiveDir)%(Filename)%(Extension)">
+    <Content Include="..\BADGEv3\Runtime\**\*" Link="Runtime\%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('..\BADGEv3\Runtime')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
-    <Content Include="..\BADGEv3\Models\**\*" Link="Models\%(RecursiveDir)%(Filename)%(Extension)">
+    <Content Include="..\BADGEv3\Models\**\*" Link="Models\%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('..\BADGEv3\Models')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <!-- Local dev fallback: copy read-only runtime & models from gitignored Pathguide/win-x64/ when present -->
+    <Content Include="..\..\Pathguide\win-x64\Runtime\**\*" Link="Runtime\%(RecursiveDir)%(Filename)%(Extension)" Condition="!Exists('..\BADGEv3\Runtime') and Exists('..\..\Pathguide\win-x64\Runtime')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\..\Pathguide\win-x64\Models\**\*" Link="Models\%(RecursiveDir)%(Filename)%(Extension)" Condition="!Exists('..\BADGEv3\Models') and Exists('..\..\Pathguide\win-x64\Models')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>

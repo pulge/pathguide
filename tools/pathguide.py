@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""PathGuide helper: set up, check and start the alert bot, guardian app and native listening app.
+"""PathGuide helper: set up, check and start the alert bot, guardian app, native listening app and Windows C# desktop server.
 
-    python tools/pathguide.py setup                       # first time, and after pulling updates (web + native + voice clips)
+    python tools/pathguide.py setup                       # first time, and after pulling updates (web + native + C# desktop server)
     python tools/pathguide.py setup --android             # also build and install the Android dev app on a USB phone
     python tools/pathguide.py check                       # is everything ready? is the right bot running?
-    python tools/pathguide.py start                       # the bot, which also serves the guardian web app
-    python tools/pathguide.py start --native              # one command: bot + guardian app + PC noise relay + Expo dev server
+    python tools/pathguide.py start                       # bot + guardian app + Windows C# desktop server (on Windows)
+    python tools/pathguide.py start --native              # one command: bot + guardian app + PC noise relay + Expo dev server + C# server
     python tools/pathguide.py start --fake-device --tunnel   # demo: simulated wearer + an HTTPS link for a phone
+    python tools/pathguide.py server                      # launch only the Windows C# desktop server (Pathguide.exe)
     python tools/pathguide.py fake                        # the simulated wearer, with the keyboard: s o b h q
     python tools/pathguide.py send sos|hazard|battery     # trigger a demo event on a running bot
     python tools/pathguide.py send position 14.61 121.05  # put the simulated wearer at a latitude and longitude
@@ -35,6 +36,10 @@ REPO = Path(__file__).resolve().parents[1]
 ALERTS = REPO / "alerts"
 MOBILE = REPO / "mobile"
 NATIVE = REPO / "native"
+SERVER_DIR = REPO / "server" / "Pathguide"
+SERVER_PROJ = SERVER_DIR / "Pathguide.csproj"
+BADGEV3_DIR = REPO / "server" / "BADGEv3"
+SERVER_EXE = SERVER_DIR / "bin" / "x64" / "Debug" / "net8.0-windows10.0.19041.0" / "win-x64" / "Pathguide.exe"
 VOICE_BAND = ALERTS / "voice_band"
 RELAY_PORT = 8790
 DEFAULT_CONFIG = ALERTS / "config.json"
@@ -559,6 +564,93 @@ def node_ok():
     return major >= 20, f"Node.js {version}" + ("" if major >= 20 else " is too old: version 20 or newer is needed")
 
 
+def server_present():
+    return SERVER_PROJ.is_file()
+
+
+def dotnet_ok():
+    if os.name != "nt":
+        return False, "Windows C# desktop server runs on Windows x64 only"
+    dotnet = shutil.which("dotnet")
+    if not dotnet:
+        return False, ".NET SDK 8.0 or newer is not installed (needed to build the Windows C# desktop server): dotnet.microsoft.com/download/dotnet/8.0"
+    try:
+        res = subprocess.run([dotnet, "--list-sdks"], capture_output=True, text=True, timeout=15)
+        versions = re.findall(r"^(\d+\.\d+\.\d+[^\s]*)", res.stdout or "", re.M)
+        if not versions:
+            ver = subprocess.run([dotnet, "--version"], capture_output=True, text=True, timeout=15).stdout.strip()
+            versions = [ver] if ver else []
+    except (OSError, subprocess.SubprocessError):
+        return False, "dotnet was found but failed to report its SDK version"
+    best = max(versions, key=lambda v: tuple(int(p) for p in re.findall(r"\d+", v)[:3])) if versions else ""
+    major = int(best.split(".")[0]) if best and best.split(".")[0].isdigit() else 0
+    return major >= 8, (f".NET SDK {best} (builds the Windows C# desktop server)" if major >= 8 else
+                        f".NET SDK {best or 'unknown'} is too old: .NET SDK 8.0 or newer is needed (dotnet.microsoft.com/download/dotnet/8.0)")
+
+
+def server_is_built():
+    return SERVER_EXE.is_file()
+
+
+def server_source_paths():
+    if not SERVER_DIR.exists():
+        return []
+    top_files = [p for p in SERVER_DIR.iterdir() if p.is_file() and p.suffix.lower() in (".cs", ".xaml", ".csproj", ".manifest")]
+    return top_files + [SERVER_DIR / "Assets", BADGEV3_DIR]
+
+
+def server_is_stale():
+    if not server_is_built():
+        return True
+    return newest_mtime(server_source_paths()) > SERVER_EXE.stat().st_mtime
+
+
+def server_runtime_models_ready():
+    """Return (runtime_ok, models_ok) for llama-server.exe and SmolVLM GGUF models."""
+    roots = [SERVER_EXE.parent, BADGEV3_DIR, REPO / "Pathguide" / "win-x64"]
+    runtime_ok = any((r / "Runtime" / "llama.cpp-vulkan" / "llama-server.exe").is_file() for r in roots)
+    models_ok = any((r / "Models").is_dir() and any((r / "Models").glob("*.gguf")) for r in roots)
+    return runtime_ok, models_ok
+
+
+def build_windows_server():
+    dotnet = shutil.which("dotnet")
+    if not dotnet:
+        say(WARN, ".NET SDK was not found. Install .NET 8.0 SDK or newer from dotnet.microsoft.com/download/dotnet/8.0, then run setup again.")
+        return False
+    say(TODO, "dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64")
+    return subprocess.run([dotnet, "build", str(SERVER_PROJ), "-p:Platform=x64"], cwd=REPO).returncode == 0
+
+
+def setup_windows_server(cfg, env):
+    """Ensure alert-bot.json matches .env, check .NET SDK, build Pathguide.exe when stale, and check AI runtime/models."""
+    if os.name != "nt" or not server_present():
+        return True
+    ok = True
+    state = windows_app_state(cfg)
+    if state is None or state[0] != OK:
+        mark, text = write_windows_app(cfg, env)
+        say(mark, text)
+        ok = ok and mark != WARN
+    good, text = dotnet_ok()
+    if not good:
+        say(WARN, text)
+        return False
+    if server_is_stale():
+        ok = build_windows_server() and ok
+    built_ok = server_is_built() and not server_is_stale()
+    say(OK if built_ok else WARN,
+        "the Windows C# desktop server is built and up to date (Pathguide.exe)" if built_ok else
+        "the Windows C# desktop server could not be built")
+    rt_ok, mdl_ok = server_runtime_models_ready()
+    if rt_ok and mdl_ok:
+        say(OK, "local AI runtime and SmolVLM models are ready (llama-server.exe + GGUF)")
+    else:
+        missing = " and ".join([name for flag, name in ((rt_ok, "Runtime/"), (mdl_ok, "Models/")) if not flag])
+        say(TODO, f"local AI {missing} not found in server/BADGEv3/ or Pathguide/win-x64/ (the desktop window opens, but SmolVLM AI needs those files copied from the team's Pathguide build)")
+    return ok and built_ok
+
+
 # ---------------------------------------------------------------- commands
 def cmd_setup(args):
     ok = True
@@ -570,6 +662,12 @@ def cmd_setup(args):
     good, text = node_ok()
     say(OK if good else WARN, text)
     ok = ok and good
+    want_server = os.name == "nt" and server_present() and not getattr(args, "no_server", False)
+    if want_server:
+        dn_ok, dn_text = dotnet_ok()
+        say(OK if dn_ok else (TODO if args.no_build else WARN), dn_text)
+        if not args.no_build:
+            ok = ok and dn_ok
 
     env_path = Path(args.env)
     if not env_path.exists():
@@ -643,6 +741,8 @@ def cmd_setup(args):
         else:
             say(TODO, "the native listening app is not installed yet. Run this command: python tools/pathguide.py setup")
             ok = False
+    if want_server and not args.no_build:
+        ok = setup_windows_server(cfg, env) and ok
 
     state = probe(cfg.get("listen_port", 8787))
     if state == "old":
@@ -650,12 +750,14 @@ def cmd_setup(args):
     print()
     if ok:
         if native_present():
-            print("Next (iPhone or Android via Expo Go):             python tools/pathguide.py start --native")
+            print("Next (bot + C# desktop server + Expo Go):         python tools/pathguide.py start --native")
             if native_apk_path().is_file():
                 print("Next (Android dev build APK — background mode):   python tools/pathguide.py start --native --dev-client")
             else:
                 print("Next (Android USB dev build — background mode):   python tools/pathguide.py setup --android")
-            print("Next (web app + bot only):                        python tools/pathguide.py start")
+            print("Next (bot + web app + C# desktop server):         python tools/pathguide.py start")
+            if os.name == "nt" and server_present():
+                print("Next (Windows C# desktop server only):            python tools/pathguide.py server")
         else:
             print("Next: python tools/pathguide.py start")
     else:
@@ -695,6 +797,17 @@ def cmd_check(args):
     if app_state:
         say(*app_state)
         bad += app_state[0] == WARN
+    if os.name == "nt" and server_present():
+        dn_ok, dn_text = dotnet_ok()
+        say(OK if dn_ok else TODO, dn_text)
+        srv_built = server_is_built()
+        say(OK if srv_built and not server_is_stale() else TODO,
+            "the Windows C# desktop server is built and up to date (Pathguide.exe)" if srv_built and not server_is_stale() else
+            "the Windows C# desktop server is missing or older than its source. Run this command: python tools/pathguide.py setup")
+        rt_ok, mdl_ok = server_runtime_models_ready()
+        say(OK if (rt_ok and mdl_ok) else TODO,
+            "local AI runtime and SmolVLM models are ready (llama-server.exe + GGUF)" if (rt_ok and mdl_ok) else
+            "local AI Runtime/ or Models/ not found in server/BADGEv3/ or Pathguide/win-x64/ (copy from the team's Pathguide build for SmolVLM)")
     say(OK if (FIRMWARE_DIR / "secrets.h").exists() else TODO,
         "firmware secrets.h exists (the band's Wi-Fi)" if (FIRMWARE_DIR / "secrets.h").exists() else "firmware secrets.h is missing. Put the Wi-Fi name and password in .env (PATHGUIDE_WIFI_SSID and PATHGUIDE_WIFI_PASSWORD), then run this command: python tools/pathguide.py setup --firmware")
     say(OK if shutil.which("cloudflared") else TODO, "cloudflared is installed (for a phone link)" if shutil.which("cloudflared") else "cloudflared is not installed (only needed for --tunnel)")
@@ -756,15 +869,24 @@ class Children:
         return proc
 
     def stop(self):
-        for _, proc in self.procs:
+        for label, proc in self.procs:
             if proc.poll() is None:
-                proc.terminate()
+                if os.name == "nt" and label == "server":
+                    # Graceful tree close lets WinUI's Closed handler stop child llama-server.exe cleanly
+                    subprocess.run(["taskkill", "/T", "/PID", str(proc.pid)],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                else:
+                    proc.terminate()
         deadline = time.time() + 5
-        for _, proc in self.procs:
+        for label, proc in self.procs:
             try:
                 proc.wait(timeout=max(0.1, deadline - time.time()))
             except subprocess.TimeoutExpired:
-                proc.kill()
+                if os.name == "nt" and label == "server":
+                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                else:
+                    proc.kill()
 
 
 def cmd_start(args):
@@ -791,14 +913,20 @@ def cmd_start(args):
     tunnel_cmd = [tunnel, "tunnel", "--url", f"http://127.0.0.1:{port}", "--no-autoupdate"] if tunnel else None
     want_native = getattr(args, "native", False)
     want_dev_client = getattr(args, "dev_client", False)
-    want_relay = getattr(args, "relay", False) or want_native
+    want_explicit_relay = getattr(args, "relay", False)
+    want_relay = want_explicit_relay or want_native
     band_ip = (getattr(args, "band_ip", "") or "").strip()
     want_fake_band = want_relay and not band_ip and (getattr(args, "fake_band", False) or args.fake_device)
     fake_band_cmd = [sys.executable, "fake_band.py"] if want_fake_band else None
     relay_ip = "127.0.0.1" if want_fake_band else band_ip
-    relay_cmd = [sys.executable, "band_relay.py"] + (["--ip", relay_ip] if relay_ip else []) if want_relay else None
     npm = (shutil.which("npm") or shutil.which("npm.cmd")) if want_native else None
     native_cmd = ([npm, "run", "start:dev"] if want_dev_client else [npm, "start"]) if (want_native and npm and native_present()) else None
+    want_server = os.name == "nt" and server_present() and not getattr(args, "no_server", False)
+    server_cmd = [str(SERVER_EXE)] if (want_server and server_is_built()) else None
+    # When Pathguide.exe is running for a real band without explicit standalone relay/band-ip/fake-band,
+    # Pathguide.exe owns BOTH the ESP32-S3 band ports (10000/10001) and the phone noise relay (port 8790).
+    server_owns_relay = bool(server_cmd) and want_relay and not want_explicit_relay and not want_fake_band and not band_ip
+    relay_cmd = [sys.executable, "band_relay.py"] + (["--ip", relay_ip] if relay_ip else []) if (want_relay and not server_owns_relay) else None
     lan_bot = want_native and cfg.get("auth_mode", "auto") != "off" and cfg.get("listen_host", "127.0.0.1") in ("127.0.0.1", "localhost")
     bot_env = {}
     if lan_bot:
@@ -817,15 +945,22 @@ def cmd_start(args):
         if want_fake_band:
             print("fake bnd:", " ".join(fake_band_cmd), "(in alerts/)")
         if want_relay:
-            print("relay:   ", " ".join(relay_cmd), "(in alerts/)")
+            if server_owns_relay:
+                print(f"relay:    built into Pathguide.exe on port {RELAY_PORT} (single ESP32 band owner)")
+            else:
+                print("relay:   ", " ".join(relay_cmd), "(in alerts/)")
         if want_native:
             print("native:  ", " ".join(native_cmd) + " (in native/)" if native_cmd else "native/ or npm not ready")
+        if want_server:
+            print("server:  ", str(SERVER_EXE.relative_to(REPO)) if server_cmd else "Pathguide.exe not built yet (Run this command: python tools/pathguide.py setup)")
         return 0
     if args.tunnel and not tunnel:
         say(WARN, "cloudflared is not installed, so no phone link. Install it, or leave out --tunnel.")
     if want_native and not native_deps_ready():
         say(TODO, "the native listening app is not set up yet. Run this command: python tools/pathguide.py setup")
         return 1
+    if want_server and not server_cmd:
+        say(TODO, "the Windows C# desktop server is not built yet; starting without it. Run this command: python tools/pathguide.py setup")
 
     kids = Children()
     urls = []
@@ -863,6 +998,14 @@ def cmd_start(args):
                 **({"EXPO_PUBLIC_PC_IP": pc_ip} if pc_ip else {}),
             }
             kids.start("native", native_cmd, NATIVE, report=report, extra_env=native_env)
+        if server_cmd:
+            server_env = {
+                "PATHGUIDE_BOT_URL": f"http://127.0.0.1:{port}",
+                "PATHGUIDE_DEVICE_KEY": cfg.get("device_key", ""),
+                "PATHGUIDE_RELAY_PORT": str(RELAY_PORT),
+                **({"PATHGUIDE_DISABLE_NOISE_RELAY": "1"} if relay_cmd else {}),
+            }
+            kids.start("server", server_cmd, SERVER_EXE.parent, report=report, extra_env=server_env)
         if tunnel_cmd:
             kids.start("tunnel", tunnel_cmd, REPO, on_line=lambda ln: urls.append(m.group(0)) if (m := TUNNEL_URL.search(ln)) else None, report=report)
             for _ in range(60):
@@ -907,6 +1050,14 @@ def cmd_start(args):
             print(f" Phone relay URL:   {addr}   (auto-filled in the phone app; editable)")
             if want_fake_band:
                 print(" Band mode:         [SIMULATED BAND] local fake band on 127.0.0.1 (no real band)")
+        if server_cmd:
+            if server_owns_relay:
+                print(f" Desktop server:    {OK} Pathguide.exe launched (SmolVLM AI + Response Log + BotNotifier + Phone Relay :{RELAY_PORT})")
+                print(" Single band owner: click Connect ESP32 in Pathguide.exe — all AI, voice, phone noise & Guardian alerts share it")
+            else:
+                print(f" Desktop server:    {OK} Pathguide.exe launched (SmolVLM AI + Response Log + BotNotifier)")
+                if want_relay and not want_fake_band:
+                    print(" Band port note:    standalone band_relay.py owns port 8790; ESP32 accepts one client per port")
         expo_url = ""
         if want_native:
             if want_dev_client:
@@ -926,7 +1077,7 @@ def cmd_start(args):
         if want_native and not want_dev_client and pc_ip:
             print(f"\nScan with iPhone Camera or Android Expo Go -> {expo_url}\n")
             print_expo_qr(expo_url)
-        while all(p.poll() is None for label, p in kids.procs if label not in ("fake", "fake-band", "relay", "native")):
+        while all(p.poll() is None for label, p in kids.procs if label not in ("fake", "fake-band", "relay", "native", "server")):
             time.sleep(1)
         say(WARN, "a process stopped; shutting down")
     except KeyboardInterrupt:
@@ -935,6 +1086,42 @@ def cmd_start(args):
     finally:
         kids.stop()
     return 0
+
+
+def cmd_server(args):
+    """Build (if needed) and launch only the Windows C# desktop server (Pathguide.exe)."""
+    if os.name != "nt":
+        say(WARN, "the Windows C# desktop server runs on Windows x64 only")
+        return 1
+    if not server_present():
+        say(WARN, f"{SERVER_PROJ.relative_to(REPO)} was not found")
+        return 1
+    if args.dry_run:
+        if args.build or server_is_stale():
+            print("build:   dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64")
+        print("server: ", str(SERVER_EXE.relative_to(REPO)))
+        return 0
+    if args.build or server_is_stale():
+        good, text = dotnet_ok()
+        if not good:
+            say(WARN, text)
+            return 1
+        if not build_windows_server():
+            return 1
+    if not server_is_built():
+        say(WARN, "Pathguide.exe was not found after build. Run this command: python tools/pathguide.py setup")
+        return 1
+    say(OK, f"launching {SERVER_EXE.relative_to(REPO)} (close the window or press Ctrl+C to stop)")
+    kids = Children()
+    try:
+        proc = kids.start("server", [str(SERVER_EXE)], SERVER_EXE.parent)
+        return proc.wait()
+    except KeyboardInterrupt:
+        print()
+        say(OK, "stopping")
+        return 0
+    finally:
+        kids.stop()
 
 
 def cmd_fake(args):
@@ -1059,12 +1246,13 @@ def main(argv=None):
     p.add_argument("--env", default=str(ENV_FILE), help="path to the .env file (default: .env in the repository folder)")
     p.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to an older config.json, still read if present (default: alerts/config.json)")
     sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("setup", help="check tools, create or complete .env, install and build the web and native apps")
+    s = sub.add_parser("setup", help="check tools, create or complete .env, install and build the web, native and C# desktop apps")
     s.add_argument("--bot-token", help="optional BotFather token for Telegram alerts (default: local-only mode without Telegram)")
     s.add_argument("--telegram", action="store_true", help="set or update the optional Telegram BotFather token")
     s.add_argument("--no-telegram", action="store_true", help="skip the optional Telegram prompt (default: local-only mode)")
-    s.add_argument("--no-build", action="store_true", help="skip npm install and the web and native app builds")
+    s.add_argument("--no-build", action="store_true", help="skip npm install, dotnet build, and the web, native and desktop app builds")
     s.add_argument("--no-native", action="store_true", help="skip native/ packages, voice clips and Android prebuild")
+    s.add_argument("--no-server", action="store_true", help="skip building the Windows C# desktop server (Pathguide.exe)")
     s.add_argument("--android", action="store_true", help="also build and install the Android development app onto a USB phone or emulator")
     s.add_argument("--expo-login", action="store_true", help="sign in to Expo CLI in your browser (needed if Expo Go on your phone is signed in)")
     s.add_argument("--expo-register", action="store_true", help="open Expo account sign-up in your browser, then sign in to Expo CLI")
@@ -1074,17 +1262,21 @@ def main(argv=None):
     s.add_argument("--force", action="store_true", help="with --firmware: replace an existing secrets.h")
     ck = sub.add_parser("check", help="report what is ready and what is running")
     ck.add_argument("--no-network", action="store_true", help="do not ask Telegram whether the bot token works")
-    st = sub.add_parser("start", help="start the bot (which serves the guardian app), and optionally the native relay and dev server")
+    st = sub.add_parser("start", help="start the bot (guardian app), Windows C# desktop server, and optionally the native relay and dev server")
     st.add_argument("--verbose", action="store_true", help="show every line from the phone link, relay, native server and simulated wearer")
     st.add_argument("--fake-device", action="store_true", help="also run the simulated wearer")
     st.add_argument("--tunnel", action="store_true", help="also open a temporary HTTPS link for a phone (needs cloudflared)")
     st.add_argument("--relay", action="store_true", help="also start the local PC noise relay for the native listening app (port 8790)")
     st.add_argument("--native", action="store_true", help="also start the PC noise relay and Expo Go dev server (prints QR code for iPhone/Android)")
+    st.add_argument("--no-server", action="store_true", help="do not launch the Windows C# desktop server (Pathguide.exe)")
     st.add_argument("--fake-band", action="store_true", help="with --relay or --native: simulate the ESP32 band locally when you have no band on hand")
     st.add_argument("--dev-client", action="store_true", help="with --native: run Expo in custom dev-client mode for the installed Android APK")
     st.add_argument("--band-ip", default="", help="with --relay or --native: the band's IP address (found automatically if left out)")
     st.add_argument("--no-telegram", action="store_true", help="start in local-only mode without connecting to Telegram (even if .env has a token)")
     st.add_argument("--dry-run", action="store_true", help="show what would run, and change nothing")
+    sv = sub.add_parser("server", help="build (if needed) and launch only the Windows C# desktop server (Pathguide.exe)")
+    sv.add_argument("--build", action="store_true", help="force a dotnet build before launching")
+    sv.add_argument("--dry-run", action="store_true", help="show the command, and run nothing")
     fk = sub.add_parser("fake", help="run the simulated wearer in this window (keys: s o b h q)")
     fk.add_argument("--interval", type=float, default=5, help="seconds between heartbeats (default 5)")
     fk.add_argument("--dry-run", action="store_true", help="show the command, and run nothing")
@@ -1103,7 +1295,7 @@ def main(argv=None):
     cd = sub.add_parser("code", help="generate a Guardian phone sign-in code (PG-XXXX) or Wearer setup code without Telegram")
     cd.add_argument("--wearer", action="store_true", help="generate a 6-digit Wearer setup code instead of a PG-XXXX Guardian sign-in code")
     args = p.parse_args(argv)
-    return {"setup": cmd_setup, "check": cmd_check, "start": cmd_start, "fake": cmd_fake, "band": cmd_band, "relay": cmd_relay, "send": cmd_send, "code": cmd_code}[args.cmd](args)
+    return {"setup": cmd_setup, "check": cmd_check, "start": cmd_start, "server": cmd_server, "fake": cmd_fake, "band": cmd_band, "relay": cmd_relay, "send": cmd_send, "code": cmd_code}[args.cmd](args)
 
 
 if __name__ == "__main__":

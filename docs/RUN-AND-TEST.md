@@ -27,16 +27,16 @@ related:
 
 ## Start here: ten minutes, one PC
 
-You need Windows with **Python 3.9+** and **Node.js 20+**, internet (for Telegram and the map), and a phone with Telegram.
+You need Windows with **Python 3.9+**, **Node.js 20+**, and **.NET 8.0 SDK+** (for the Windows C# desktop server), internet (for Telegram and the map), and a phone with Telegram.
 
 1. In Telegram, send `/newbot` to **@BotFather**, follow the prompts, and keep the token it gives you.
-2. From the repository folder, run the setup. It creates `.env`, asks for the token (typing is hidden), generates a pair code and a device key, installs and builds the guardian app, and checks the tools.
+2. From the repository folder, run the setup. It checks Python, Node.js and .NET SDK, creates `.env`, writes `alert-bot.json`, builds the guardian app, sets up `native/`, and builds the Windows C# desktop server (`Pathguide.exe`).
 
    ```powershell
    python tools/pathguide.py setup
    ```
 
-3. Start the bot with a simulated wearer. It prints a summary box that says whether Telegram is connected, how many caregivers are paired and whether the app is served.
+3. Start the bot with a simulated wearer (on Windows this also launches `Pathguide.exe`; add `--no-server` to skip it). It prints a summary box for Telegram, caregivers, the app and the desktop server.
 
    ```powershell
    python tools/pathguide.py start --fake-device
@@ -65,10 +65,10 @@ Set by `PATHGUIDE_AUTH_MODE` in `.env`. The default, `auto`, asks for a code onl
 | Check | Command | Expected last lines | Needs |
 |---|---|---|---|
 | Alert bot, guardian API, admin, sign-in modes, settings | `python alerts/tests/test_alert_bot.py` | `Ran 87 tests` and `OK` | Python |
-| The helper script | `python tools/test_pathguide.py` | `Ran 31 tests` and `OK` | Python |
+| The helper script | `python tools/test_pathguide.py` | `Ran 36 tests` and `OK` | Python |
 | The guardian app's own logic | `cd mobile; npm test` | `pass 9`, `fail 0` | Node 24 |
 | Guardian app in a browser: login, admin tabs, sign-out, and local mode | `python tools/e2e/guardian_flow.py` | `104 passed, 0 failed` | the app built (`setup` does it), Edge or Chrome |
-| The Windows app's connector against the real bot | `python tools/e2e/notifier_check.py` | `20 passed, 0 failed` | the .NET SDK |
+| The Windows app's connector, noise relay & response log | `python tools/e2e/notifier_check.py`; `python tools/e2e/response_log_check.py` | `20 passed, 0 failed` and `24 passed, 0 failed` | the .NET SDK |
 | A real tunnel does not get the "this computer" rule | `python tools/e2e/tunnel_check.py` | `PASS: the tunnel is treated as another computer` | internet, `cloudflared` (optional) |
 | Firmware compiles | the `arduino-cli compile` command in section 3 | exit code `0` | Arduino CLI |
 | Hotspot-off obstacle vibration | by hand, section 4 | the motor pulses at about 1 m | the band |
@@ -101,20 +101,20 @@ How a setting is chosen, strongest first: a real environment variable, then `.en
 ### The helper script
 
 ```powershell
-python tools/pathguide.py setup                          # first time, and after pulling updates
-python tools/pathguide.py setup --windows-app --firmware # also write the Windows app's alert-bot.json and the firmware's secrets.h
-python tools/pathguide.py check                          # is everything ready? is the RIGHT bot running? does Telegram accept the token?
-python tools/pathguide.py start                          # the bot, which also serves the app
+python tools/pathguide.py setup                          # first time, and after pulling updates (web + native + C# desktop server)
+python tools/pathguide.py setup --windows-app --firmware # also write alert-bot.json and firmware/pathguide/secrets.h (--no-server skips C# build)
+python tools/pathguide.py check                          # is everything ready? .NET SDK, Pathguide.exe, bot, and Telegram
+python tools/pathguide.py start                          # bot + guardian app + Windows C# desktop server (--no-server skips Pathguide.exe)
 python tools/pathguide.py start --fake-device --tunnel   # plus a simulated wearer and an HTTPS link for a phone
-python tools/pathguide.py fake                           # the simulated wearer in this window; keys: s o b h q
-python tools/pathguide.py send sos                       # also: hazard, battery (one demo event to a running bot)
+python tools/pathguide.py server                         # launch only the Windows C# desktop server (Pathguide.exe; builds if stale)
+python tools/pathguide.py send sos                       # also: hazard, battery (or `python tools/pathguide.py fake` for interactive keys)
 ```
 
-- **setup** checks Python and Node, creates `.env` if it is missing (copying an older `alerts/config.json`, and asking for the BotFather token), fills in only the blanks (a random device key and a 6-digit pair code; the public example values `482193` and `change-this-...` count as blanks), then runs `npm install` and `npm run build` only when needed. It never prints your token or device key and never overwrites a value you set.
-- **check** says what is ready and what runs on port 8787, whether the Windows app's key matches the bot's, and whether Telegram accepts the token (`--no-network` skips that). It spots an **old** bot (one started before an update) and prints the command to stop it.
-- **start** refuses to start next to an old bot, starts the bot, optionally the simulated wearer and a temporary phone link, prints a summary box (Telegram, caregivers, app, sign-in mode, addresses), hides the noisy lines from the link and the wearer (`--verbose` shows them) and adds a pointer to Troubleshooting under known problems. Ctrl+C stops everything it started.
-- **fake** runs the simulated wearer so its keys work: `s` SOS, `o` offline and back, `b` low battery, `h` obstacle hazard, `q` quit. Press Enter after each.
-- **After an update:** run `setup` (it rebuilds the app if the source changed), then stop and restart the bot. Python does not reload code, so a bot that is already running keeps the old version.
+- **setup** checks Python, Node.js and .NET 8+ SDK, creates `.env` if missing, fills in blank keys, syncs `%LOCALAPPDATA%\Pathguide\alert-bot.json`, runs `npm install`/`npm run build` for `mobile/` and `native/`, and builds `server/Pathguide/Pathguide.csproj` (`Pathguide.exe`) on Windows unless `--no-server` or `--no-build` is passed. It never prints secrets or overwrites values you set.
+- **check** reports what is ready on port 8787, `.NET SDK` and `Pathguide.exe` build status, local AI `Runtime/` + `Models/`, whether `alert-bot.json` matches `.env`, and Telegram (`--no-network` skips that). It spots an **old** bot and prints the stop command.
+- **start** refuses to start next to an old bot, starts the bot, launches `Pathguide.exe` on Windows (unless `--no-server` is passed), optionally starts the simulated wearer, phone relay, native Expo server and tunnel, and prints a summary box. Ctrl+C stops everything it started (including `Pathguide.exe` and child `llama-server.exe`).
+- **server** builds (if stale or `--build`) and launches only the Windows C# desktop server (`Pathguide.exe`). **fake** runs the interactive simulated wearer (`s` SOS, `o` offline, `b` low battery, `h` hazard, `q` quit).
+- **After an update:** run `setup` (rebuilds web, native and C# server if their sources changed), then stop and restart with `start`. Python does not reload code, so a bot already running keeps the old version.
 
 ## 1. Run the first test on your PC
 
@@ -206,25 +206,25 @@ If the fake device prints `FAILED 401`, see Troubleshooting T5. If heartbeats su
 
 ## 5. Build the Windows desktop server
 
-The x64 WinUI project targets .NET 8 on Windows. The original ten files are preserved in Git tag `server-intake-20261123`. The active project keeps one copy of the byte-identical main-window code-behind. Ask the team for the following from their working PC, preserving the directory layout.
+The x64 WinUI project targets .NET 8 on Windows (install **.NET 8.0 SDK or newer**). The original ten files are preserved in Git tag `server-intake-20261123` and `backups/server-before-refactor-20261126-090242/`. On 2026-11-26, all eight missing `BADGEv3` service files and UI assets were recovered from the read-only `Pathguide/win-x64/Pathguide.dll` into `server/BADGEv3/` and `server/Pathguide/Assets/` (discrepancies `D-1`–`D-6` recorded in [[REFACTOR]]), and the **Real-Time Response Log** (`ResponseSessionLogger.cs` + **Export CSV**) was added.
 
-| Destination in this repo | Required handoff |
+| Destination in this repo | Status |
 |---|---|
-| `server/Pathguide/Assets/` | Original assets, including `Pathguide.ico` and `BrandLogo.png` |
-| `server/BADGEv3/` | `SmolVlmClient.cs`, `SmolVlmServer.cs`, `VoiceAnnouncer.cs`, `NavigationGuardrails.cs` |
-| `server/BADGEv3/Streaming/` | `StreamClient.cs`, `Esp32AudioClient.cs`, `Esp32LidarClient.cs`, `StoplightWifiClient.cs` |
-| `server/BADGEv3/Runtime/` and `server/BADGEv3/Models/` | Matching runtime and model files for inference, or the team's exact versions and setup instructions |
+| `server/Pathguide/Assets/` | Restored (`Pathguide.ico` and `BrandLogo.png`) |
+| `server/BADGEv3/` | Restored (`SmolVlmClient.cs`, `SmolVlmServer.cs`, `VoiceAnnouncer.cs`, `NavigationGuardrails.cs`) |
+| `server/BADGEv3/Streaming/` | Restored (`StreamClient.cs`, `Esp32AudioClient.cs`, `Esp32LidarClient.cs`, `StoplightWifiClient.cs`) |
+| `server/BADGEv3/Runtime/` and `Models/` (or gitignored `Pathguide/win-x64/`) | Required locally for SmolVLM2 inference (~1.4 GB, gitignored; `Pathguide.csproj` copies whichever exists) |
 
-Build check on 2026-11-23 with .NET SDK 10.0.400 reached compilation and reported CS2001 for all eight linked C# files, plus WinUI markup compiler error WMC9999. Recheck the markup error once the source and assets are restored. From the repository root on Windows, build the project; after a successful build, launch the desktop window.
+**Recommended:** `python tools/pathguide.py setup` checks the .NET SDK, syncs `alert-bot.json`, and builds `Pathguide.exe` automatically; `python tools/pathguide.py start` (and `start --native`) launches it automatically (`--no-server` skips it), or run `python tools/pathguide.py server` for the desktop app alone. Direct .NET commands from the repo root also work:
 
 ```powershell
 dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64
 dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x64
 ```
 
-The client's compiled app arrived on 2026-11-24 in the ignored `Pathguide/` folder (read-only reference): it holds the models, the llama.cpp runtime and the assets, but no source, so it does not replace the `.cs` rows above, and it cannot take our hook patch. On a complete installation, start the local AI and check one saved image first. With the PC and band on the same hotspot, check a camera frame, a valid LiDAR reading and an audible alert from the band. Repeat after a hotspot interruption. The simulated wearer in section 2 only supplies caregiver events. Use [[PROTOCOL]] and [[TESTING]] for the wearable checks.
+Build check on 2026-11-26 with .NET SDK 10.0.400 succeeded with **0 warnings, 0 errors**, producing runnable `Pathguide.exe` with `Assets/`, `Runtime/llama.cpp-vulkan/llama-server.exe`, and `Models/SmolVLM*-Q8_0.gguf`, and `python tools/e2e/response_log_check.py` passed (**24/24**, covering the response log and built-in `:8790` phone noise relay). On a complete installation, start the local AI, verify one saved image, and check live camera, LiDAR, voice, flashlight, phone-noise relay and stoplight equivalence on the real ESP32-S3 band + ESP32-C3 stoplight (still pending hardware test). Use [[PROTOCOL]] and [[TESTING]] for the wearable checks.
 
-**Connecting the desktop app to the bot (caregiver alerts):** `server/Pathguide/BotNotifier.cs` is the connector and `server/Pathguide/alert-bot-hooks.patch` adds its five hook lines to the window code. Run `python tools/pathguide.py setup --windows-app` to write the app's `alert-bot.json`, then `git apply server/Pathguide/alert-bot-hooks.patch`. Full steps, what is sent today and what is not: [[INTEGRATION]]. The band's Wi-Fi and the app hook-up in one short list: [[DEMO-KIT]], "Next: connect the real band". Without their files you can still connect the band to the bot with `python tools/pathguide.py band` (heartbeat and obstacle warnings only; the camera, voice and AI stay in the desktop app). The connector is tested on its own against the real bot (`python tools/e2e/notifier_check.py`); the hooks have not yet been built into the app, because the build waits for the files above.
+**Connecting the desktop app to the bot & phone noise relay:** `BotNotifier.cs` (`notifier_check.py` **20/20**) and `NoiseRelayServer.cs` (TCP `8790`, same `/health` + `/noise` contract as `band_relay.py`, obstacle-priority enforced) are now **wired directly into `MainWindow.xaml.cs`**. `python tools/pathguide.py setup` writes `%LOCALAPPDATA%\Pathguide\alert-bot.json` automatically on Windows, and `python tools/pathguide.py start --native` delegates port `8790` to `Pathguide.exe` so clicking **Connect ESP32** once shares the single physical band across AI, voice, auto-flashlight, response logs, phone mic alerts, and Guardian heartbeat/obstacle alerts with zero port conflict. Full details: [[INTEGRATION]] and [[DEMO-KIT]].
 
 ## 6. Run the guardian app
 

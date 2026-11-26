@@ -2,6 +2,7 @@ using System.Diagnostics;
 using BADGEv3;
 using BADGEv3.Streaming;
 using Microsoft.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -20,6 +21,15 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
     private readonly SmolVlmServer _server = new();
     private SmolVlmClient? _client;
     private readonly VoiceAnnouncer _voice = new();
+    // Caregiver alerts (docs/INTEGRATION.md). Null, and so inert, unless alert-bot.json is set up.
+    private BotNotifier? _bot;
+    // Built-in phone noise relay on TCP 8790 (same API as alerts/band_relay.py) so this app is the single ESP32 band owner.
+    private NoiseRelayServer? _noiseRelay;
+    private long _lastObstacleTick;
+    private readonly ResponseSessionLogger _responseLog = new();
+    private DispatcherQueueTimer? _uptimeTimer;
+    private int _pendingPcmLogSeq;
+    private long _pendingPcmStartTick;
     private readonly CancellationTokenSource _windowCts = new();
     private StreamClient? _streamClient;
     private Esp32AudioClient? _audioClient;
@@ -31,6 +41,9 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
     private int _analysisBusy;
     private int _previewQueued;
     private long _lastEsp32PreviewAt;
+    private long _lastBrightnessCheckAt;
+    private int _brightnessCheckBusy;
+    private volatile bool _flashlightOn;
     private int _analysisIntervalSeconds = 3;
     private int _lidarSafeDistanceCm = 120;
     private string _lidarUnit = "cm";
@@ -40,6 +53,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
     private string _promptText = "Guide the user through the visible path. Prioritize immediate obstructions, hazards, people, and vehicles.";
     private DateTime _lastAnalysis = DateTime.MinValue;
     private DateTime _lastProximityAnalysis = DateTime.MinValue;
+    private DateTime _lastMotorPulse = DateTime.MinValue;
     private byte[]? _latestEsp32Frame;
     private int _latestLidarDistanceCm;
     private volatile string _stoplightState = "ABSENT";
@@ -92,7 +106,24 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             if (_audioClient != null) _audioClient.VolumePercent = percent;
             SavePreferences();
         };
-        ClearButton.Click += (_, _) => ResultsBox.Text = string.Empty;
+        AutoFlashlightToggle.Toggled += async (_, _) =>
+        {
+            SavePreferences();
+            if (!AutoFlashlightToggle.IsOn)
+                await SetFlashlightAsync(false, "Auto flashlight disabled");
+        };
+        ClearButton.Click += (_, _) =>
+        {
+            _responseLog.Clear();
+            ResultsBox.Text = string.Empty;
+            RefreshSessionMetricsUi();
+        };
+        ExportLogButton.Click += async (_, _) => await ExportResponseLogCsvAsync();
+        _uptimeTimer = DispatcherQueue.CreateTimer();
+        _uptimeTimer.Interval = TimeSpan.FromSeconds(1);
+        _uptimeTimer.Tick += (_, _) => RefreshSessionMetricsUi();
+        _uptimeTimer.Start();
+        RefreshSessionMetricsUi();
         ModelCombo.SelectionChanged += (_, _) => SavePreferences();
         BackendCombo.SelectionChanged += (_, _) => SavePreferences();
         CameraNumberBox.ValueChanged += (_, _) => SavePreferences();
@@ -132,7 +163,89 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             if (args.WindowActivationState != WindowActivationState.Deactivated && !_server.IsRunning)
                 await StartAiAsync();
         };
+        _bot = BotNotifier.FromConfig(message => Dispatch(() => SetStatus(message)));
+        StartNoiseRelayIfEnabled();
         Closed += (_, _) => Shutdown();
+    }
+
+    private void StartNoiseRelayIfEnabled()
+    {
+        if (string.Equals(Environment.GetEnvironmentVariable("PATHGUIDE_DISABLE_NOISE_RELAY"), "1", StringComparison.Ordinal))
+            return;
+
+        int relayPort = NoiseRelayServer.DefaultPort;
+        if (int.TryParse(Environment.GetEnvironmentVariable("PATHGUIDE_RELAY_PORT"), out int envPort) && envPort is > 0 and <= 65535)
+            relayPort = envPort;
+
+        var clips = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        byte[]? crowdPcm = VoiceAnnouncer.TrySynthesizePcm("Crowded area.");
+        byte[]? spikePcm = VoiceAnnouncer.TrySynthesizePcm("Loud noise.");
+        if (crowdPcm != null) clips["crowd"] = crowdPcm;
+        if (spikePcm != null) clips["spike"] = spikePcm;
+
+        _noiseRelay = new NoiseRelayServer(
+            isBandConnected: () => _lidarClient?.IsConnected == true,
+            isAudioConnected: () => _audioClient?.IsConnected == true,
+            isObstacleActive: IsRecentObstacleActive,
+            sendMotorAsync: async ms =>
+            {
+                Esp32LidarClient? lidar = _lidarClient;
+                if (lidar == null || !lidar.IsConnected) return false;
+                await lidar.PulseMotorAsync(ms).ConfigureAwait(false);
+                return true;
+            },
+            sendVoiceAsync: async (spoken, pcm) =>
+            {
+                Esp32AudioClient? audio = _audioClient;
+                if (audio?.IsConnected == true)
+                {
+                    await audio.SendPcmAsync(pcm).ConfigureAwait(false);
+                    return true;
+                }
+                if (_voice.Enabled)
+                    _voice.Announce(spoken);
+                return false;
+            },
+            onTriggered: OnPhoneNoiseTriggered,
+            log: msg => Dispatch(() => SetStatus(msg)),
+            clips: clips);
+
+        _noiseRelay.Start(relayPort);
+    }
+
+    private bool IsRecentObstacleActive()
+    {
+        long tick = Volatile.Read(ref _lastObstacleTick);
+        return tick > 0 && Stopwatch.GetElapsedTime(tick).TotalSeconds < NoiseRelayServer.DefaultObstacleHoldSeconds;
+    }
+
+    private void OnPhoneNoiseTriggered(NoiseAlertTriggered alert)
+    {
+        Dispatch(() =>
+        {
+            string patternText = string.Join("+", alert.PatternPulsesMs) + " ms";
+            string channel = alert.VoiceSent
+                ? $"ESP32 speaker + Motor ({patternText})"
+                : VoiceToggle.IsOn
+                    ? $"Windows voice + Motor ({patternText})"
+                    : $"Motor ({patternText})";
+            ResponseLogEntry logEntry = _responseLog.Record(
+                source: $"Phone noise ({alert.Kind})",
+                summary: $"{alert.SpokenText} Motor {patternText}.",
+                responseDurationMs: alert.ServerDurationMs,
+                measurementStart: "POST /noise received on server",
+                measurementEnd: alert.VoiceSent
+                    ? "first motor command & voice PCM sent to band"
+                    : "first motor command sent to band",
+                responseChannel: channel,
+                category: DetectionCategory.Hazard);
+            if (alert.VoiceSent && alert.VoiceMs is double vMs)
+                _responseLog.AttachFirstPcmSent(logEntry.Sequence, (long)Math.Round(vMs));
+
+            ResultsBox.Text = ResponseSessionLogger.FormatEntryBlock(logEntry) + "\r\n" + ResultsBox.Text;
+            RefreshSessionMetricsUi();
+            SetStatus($"Phone noise ({alert.Kind}): motor {alert.MotorMs?.ToString("F1") ?? "--"} ms, voice {alert.VoiceMs?.ToString("F1") ?? "off"} ms (server-only).");
+        });
     }
 
     private AcceleratorMode SelectedBackend => BackendCombo.SelectedIndex switch
@@ -352,6 +465,17 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         if (now - previous >= 50 &&
             Interlocked.CompareExchange(ref _lastEsp32PreviewAt, now, previous) == previous)
             QueuePreview(jpeg, "ESP32");
+        if (AutoFlashlightToggle.IsOn &&
+            now - Interlocked.Read(ref _lastBrightnessCheckAt) >= 500 &&
+            Interlocked.CompareExchange(ref _brightnessCheckBusy, 1, 0) == 0)
+        {
+            Interlocked.Exchange(ref _lastBrightnessCheckAt, now);
+            _ = Task.Run(async () =>
+            {
+                try { await EvaluateAutoFlashlightAsync(jpeg); }
+                finally { Interlocked.Exchange(ref _brightnessCheckBusy, 0); }
+            });
+        }
         TryAnalyzeFrame(jpeg, "ESP32");
     }
 
@@ -373,10 +497,13 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         StopLidar();
         _lidarClient = new Esp32LidarClient();
         _lidarClient.ReadingReceived += OnLidarReading;
+        _lidarClient.FlashlightStateReceived += OnFlashlightStateReceived;
+        _lidarClient.LocalObstacleReceived += OnLocalObstacleReceived;
         _lidarClient.StatusChanged += OnLidarStatus;
         try
         {
             await _lidarClient.ConnectAsync(host, _windowCts.Token);
+            await _lidarClient.SetFlashlightAsync(_flashlightOn && AutoFlashlightToggle.IsOn);
         }
         catch (Exception ex)
         {
@@ -389,9 +516,16 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         }
     }
 
+    private void OnLocalObstacleReceived(ushort distanceCm)
+    {
+        Volatile.Write(ref _lastObstacleTick, Stopwatch.GetTimestamp());
+        _bot?.Hazard("obstacle_close", distanceCm > 0 ? distanceCm : null);
+    }
+
     private void OnLidarReading(LidarReading reading)
     {
         Volatile.Write(ref _latestLidarDistanceCm, reading.IsValid ? reading.DistanceCm : 0);
+        _bot?.Heartbeat();   // the LiDAR link is up: tell the alert bot the wearable is alive (posts at most every 5 s)
         Dispatch(() =>
         {
             string primary = reading.IsValid ? FormatLidarDistance(reading.DistanceCm) : "No target";
@@ -409,32 +543,61 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         });
 
         if (reading.IsValid && reading.DistanceCm <= Volatile.Read(ref _lidarSafeDistanceCm))
+        {
+            Volatile.Write(ref _lastObstacleTick, Stopwatch.GetTimestamp());
             TriggerProximityResponse(reading.DistanceCm);
+        }
     }
 
     private void TriggerProximityResponse(ushort distanceCm)
     {
+        long startTick = Stopwatch.GetTimestamp();
         DateTime now = DateTime.UtcNow;
         if (now - _lastProximityAnalysis < TimeSpan.FromSeconds(10)) return;
         _lastProximityAnalysis = now;
+        _bot?.Hazard("obstacle_close", distanceCm);   // tell caregivers; never waits, never affects the voice warning below
 
         string distance = FormatLidarDistance(distanceCm);
         string conversion = $"{distanceCm / 100d:F2} m • {distanceCm / 30.48d:F1} ft • {FormatWalkingSteps(distanceCm)}";
+        bool espAudioConnected = _audioClient?.IsConnected == true;
+        bool speak = VoiceToggle.IsOn || espAudioConnected;
+        if (speak)
+            _voice.Announce($"Obstacle ahead, {FormatWalkingSteps(distanceCm)} away. Stop.");
+        bool motorRequested = _lidarClient?.IsConnected == true;
+        _ = PulseMotorAsync(650, TimeSpan.FromSeconds(2.0));
+
+        long elapsedMs = (long)Stopwatch.GetElapsedTime(startTick).TotalMilliseconds;
+        string channel = ResponseSessionLogger.DescribeResponseChannel(VoiceToggle.IsOn, espAudioConnected);
+        if (motorRequested) channel += " + Motor (650 ms)";
+        ResponseLogEntry logEntry = _responseLog.Record(
+            source: "LiDAR safety alert",
+            summary: "ACTION: STOP. Camera analysis requested.",
+            responseDurationMs: elapsedMs,
+            measurementStart: "LiDAR reading received on server",
+            measurementEnd: speak ? "safety alert rendered & voice/motor queued" : "safety alert rendered",
+            responseChannel: channel,
+            category: DetectionCategory.Hazard,
+            distanceCm: distanceCm);
+        if (espAudioConnected)
+        {
+            Volatile.Write(ref _pendingPcmLogSeq, logEntry.Sequence);
+            Volatile.Write(ref _pendingPcmStartTick, startTick);
+        }
+
+        string block = ResponseSessionLogger.FormatEntryBlock(
+            logEntry,
+            $"Distance: {distanceCm} cm • {conversion}\r\n");
         Dispatch(() =>
         {
-            ResultsBox.Text = $"[{DateTime.Now:HH:mm:ss}] LiDAR safety alert\r\n" +
-                              $"Distance: {distanceCm} cm • {conversion}\r\n" +
-                              "ACTION: STOP. Camera analysis requested.\r\n\r\n" + ResultsBox.Text;
+            ResultsBox.Text = block + "\r\n" + ResultsBox.Text;
+            RefreshSessionMetricsUi();
         });
-
-        if (VoiceToggle.IsOn || _audioClient?.IsConnected == true)
-            _voice.Announce($"Obstacle very close, {distance}. Stop.");
 
         byte[]? frame = _latestEsp32Frame;
         if (frame == null || Interlocked.CompareExchange(ref _analysisBusy, 1, 0) != 0) return;
 
         _lastAnalysis = now;
-        _ = AnalyzeFrameCoreAsync(frame, $"ESP32 + LiDAR {distance}");
+        _ = AnalyzeFrameCoreAsync(frame, $"ESP32 + LiDAR {distance}", startTick);
     }
 
     private void OnLidarStatus(string status) => Dispatch(() =>
@@ -442,8 +605,64 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         LidarStatusText.Text = status.Replace("LiDAR: ", string.Empty);
     });
 
+    private async Task EvaluateAutoFlashlightAsync(byte[] jpeg)
+    {
+        double brightness;
+        try
+        {
+            using Mat gray = Cv2.ImDecode(jpeg, ImreadModes.Grayscale);
+            if (gray.Empty()) return;
+            brightness = Cv2.Mean(gray).Val0;
+        }
+        catch { return; }
+
+        if (!_flashlightOn && brightness < 42.0)
+        {
+            await SetFlashlightAsync(true, $"Flashlight ON • dark scene ({brightness:F0})");
+            return;
+        }
+        if (_flashlightOn && brightness > 68.0)
+        {
+            await SetFlashlightAsync(false, $"Flashlight OFF • scene bright ({brightness:F0})");
+            return;
+        }
+        Dispatch(() => FlashlightStatusText.Text = $"{(_flashlightOn ? "ON" : "OFF")} • brightness {brightness:F0}");
+    }
+
+    private async Task SetFlashlightAsync(bool enabled, string status)
+    {
+        _flashlightOn = enabled;
+        try
+        {
+            if (_lidarClient != null)
+                await _lidarClient.SetFlashlightAsync(enabled);
+        }
+        catch { }
+        Dispatch(() => FlashlightStatusText.Text = status);
+    }
+
+    private void OnFlashlightStateReceived(bool enabled)
+    {
+        _flashlightOn = enabled;
+        Dispatch(() => FlashlightStatusText.Text = enabled ? "ON • automatic" : "OFF • automatic");
+    }
+
+    private async Task PulseMotorAsync(int milliseconds, TimeSpan minimumInterval)
+    {
+        DateTime now = DateTime.UtcNow;
+        if (now - _lastMotorPulse < minimumInterval) return;
+        _lastMotorPulse = now;
+        try
+        {
+            if (_lidarClient != null)
+                await _lidarClient.PulseMotorAsync(milliseconds);
+        }
+        catch { }
+    }
+
     private void OnStoplightReading(StoplightReading reading)
     {
+        long startTick = Stopwatch.GetTimestamp();
         _stoplightConnected = true;
         string previousState = _stoplightState;
         bool wasPresent = _stoplightPresent;
@@ -473,9 +692,9 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
                     ? ColorHelper.FromArgb(255, 34, 197, 94) : ColorHelper.FromArgb(255, 23, 61, 41));
 
             if (!changed) return;
-            ResultsBox.Text = $"[{DateTime.Now:HH:mm:ss}] Wi-Fi stoplight\r\n" +
-                              $"Signal state: {_stoplightState}\r\n\r\n" + ResultsBox.Text;
-            if (VoiceToggle.IsOn || _audioClient?.IsConnected == true)
+            bool espAudioConnected = _audioClient?.IsConnected == true;
+            bool speak = VoiceToggle.IsOn || espAudioConnected;
+            if (speak)
             {
                 string announcement = _stoplightState switch
                 {
@@ -487,6 +706,24 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
                 };
                 _voice.Announce(announcement);
             }
+
+            long elapsedMs = (long)Stopwatch.GetElapsedTime(startTick).TotalMilliseconds;
+            string channel = ResponseSessionLogger.DescribeResponseChannel(VoiceToggle.IsOn, espAudioConnected);
+            ResponseLogEntry logEntry = _responseLog.Record(
+                source: "Wi-Fi stoplight",
+                summary: $"Signal state: {_stoplightState}",
+                responseDurationMs: elapsedMs,
+                measurementStart: "stoplight packet received on server",
+                measurementEnd: speak ? "signal alert rendered & voice queued" : "signal alert rendered",
+                responseChannel: channel,
+                stoplightState: _stoplightState);
+            if (espAudioConnected)
+            {
+                Volatile.Write(ref _pendingPcmLogSeq, logEntry.Sequence);
+                Volatile.Write(ref _pendingPcmStartTick, startTick);
+            }
+            ResultsBox.Text = ResponseSessionLogger.FormatEntryBlock(logEntry) + "\r\n" + ResultsBox.Text;
+            RefreshSessionMetricsUi();
         });
     }
 
@@ -495,6 +732,8 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         if (_lidarClient != null)
         {
             _lidarClient.ReadingReceived -= OnLidarReading;
+            _lidarClient.FlashlightStateReceived -= OnFlashlightStateReceived;
+            _lidarClient.LocalObstacleReceived -= OnLocalObstacleReceived;
             _lidarClient.StatusChanged -= OnLidarStatus;
             _lidarClient.Dispose();
             _lidarClient = null;
@@ -640,7 +879,16 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
     {
         Esp32AudioClient? audioClient = _audioClient;
         if (audioClient?.IsConnected == true)
+        {
             _ = audioClient.SendPcmAsync(pcm);
+            int seq = Interlocked.Exchange(ref _pendingPcmLogSeq, 0);
+            long startTick = Volatile.Read(ref _pendingPcmStartTick);
+            if (seq > 0 && startTick > 0)
+            {
+                long pcmMs = (long)Stopwatch.GetElapsedTime(startTick).TotalMilliseconds;
+                _responseLog.AttachFirstPcmSent(seq, pcmMs);
+            }
+        }
     }
 
     private void OnAudioStatus(string status)
@@ -671,7 +919,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         if (DateTime.UtcNow - _lastAnalysis < TimeSpan.FromSeconds(_analysisIntervalSeconds)) return;
         if (Interlocked.CompareExchange(ref _analysisBusy, 1, 0) != 0) return;
         _lastAnalysis = DateTime.UtcNow;
-        _ = AnalyzeFrameCoreAsync(jpeg, source);
+        _ = AnalyzeFrameCoreAsync(jpeg, source, Stopwatch.GetTimestamp());
     }
 
     private Task AnalyzeFrameAsync(byte[] jpeg, string source, bool force)
@@ -684,12 +932,12 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         if (Interlocked.CompareExchange(ref _analysisBusy, 1, 0) != 0)
             return Task.CompletedTask;
         _lastAnalysis = DateTime.UtcNow;
-        return AnalyzeFrameCoreAsync(jpeg, source);
+        return AnalyzeFrameCoreAsync(jpeg, source, Stopwatch.GetTimestamp());
     }
 
-    private async Task AnalyzeFrameCoreAsync(byte[] jpeg, string source)
+    private async Task AnalyzeFrameCoreAsync(byte[] jpeg, string source, long frameReceivedTick = 0)
     {
-        var stopwatch = Stopwatch.StartNew();
+        long startTick = frameReceivedTick > 0 ? frameReceivedTick : Stopwatch.GetTimestamp();
         try
         {
             SmolVlmClient? client = _client;
@@ -718,6 +966,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             string? imageProblem = DetectImageQualityProblem(analysisJpeg);
             if (imageProblem != null)
                 instruction += $"\nIMAGE QUALITY WARNING: {imageProblem}. Analyze what remains visible, use cautious language, and do not invent details.";
+            long aiStartTick = Stopwatch.GetTimestamp();
             string rawResult = await client.AnalyzeJpegAsync(analysisJpeg, instruction, _windowCts.Token);
             if (NavigationGuardrails.NeedsConciseRetry(rawResult))
             {
@@ -725,33 +974,61 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
                 rawResult = await client.AnalyzeJpegAsync(analysisJpeg,
                     NavigationGuardrails.ApplyConciseRetry(_promptText) + stoplightContext, _windowCts.Token);
             }
+            long aiElapsedMs = (long)Stopwatch.GetElapsedTime(aiStartTick).TotalMilliseconds;
             string result = NavigationGuardrails.NormalizeConciseResponse(rawResult);
             if (_stoplightPresent && _stoplightState == "RED")
                 result = "NOT SAFE TO CONTINUE. PATH: red light; crossing vehicles may be moving. ACTION: STOP.";
             else if (_stoplightPresent && _stoplightState == "YELLOW")
                 result = "NOT SAFE TO CONTINUE. PATH: yellow light; signal is changing. ACTION: WAIT.";
-            stopwatch.Stop();
+            bool hazardMotorTriggered = result.Contains("NOT SAFE TO CONTINUE", StringComparison.OrdinalIgnoreCase);
+            if (hazardMotorTriggered)
+                _ = PulseMotorAsync(350, TimeSpan.FromSeconds(4.0));
+            long totalServerMs = (long)Stopwatch.GetElapsedTime(startTick).TotalMilliseconds;
             Dispatch(() =>
             {
                 int lidarCm = Volatile.Read(ref _latestLidarDistanceCm);
-                string lidarResponse = source.StartsWith("ESP32", StringComparison.Ordinal) && lidarCm > 0
+                bool isEsp32 = source.StartsWith("ESP32", StringComparison.Ordinal);
+                string lidarResponse = isEsp32 && lidarCm > 0
                     ? $"LiDAR: {lidarCm} cm • {lidarCm / 100d:F2} m • {lidarCm / 30.48d:F1} ft • {FormatWalkingSteps(lidarCm)}\r\n"
                     : string.Empty;
-                string stoplightResponse = source.StartsWith("ESP32", StringComparison.Ordinal)
+                string stoplightResponse = isEsp32
                     ? $"Wi-Fi stoplight: {(_stoplightPresent
                         ? _stoplightState + (_stoplightAutomatic ? $" • {Volatile.Read(ref _stoplightRemainingSeconds)} s remaining" : " • manual") + " (verified Wi-Fi)"
                         : _stoplightConnected ? "NO STOPLIGHT VISIBLE" : "NO STOPLIGHT CONNECTION")}\r\n"
                     : string.Empty;
-                ResultsBox.Text = $"[{DateTime.Now:HH:mm:ss}] {source} ({stopwatch.ElapsedMilliseconds} ms)\r\n" +
-                                  lidarResponse + stoplightResponse + result + "\r\n\r\n" + ResultsBox.Text;
-                if (VoiceToggle.IsOn || _audioClient?.IsConnected == true)
+
+                bool espAudioConnected = _audioClient?.IsConnected == true;
+                bool speak = VoiceToggle.IsOn || espAudioConnected;
+                if (speak)
                 {
-                    string spoken = NavigationGuardrails.ToSpokenSummary(result);
-                    if (source.StartsWith("ESP32", StringComparison.Ordinal) && lidarCm > 0)
-                        spoken += $" {FormatWalkingSteps(lidarCm)} away.";
+                    string spoken = NavigationGuardrails.BuildHazardVoiceAlert(result, isEsp32 ? lidarCm : 0);
                     _voice.Announce(spoken);
                 }
-                SetStatus($"{source} analyzed in {stopwatch.ElapsedMilliseconds} ms.");
+
+                string channel = ResponseSessionLogger.DescribeResponseChannel(VoiceToggle.IsOn, espAudioConnected);
+                if (hazardMotorTriggered && _lidarClient?.IsConnected == true)
+                    channel += " + Motor (350 ms)";
+                ResponseLogEntry logEntry = _responseLog.Record(
+                    source: source,
+                    summary: result,
+                    responseDurationMs: totalServerMs,
+                    measurementStart: "frame received on server",
+                    measurementEnd: speak ? "AI verdict rendered & voice queued" : "AI verdict rendered",
+                    responseChannel: channel,
+                    aiInferenceMs: aiElapsedMs,
+                    distanceCm: isEsp32 && lidarCm > 0 ? lidarCm : null,
+                    stoplightState: _stoplightPresent ? _stoplightState : null);
+                if (espAudioConnected)
+                {
+                    Volatile.Write(ref _pendingPcmLogSeq, logEntry.Sequence);
+                    Volatile.Write(ref _pendingPcmStartTick, startTick);
+                }
+
+                ResultsBox.Text = ResponseSessionLogger.FormatEntryBlock(
+                    logEntry,
+                    lidarResponse + stoplightResponse) + "\r\n" + ResultsBox.Text;
+                RefreshSessionMetricsUi();
+                SetStatus($"{source} analyzed in {totalServerMs} ms (server-only).");
             });
         }
         catch (OperationCanceledException) { }
@@ -877,6 +1154,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         StoplightAddressBox.Text = preferences.StoplightAddress;
         StoplightPortBox.Value = Math.Clamp(preferences.StoplightPort, 1, 65535);
         Esp32AudioToggle.IsOn = preferences.Esp32AudioEnabled;
+        AutoFlashlightToggle.IsOn = preferences.AutoFlashlightEnabled;
         int audioVolume = Math.Clamp(preferences.Esp32AudioVolumePercent, 25, 200);
         Esp32VolumeSlider.Value = audioVolume;
         Esp32VolumeText.Text = $"{audioVolume}%";
@@ -1031,6 +1309,7 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             StoplightPort: stoplightPort,
             Esp32AudioEnabled: Esp32AudioToggle.IsOn,
             Esp32AudioVolumePercent: Math.Clamp((int)Math.Round(Esp32VolumeSlider.Value), 25, 200),
+            AutoFlashlightEnabled: AutoFlashlightToggle.IsOn,
             GuardrailsEnabled: GuardrailsToggle.IsOn,
             ScenePrompt: PromptBox.Text,
             LidarSafeDistanceCm: _lidarSafeDistanceCm,
@@ -1039,8 +1318,39 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
             GuardrailsVersion: 2).Save();
     }
 
+    private void RefreshSessionMetricsUi()
+    {
+        ResponseSessionSummary summary = _responseLog.GetSummary();
+        string uptime = ResponseSessionLogger.FormatUptime(summary.SessionUptime);
+        string eventWord = summary.TotalEvents == 1 ? "event" : "events";
+        SessionUptimeText.Text = $"Session uptime {uptime}  •  {summary.TotalEvents} {eventWord}";
+        SessionMetricsText.Text = ResponseSessionLogger.FormatMetricsSummary(summary);
+    }
+
+    private async Task ExportResponseLogCsvAsync()
+    {
+        try
+        {
+            var picker = new FileSavePicker
+            {
+                SuggestedFileName = $"pathguide-response-log-{DateTime.Now:yyyyMMdd-HHmmss}"
+            };
+            picker.FileTypeChoices.Add("CSV file", [".csv"]);
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            Windows.Storage.StorageFile? file = await picker.PickSaveFileAsync();
+            if (file == null) return;
+            await File.WriteAllTextAsync(file.Path, _responseLog.ExportCsv());
+            SetStatus($"Response log exported to {Path.GetFileName(file.Path)}.");
+        }
+        catch (Exception ex)
+        {
+            await ShowErrorAsync("Export response log", ex.Message);
+        }
+    }
+
     private void Shutdown()
     {
+        _uptimeTimer?.Stop();
         _windowCts.Cancel();
         _cameraCts?.Cancel();
         _voice.PcmReady -= OnVoicePcmReady;
@@ -1050,6 +1360,8 @@ public sealed partial class MainWindow : Microsoft.UI.Xaml.Window
         _client?.Dispose();
         _server.Dispose();
         _voice.Dispose();
+        _noiseRelay?.Dispose();
+        _bot?.Dispose();
         _windowCts.Dispose();
     }
 }

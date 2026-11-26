@@ -18,13 +18,13 @@ related:
 
 Read from `server/Pathguide/MainWindow.xaml.cs`, `Pathguide.csproj` and `UserPreferences.cs`:
 
-- A WinUI 3 desktop program on .NET 8 for 64-bit Windows. It runs the AI model on the laptop and uses no internet itself.
-- It connects to the band over TCP (camera, LiDAR, optional audio) after finding it, and to a separate stoplight device (its saved default port is 10002).
-- Every `AnalysisIntervalSeconds` (default 3 s) it analyzes the newest frame. When a valid LiDAR reading is at or below `LidarSafeDistanceCm` (default 120 cm) it speaks "Obstacle very close... Stop" and forces an analysis, then stays quiet about proximity for 10 s.
-- Its window code sends no `MOTOR` or `FLASH` command, but the linked `Esp32LidarClient` does: the client's compiled Windows app (the ignored `Pathguide/` folder at the repo root, received 2026-11-24, read-only) contains `BADGEv3.Streaming.Esp32LidarClient`, and its strings include `FLASH,0`, `FLASH,1` and `MOTOR,`. So the app is a second client of the band's telemetry port, and the band serves only one.
-- The delivered window code has no GPS, SOS button handling or caregiver link. This patch adds the caregiver link for heartbeat and obstacle events; it does not add a location source or physical SOS support.
+- A WinUI 3 desktop program on .NET 8 for 64-bit Windows (requires **.NET 8.0 SDK+** to build). It runs the local SmolVLM2 AI model on the laptop, displays the **Real-Time Response Log** (with **Export CSV**), and uses no internet itself.
+- It connects to the band over TCP (camera 9999, audio 10000, LiDAR/control 10001) after UDP 8888 discovery, and to a separate ESP32-C3 stoplight device (default TCP port 10002).
+- Every `AnalysisIntervalSeconds` (default 3 s) it analyzes the newest frame. When a valid LiDAR reading is at or below `LidarSafeDistanceCm` (default 120 cm) it speaks "Obstacle ahead, ... Stop.", pulses `MOTOR,650`, and forces an analysis, then stays quiet about proximity for 10 s.
+- Its recovered `Esp32LidarClient` (`server/BADGEv3/Streaming/Esp32LidarClient.cs`) sends `FLASH,0`, `FLASH,1` (auto-flashlight `< 42` / `> 68` hysteresis) and `MOTOR,<ms>` (`MOTOR,650` on close LiDAR, `MOTOR,350` on `NOT SAFE TO CONTINUE`). The band serves one client per port.
+- The window code has no GPS, SOS button handling or caregiver link by default. `alert-bot-hooks.patch` adds the caregiver link for heartbeat and obstacle events; it does not add a location source or physical SOS support.
 
-From the client's compiled Windows app (the ignored `Pathguide/` folder at the repo root, received 2026-11-24, read-only): it is a published build with no source (the `.cs` files are still missing), it uses discovery on UDP 8888 with camera 9999, audio 10000 and LiDAR and control 10001, it starts `llama-server.exe` from a llama.cpp Vulkan runtime, and it has no code that posts to the alert bot. Not confirmed, because the `BADGEv3` source files are missing: which AI runtime sits behind `SmolVlmServer` (a local llama.cpp server is a good guess), and the exact hotspot setup.
+On 2026-11-26, all eight missing `BADGEv3` service files and UI assets were recovered from the read-only `Pathguide/win-x64/Pathguide.dll` (discrepancies `D-1`–`D-6` in [[REFACTOR]]). `python tools/pathguide.py setup` now checks the .NET SDK, writes `alert-bot.json`, and builds `Pathguide.exe` automatically on Windows, and `python tools/pathguide.py start` (or `server`) launches it. Live equivalence verification on the physical ESP32-S3 band and ESP32-C3 stoplight is still pending.
 
 ## How it connects
 
@@ -54,7 +54,7 @@ The AI answer, the stoplight state and the camera are not sent. Which hazards ca
 
 ## Set it up
 
-**The short version for the band and the app (Wi-Fi, upload, hook patch, build) is in [[DEMO-KIT]], "Next: connect the real band".** **Handoff status (2026-11-24):** the isolated C# connector passes 20 checks against the real Python bot with fake Telegram, and the hook patch still passes `git apply --check` against the delivered window code. The full desktop app remains unbuilt here because BADGEv3, assets, runtime and model files are missing. This is an integration package awaiting an on-site acceptance run, not a verified complete installation.
+**The short version for the band and the app (Wi-Fi, upload, setup, start) is in [[DEMO-KIT]], "Next: connect the real band".** **Status (2026-11-26):** `BotNotifier` (`heartbeat` + `obstacle_close`) and `NoiseRelayServer` (TCP `8790` phone noise relay with obstacle priority) are now wired directly into `MainWindow.xaml.cs`, `Pathguide.exe` builds cleanly (`0 warnings, 0 errors`), `notifier_check.py` passes **20/20**, and `response_log_check.py` passes **24/24**. Physical band/stoplight acceptance testing remains pending hardware validation.
 
 **No GPS on this prototype:** confirmed by the user on 2026-11-24. The current patch calls `Heartbeat()` without coordinates or battery. A clean bot receiving that event reports a connected device with no position; the app says "No one is live" (chip: Not live) and draws no wearer pin. The basemap's initial area is a default view, not a detected location. Demo coordinates come from `tools/mock-route/route.json`, used by the fake device and browser mock mode. OpenStreetMap supplies the map tiles, not the wearer's location. The location comes from the wearer's phone instead: the owner pairs it from Admin and the wearer shares Telegram Live Location with the bot, which is separate from this connector and does not need the desktop app (ADR-0008, [[PROTOCOL]] 6.7). Neither the hotspot nor the camera supplies a location, and opening the guardian app on a caregiver's phone does not locate the wearer.
 

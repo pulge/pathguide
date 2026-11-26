@@ -52,8 +52,19 @@ The desktop window calls the model, voice and transport services. Review their t
 
 | ID | Pri | Finding | Fix | Effort | Status |
 |---|---|---|---|---|---|
-| S-01 | P0 | The desktop project relies on sibling BADGEv3 sources and content missing from the upload. The current build stops before a runnable binary. | Restore the handoff listed in [[RUN-AND-TEST]] and verify the desktop build and one camera-to-voice test. | TBD | open |
-| S-02 | P1 | Recovering the missing C# by decompiling the delivered `Pathguide.dll` (all 8 service names are in it) needs the client's permission, and the result will not be identical to their source. | Ask the client first; recover into a separate working location; compare behavior with the original app before any refactor. | TBD | open |
+| S-01 | P0 | The desktop project relies on sibling BADGEv3 sources and content missing from the upload. The current build stops before a runnable binary. | Recovered the 8 missing `BADGEv3` C# services from `Pathguide/win-x64/Pathguide.dll` (authorized 2026-11-26) into untouched baseline `backups/recovered-baseline-20261126/`, ported to `server/BADGEv3/`, copied `Assets/`, and added conditional MSBuild links to local `Pathguide/win-x64/Runtime` and `Models`. Verify build + live prototype equivalence. | TBD | in progress |
+| S-02 | P1 | Recovering the missing C# by decompiling the delivered `Pathguide.dll` (all 8 service names are in it) needs the client's permission, and the result will not be identical to their source. | Authorized by user (2026-11-26); recovered untouched baseline retained in `backups/recovered-baseline-20261126/`; 6 discrepancies (`D-1`–`D-6`) between the older delivered source and compiled app recorded below. | TBD | in progress |
+
+### Discrepancies found between delivered source and compiled app (2026-11-26)
+
+Inspecting `backups/recovered-baseline-20261126/` (decompiled from read-only `Pathguide/win-x64/Pathguide.dll`) against the earlier delivered source in `server/Pathguide/` found 6 concrete differences:
+
+1. **D-1 Auto-Flashlight (`FLASH,1` / `FLASH,0`):** Compiled app checks grayscale frame brightness every 500 ms (`< 42.0` turns ON, `> 68.0` turns OFF) via `AutoFlashlightToggle`, `FlashlightStatusText`, `UserPreferences.AutoFlashlightEnabled = true`, and `Esp32LidarClient.FlashlightStateReceived`. Missing from delivered `MainWindow`. Restored to match compiled prototype.
+2. **D-2 Server Motor Pulses (`MOTOR,<ms>`):** Compiled app pulses `MOTOR,650` (min 2 s interval) on LiDAR proximity alert and `MOTOR,350` (min 4 s interval) on `NOT SAFE TO CONTINUE` AI verdicts. Missing from delivered `MainWindow`. Restored to match compiled prototype.
+3. **D-3 Spoken Hazard Wording:** Compiled app calls `NavigationGuardrails.BuildHazardVoiceAlert(result, lidarCm)` and `"Obstacle ahead, {steps} away. Stop."` instead of `ToSpokenSummary` + `"Obstacle very close, {distance}. Stop."`. Restored to match compiled prototype.
+4. **D-4 Pins & About dialog:** Compiled app includes a `PinsAboutButton` dialog with hardware pinouts and a hardcoded Wi-Fi password string; per `AGENTS.md` Rule 4 (no secrets in Git), no Wi-Fi password is added to tracked source.
+5. **D-5 Verified Wire Protocols (`BADGEv3.Streaming`):** Recovered `StreamClient`, `Esp32AudioClient`, `Esp32LidarClient`, and `StoplightWifiClient` match `firmware/pathguide/pathguide.ino` (`UDP 8888 BADGEBETA_DISCOVER/HERE`, `TCP 9999 BADGEBETA_START\n`, `TCP 10000 BADGE_AUDIO_V1\n` 12 kHz mono 16-bit LE PCM, `TCP 10001 LIDAR/FLASH/MOTOR`, plus ESP32-C3 stoplight `UDP 8888 PATHGUIDE_STOPLIGHT_DISCOVER/HERE` & `TCP 10002 LIGHT,<R|Y|G|O>,<sec>,<A|M>`).
+6. **D-6 Runtime, Models, Assets:** `Pathguide/win-x64/` contains `Assets/BrandLogo.png`, `Assets/Pathguide.ico`, `Runtime/llama.cpp-vulkan/llama-server.exe`, and `Models/SmolVLM*-Q8_0.gguf`. Small UI assets copied to `server/Pathguide/Assets/`; large runtime/model files stay gitignored and are copied at build time when `Pathguide/win-x64/` is present locally.
 
 ### Server snapshot and recovery
 

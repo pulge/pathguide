@@ -14,6 +14,7 @@ internal sealed record UserPreferences(
     int StoplightPort = 10002,
     bool Esp32AudioEnabled = false,
     int Esp32AudioVolumePercent = 160,
+    bool AutoFlashlightEnabled = true,
     bool GuardrailsEnabled = true,
     string ScenePrompt = "Guide the user through the visible path. Prioritize immediate obstructions, hazards, people, and vehicles.",
     int LidarSafeDistanceCm = 120,

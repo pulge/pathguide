@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Exercises server/Pathguide/ResponseSessionLogger.cs directly with the same language settings
+       as the desktop app so real-time response logging can be verified without missing BADGEv3 files. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\server\Pathguide\ResponseSessionLogger.cs" Link="ResponseSessionLogger.cs" />
+    <Compile Include="..\..\..\server\Pathguide\NoiseRelayServer.cs" Link="NoiseRelayServer.cs" />
+  </ItemGroup>
+</Project>

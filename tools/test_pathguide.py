@@ -438,6 +438,53 @@ class PathguideToolTest(unittest.TestCase):
         st.feed("[14:00:00] 0 caregiver(s) already paired. Ctrl+C to stop.")
         self.assertEqual((st.telegram[0], st.local_code, st.wearer_code, st.done.is_set()), ("off", "PG-4821", "654321", True))
 
+    def test_windows_server_integration_in_setup_check_start_and_server_cmd(self):
+        self.env.write_text("PATHGUIDE_BOT_TOKEN=t\nPATHGUIDE_DEVICE_KEY=k\nPATHGUIDE_PAIR_CODE=123456\n", encoding="utf-8")
+        # start --dry-run includes Pathguide.exe by default on Windows and skips it with --no-server
+        with mock.patch.object(pathguide, "app_is_built", return_value=True), \
+             mock.patch.object(pathguide, "probe", return_value="none"), \
+             mock.patch.object(pathguide, "server_present", return_value=True), \
+             mock.patch.object(pathguide, "server_is_built", return_value=True):
+            code, out = self.cli("start", "--dry-run")
+            self.assertEqual(code, 0)
+            if os.name == "nt":
+                self.assertIn("Pathguide.exe", out)
+            code, out_no = self.cli("start", "--no-server", "--dry-run")
+            self.assertEqual(code, 0)
+            self.assertNotIn("Pathguide.exe", out_no)
+            if os.name == "nt":
+                with mock.patch.object(pathguide, "native_present", return_value=True), \
+                     mock.patch.object(pathguide.shutil, "which", return_value="npm"):
+                    code, out_nat = self.cli("start", "--native", "--dry-run")
+                self.assertEqual(code, 0)
+                self.assertIn("built into Pathguide.exe on port 8790", out_nat)
+                self.assertNotIn("band_relay.py", out_nat)
+        # standalone server --dry-run shows build when stale and Pathguide.exe
+        with mock.patch.object(pathguide, "server_present", return_value=True), \
+             mock.patch.object(pathguide, "server_is_stale", return_value=True):
+            code, out = self.cli("server", "--dry-run")
+            if os.name == "nt":
+                self.assertEqual(code, 0)
+                self.assertIn("dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64", out)
+                self.assertIn("Pathguide.exe", out)
+        # setup_windows_server writes alert-bot.json, builds if stale, and reports AI runtime/models
+        if os.name == "nt":
+            out = io.StringIO()
+            cfg = pathguide.load_config(self.config, env_file=self.env)
+            env = read_env_file(self.env)
+            with mock.patch.object(pathguide, "server_present", return_value=True), \
+                 mock.patch.object(pathguide, "dotnet_ok", return_value=(True, ".NET SDK 10.0.400")), \
+                 mock.patch.object(pathguide, "server_is_stale", side_effect=[True, False]), \
+                 mock.patch.object(pathguide, "build_windows_server", return_value=True) as build_mock, \
+                 mock.patch.object(pathguide, "server_is_built", return_value=True), \
+                 mock.patch.object(pathguide, "server_runtime_models_ready", return_value=(True, True)), \
+                 contextlib.redirect_stdout(out):
+                self.assertTrue(pathguide.setup_windows_server(cfg, env))
+            build_mock.assert_called_once()
+            self.assertTrue((self.dir / "localappdata" / "Pathguide" / "alert-bot.json").is_file())
+            self.assertIn("Pathguide.exe", out.getvalue())
+            self.assertIn("SmolVLM models are ready", out.getvalue())
+
 
 class DocsForPowerShellTest(unittest.TestCase):
     """The client runs Windows PowerShell 5.1 and the developer runs Git Bash. A command that only works in bash must not reach the docs."""

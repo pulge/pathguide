@@ -1,7 +1,7 @@
 ---
-title: "PathGuide Demo Kit (Web App and Native Listening App)"
+title: "PathGuide Demo Kit (Desktop Server, Web App and Native App)"
 type: guide
-tags: [pathguide, demo, setup, native]
+tags: [pathguide, demo, setup, native, server]
 created: 2026-11-24
 updated: 2026-11-26
 related:
@@ -16,56 +16,62 @@ related:
 
 # PathGuide Demo Kit
 
-Run the PathGuide alert bot, guardian web app, PC noise relay and native listening app (iPhone via Expo Go, or Android) from one Windows PC with one setup command and one start command. Each step names the repository file and line to open if you get blocked. The quick demo below uses a simulated wearer; connecting the real band and the phone listening app are right after it. The Windows desktop app is not connected in this demo.
+Run the **Windows C# desktop server** (`Pathguide.exe` with SmolVLM2 local AI and the Real-Time Response Log), alert bot, guardian web app, PC noise relay, and native listening/guardian app (iPhone via Expo Go, or Android) from one Windows PC with **one setup command and one start command**. Each step names the repository file and line to open if you get blocked.
 
-This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]] and [[NATIVE-APP]]. A matching PDF export lives beside this file at `docs/PathGuide-Demo-Kit.pdf`; if the two differ, this Markdown file in the repository wins. Line numbers are as of 2026-11-26: if a file was edited since, search for the heading instead.
+This is the short path. Everything else, with the reasons, is in [[RUN-AND-TEST]] and [[NATIVE-APP]]. A matching PDF export lives beside this file at `docs/PathGuide-Demo-Kit.pdf` (regenerated via `python tools/make_demo_kit_pdf.py`); if the two differ, this Markdown file in the repository wins. Line numbers are as of 2026-11-26: if a file was edited since, search for the heading instead.
 
 ## What you need
 
-- A Windows PC with **Python 3.9+** and **Node.js 20+** (Node 24 recommended for the native app), plus internet for first-time setup.
+- A 64-bit Windows PC with **Python 3.9+**, **Node.js 20+** (Node 24 recommended for the native app), and **.NET 8.0 SDK or newer** (for building and launching the Windows C# desktop server `Pathguide.exe`), plus internet for first-time setup.
 - The PathGuide repository folder. Every command below runs from its top folder, in Windows PowerShell.
+- For local **SmolVLM2 AI vision** inside the Windows C# desktop server: copy the gitignored `Runtime/` (`llama-server.exe`) and `Models/` (`*.gguf`) folders from the team's `Pathguide/win-x64/` build into either `Pathguide/win-x64/` or `server/BADGEv3/` before running `setup` (the desktop window still builds and opens without them, and `setup` / `check` reports whether they are found).
 - For the phone app on **iPhone or Android with Expo Go** (no JDK, Android Studio or USB cable needed): the free **Expo Go** app from the Apple App Store or Google Play.
 - Optional, only for building/installing the custom **Android background-service APK** (`setup --android`): **JDK 21**, **Android Studio / Android SDK**, and an **Android phone** with USB debugging enabled.
 - Optional, for remote off-Wi-Fi caregiver alerts and locked-screen wearer GPS (see **Optional: connect Telegram** below): a phone with **Telegram**, and optionally `cloudflared` (a free tunnel tool).
 
 ## Set up and run (default: local-only, no Telegram needed)
 
-1. **Run one-command setup.** Defaults to **local-only mode (no Telegram)** — press **Enter** at the Telegram prompt (or pass `--no-telegram` to skip asking or clear an old token). Creates `.env` (with a generated pair code and device key), builds the guardian web app (`mobile/`), installs the native listening app (`native/`), makes the relay's English voice clips (`alerts/voice_band/`), prebuilds Android (`native/android/`), and offers to log in to or register an Expo account (for Expo Go on iPhone/Android).
+1. **Run one-command setup.** Defaults to **local-only mode (no Telegram)** — press **Enter** at the Telegram prompt (or pass `--no-telegram` to skip asking or clear an old token). Checks Python, Node.js and **.NET 8+ SDK**, creates `.env` (with a generated pair code and device key), syncs `%LOCALAPPDATA%\Pathguide\alert-bot.json`, builds the guardian web app (`mobile/`), installs the native app (`native/`), makes the relay's English voice clips (`alerts/voice_band/`), prebuilds Android (`native/android/`), builds the **Windows C# desktop server (`Pathguide.exe`)**, and checks for local AI `Runtime/` + `Models/`.
 
     `python tools/pathguide.py setup`
 
     **Optional flags:**
+    - `--no-server` — skip building the Windows C# desktop server (`Pathguide.exe`).
     - `--expo-login` — sign in to Expo CLI in your browser (needed if Expo Go on your phone is signed into an Expo account; use the same account on both).
     - `--expo-register` — open Expo account sign-up (`https://expo.dev/signup`) in your browser, then sign in to Expo CLI.
     - `--no-expo-login` — skip the Expo account prompt.
     - `--android` — build and install the Android background-service APK onto a USB-connected phone (not needed for Expo Go).
-    - `--no-native` — set up the guardian web app and server only.
+    - `--no-native` — skip the `native/` phone app (sets up the web app, bot, and C# desktop server).
     - `--firmware` — write `firmware/pathguide/secrets.h` from your Wi-Fi settings in `.env` (add `--force` to replace an existing file).
-    - `--windows-app` — write `alert-bot.json` for the Windows desktop app.
+    - `--windows-app` — write/refresh `%LOCALAPPDATA%\Pathguide\alert-bot.json` even when using `--no-build`.
     - `--no-telegram` — skip the Telegram prompt and clear any saved `PATHGUIDE_BOT_TOKEN` in `.env`.
     - `--telegram` — set or update an optional Telegram BotFather token (see **Optional: connect Telegram** below).
-    - Blocked? `docs/RUN-AND-TEST.md` line 101 (the helper script) or `docs/NATIVE-APP.md` for Android SDK setup.
-2. **Start the system with one command.** Runs the local PathGuide server, guardian web app, PC noise relay and Expo Go server (with a scannable QR code for iPhone/Android) in one window. The summary box prints a **Phone app code** (`PG-XXXX` for the Guardian tab) and a **Wearer setup code** (6 digits for in-app Wearer setup) — no Telegram required.
+    - Blocked? `docs/RUN-AND-TEST.md` line 101 (the helper script), line 207 (Windows desktop server), or `docs/NATIVE-APP.md` for Android SDK setup.
+2. **Start the system with one command.** Launches the local PathGuide alert bot, guardian web app, **Windows C# desktop server (`Pathguide.exe` with SmolVLM AI + Real-Time Response Log)**, PC noise relay, and Expo Go server (with a scannable QR code for iPhone/Android) in one window. The summary box prints a **Phone app code** (`PG-XXXX` for the Guardian tab) and a **Wearer setup code** (6 digits for in-app Wearer setup) — no Telegram required.
 
     `python tools/pathguide.py start --native`
 
-    **Optional flags:**
+    **Optional flags & other start commands:**
+    - `python tools/pathguide.py start` — starts the bot, guardian web app, and **Windows C# desktop server (`Pathguide.exe`)** without the phone relay or Expo Go.
+    - `python tools/pathguide.py server` — launches **only** the Windows C# desktop server (`Pathguide.exe`, building automatically if source files changed; add `--build` to force a rebuild).
+    - `--no-server` — skip launching `Pathguide.exe` on this run (works with `start`, `start --native`, and `start --fake-device`).
     - `--fake-device` — demo without hardware (adds a simulated wearer on the map and a local `[SIMULATED BAND]` so you can test your phone right away).
     - `--fake-band` — simulate only the ESP32 band locally (no simulated wearer).
     - `--no-telegram` — force local-only mode for this run even if `.env` has a Telegram token (avoids token conflict with Render).
     - `--dev-client` — use custom dev-client mode for the installed Android APK instead of Expo Go QR.
     - `--band-ip <band-ip>` — connect to a specific real band IP, replacing `<band-ip>` without the brackets (for example `--band-ip 192.168.43.20`).
-    - Web app + server only (no phone listening or relay): leave out `--native` (for example `python tools/pathguide.py start --fake-device`).
     - Need a fresh phone code later? In a second window run `python tools/pathguide.py code` (for `PG-XXXX` Guardian sign-in) or `python tools/pathguide.py code --wearer` (for a 6-digit Wearer setup code).
+    - **Single ESP32 band owner:** on Windows, `start --native` runs the phone noise relay (port `8790`) **inside `Pathguide.exe`** and wires `BotNotifier` (`heartbeat` + `obstacle_close`) directly to the Guardian alert bot (`:8787`). Click **Connect ESP32** once in `Pathguide.exe` and SmolVLM2 AI, voice, auto-flashlight, response logs, phone mic alerts, and Guardian alerts all share the one band connection with zero port conflict! (Standalone `band_relay.py` is still used automatically for `--fake-device`, `--fake-band`, `--band-ip`, `--relay`, or `--no-server`.)
     - Blocked? `docs/RUN-AND-TEST.md` line 343 (port 8787 busy or an old bot running).
-3. **Connect your phone (Wearer & Guardian tabs).** Scan the QR code with iPhone Camera or Android Expo Go (or open the installed Android dev build). Both the PC relay IP and Guardian server IP auto-fill automatically.
-    - On the **Wearer** tab: tap **Start listening** for noise alerts, and tap **Wearer setup** with the printed 6-digit code to enable **Share GPS** and the 2-step **Emergency SOS** button.
-    - On the **Guardian** tab: type the printed `PG-XXXX` code to open the live map, SOS alerts, familiar routes and Admin panel.
+3. **Connect your phone (Role Picker -> Wearer Free Screen or Guardian).** Scan the QR code with iPhone Camera or Android Expo Go (or open the installed Android dev build). Both the PC relay IP and Guardian server IP auto-fill automatically.
+    - **Wearer mode (double-tap anywhere on the Role Picker):** opens the button-free **Free Screen** gesture canvas with bundled Piper English voice guides (toggle **UI Mode** at top right for standard buttons). **Live Phone GPS** and **Familiar Route Learning** start ON automatically once paired; **Microphone** starts OFF until triple-tapped. Swipe right/left for the 5 spoken gesture instructions: (1) Emergency SOS — 7+ rapid taps, (2) Live Location & Routes — deliberate `L` shape down then right, (3) Instructions & Mute — swipe down `I`, double-tap to repeat, draw `O` to mute, (4) Microphone Alerts — triple-tap for loud sound & crowd alerts, (5) Status & Battery — 1 tap for quick status, hold or swipe up for full band/battery/alert status.
+    - **Guardian mode (tap the top-right Guardian pill):** accept the one-time **Privacy & Terms** notice (reminding guardians to inform the wearer about default-ON live location and route learning), then type the printed `PG-XXXX` code to open the live map, SOS alerts, familiar routes and Admin panel.
 4. **Open on this PC (optional)** at `http://127.0.0.1:8787/`. It goes straight to the map with no sign-in, shown as **This computer**. With `--fake-device` a **Simulated wearer** tag shows and the pin walks; without it the chip says **Not live** and the panel says **No one is live** until a phone shares its location.
     - Blocked? `docs/RUN-AND-TEST.md` line 362 (page missing) or 377 (sign-in prompt when it should not appear).
-5. **Trigger a test alert.** Press the 2-step **Emergency SOS** button on the phone, or in a second window run `python tools/pathguide.py send sos` (also `hazard` and `battery`). The Guardian map shows a red SOS block; tap **I'm responding**. With `--fake-device`, the buttons under Alerts in the app (**Trigger SOS**, **Obstacle**, **Low battery**) do the same.
+5. **Check the Windows C# desktop server & Real-Time Response Log.** In the `Pathguide.exe` window that launched with `start`, verify SmolVLM2 AI loads, use **Load Image**, **Camera**, or **Connect ESP32**, and watch the **REAL-TIME RESPONSE LOG** panel (live session uptime tracked separately from per-event `T_server` durations, People/Vehicles/Hazards/Objects counters, avg/p95/last stats, explicit `server-only` timing scope, and **Export CSV**).
+6. **Trigger a test alert.** Use 7+ rapid taps (or the 2-step **Emergency SOS** button in UI Mode) on the phone, or in a second window run `python tools/pathguide.py send sos` (also `hazard` and `battery`). The Guardian map shows a red SOS block; tap **I'm responding**. With `--fake-device`, the buttons under Alerts in the app (**Trigger SOS**, **Obstacle**, **Low battery**) do the same.
 
-Stop everything with **Ctrl+C**.
+Stop everything with **Ctrl+C** (cleanly stops the alert bot, relay, Expo server, `Pathguide.exe`, and its child `llama-server.exe`).
 
 ## Next: connect the real band (bridge confirmed on real band; relay untested on band)
 
@@ -101,28 +107,29 @@ band (ESP32) --Wi-Fi--> band bridge, or the Windows desktop app --HTTP--> alert 
     - The band accepts **one** telemetry client: close the Windows desktop app first if it is connected. The bridge only reads from the band and sends it nothing, so the wearer's obstacle warnings never depend on it. To use a hosted bot, put its address in `PATHGUIDE_BOT_URL` in `.env`, and its device key in `PATHGUIDE_DEVICE_KEY`.
     - Blocked? `docs/RUN-AND-TEST.md` line 200 (section 4), or `docs/INTEGRATION.md` line 55.
 
-**Part 2, other way: the Windows desktop app** (when the team's files arrive):
+**Part 2, other way: the Windows desktop server (`Pathguide.exe`):**
 
-1. Run `python tools/pathguide.py setup --windows-app`. It writes the app's `alert-bot.json` with the bot's address and the device key.
-2. Run `git apply server/Pathguide/alert-bot-hooks.patch`. It adds the five hook lines that send events to the bot.
-3. Build and run the app on the same hotspot as the band: `dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64`, then `dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x64`.
+1. Make sure **.NET 8.0 SDK or newer** is installed, and place the team's `Runtime/` and `Models/` folders inside `server/BADGEv3/` or `Pathguide/win-x64/`.
+2. Run `python tools/pathguide.py setup`. It checks the .NET SDK, writes `%LOCALAPPDATA%\Pathguide\alert-bot.json`, and builds `Pathguide.exe` (`0 warnings, 0 errors`, including the **Real-Time Response Log** + **Export CSV**).
+3. Start everything with `python tools/pathguide.py start` (or run only the desktop app with `python tools/pathguide.py server`). On the same hotspot as the band, click **Connect ESP32** in `Pathguide.exe`.
+    - Direct `.NET` commands also work: `dotnet build server/Pathguide/Pathguide.csproj -p:Platform=x64`, then `dotnet run --no-build --project server/Pathguide/Pathguide.csproj -p:Platform=x64`.
     - Blocked? `docs/INTEGRATION.md` line 55 (set it up), or `docs/RUN-AND-TEST.md` line 207 (build the desktop app, section 5).
 
 **Optional: hazards the camera sees (off by default, an AI guess).** With the AI server running, add `--ai` to the same command: `python tools/pathguide.py band --ai`. The bridge then also reads the band's camera, asks the AI every 5 seconds whether it sees a vehicle, stairs or a crowd, and when two answers in a row say so, caregivers get "Possible vehicle nearby" (or stairs, or crowd) in Telegram and the app. The message says it is an AI guess.
 
-1. Start the AI server first, in PowerShell, from the Pathguide app's folder (the client's build): `.\Runtime\llama.cpp-vulkan\llama-server.exe -m .\Models\SmolVLM2-500M-Video-Instruct-Q8_0.gguf --mmproj .\Models\mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf --port 8085`. Leave it running.
+1. Start the AI server first (either launch `Pathguide.exe` via `python tools/pathguide.py server`, or run `llama-server.exe` directly from `Pathguide/win-x64/`: `.\Runtime\llama.cpp-vulkan\llama-server.exe -m .\Models\SmolVLM2-500M-Video-Instruct-Q8_0.gguf --mmproj .\Models\mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf --port 8085`). Leave it running.
 2. In the other window run `python tools/pathguide.py band --ai`. It says `camera AI is ON`, then `sees ...` whenever the answer changes. If your AI server uses another address, add `--ai-url <address>`, typing the address in place of `<address>` with no brackets (for example `--ai-url http://127.0.0.1:9000`).
 3. Point the camera at a vehicle or stairs. After two answers in a row the bridge tells the bot.
     - The camera, like the telemetry, accepts **one** client: close the Windows app's camera view first. Streaming the camera adds load on the band's Wi-Fi; the band's own obstacle warning does not depend on it.
     - If it says `cannot get an answer from the AI`, the AI server is not running at that address.
     - **Not validated.** It has been tested only with a fake camera and a fake model, never on real pictures, and which hazards caregivers want is still the client's question (Q11). Expect misses and false alarms until it is checked with real pictures. Do not rely on it for safety.
 
-**What does not work yet:**
+**What still needs physical-hardware verification:**
 
-- The band bridge works on the real band, but the **PC noise relay** and **Android native listening app** have not yet run on a real phone and real band together.
-- The desktop app cannot be built here. The team's `BADGEv3` files and assets are missing, so the build stops with CS2001 errors. Section 5 lists what to ask the team for.
-- The bot receives only `heartbeat`, `obstacle_close` and, with `--ai`, the camera AI's three guesses (vehicle, stairs, crowd). The band sends no position, battery level or SOS button press yet. The wearer's phone supplies the location, and `/sos` raises the SOS.
-- The obstacle voice alerts run only in the desktop app; the relay plays short English noise clips ("Crowded area." and "Loud noise."). The AI in the bridge is the optional, unvalidated `--ai` above; the app's own AI (its prompt and rules) is not available to us as source.
+- The band bridge works on the real band, but the **PC noise relay** and **native listening app** have not yet run on a real phone and real band together.
+- The **Windows C# desktop server (`Pathguide.exe`)** now builds cleanly (`0 warnings, 0 errors`) with all eight recovered `BADGEv3` services, the **Real-Time Response Log**, wired `BotNotifier` (`20/20` checks), and the built-in `:8790` phone noise relay (`24/24` automated checks), so it acts as the single ESP32-S3 band owner; live equivalence testing against the original `Pathguide.exe` on the physical ESP32-S3 band and ESP32-C3 stoplight is still pending.
+- Real-time response timings inside `Pathguide.exe` are explicitly labeled `server-only; band playback/vibration timing unavailable`; end-to-end physical speaker/motor timing must be measured on hardware (`docs/TESTING.md`).
+- The bot receives `heartbeat`, `obstacle_close`, wearer phone GPS/battery/SOS, and (with `band --ai`) camera AI guesses. Physical band GPS, band battery telemetry, and a physical band SOS button are not yet present in hardware.
 
 ## Next: native listening app (iPhone via Expo Go, or Android dev build)
 
@@ -131,15 +138,17 @@ The `native/` app (Expo, TypeScript, NativeWind) listens on the wearer's phone m
 1. **Choose your phone path:**
     - **iPhone (Expo Go — fastest for live bench tests):** install **Expo Go** from the Apple App Store on your iPhone. No Mac or USB cable is needed. If you are signed into an Expo account in Expo Go on your phone, sign into the **same** account on this PC with `python tools/pathguide.py setup --expo-login` (or `--expo-register` to create one), or sign out in Expo Go. Run step 2 below and scan the printed QR code with your iPhone Camera. Keep the screen on while testing; locked-screen iOS operation still requires a custom native iOS build.
     - **Android phone (custom dev build for background Kotlin service):** connect the phone by USB with USB debugging enabled and authorized, then run `python tools/pathguide.py setup --android` once (or sideload `native/android/app/build/outputs/apk/debug/app-debug.apk`). Then start with `--dev-client` in step 2.
-2. **Start everything in one window.** Close the Windows desktop band app and stop `python tools/pathguide.py band` first (the band accepts one client per port). Put the phone, PC and band on the same Wi-Fi/hotspot, then run:
+2. **Start everything in one window.** Stop `python tools/pathguide.py band` if it is running separately. Put the phone, PC and band on the same Wi-Fi/hotspot, then run:
 
     `python tools/pathguide.py start --native`
 
-    The summary box prints **Phone relay URL** (for example `192.168.43.10:8790`), **Guardian on phone** (`http://<PC-IP>:8787/`), and a **scannable QR code** (`exp://<PC-IP>:8081`) for Expo Go.
-    - `--fake-device` or `--fake-band` — no physical band on hand; runs a local `[SIMULATED BAND]` on `127.0.0.1` that logs every `MOTOR` pulse and received voice clip.
+    On Windows, `Pathguide.exe` automatically hosts the `:8790` phone noise relay and `BotNotifier` alongside SmolVLM2 AI, voice, auto-flashlight and the **Real-Time Response Log** — click **Connect ESP32** once in `Pathguide.exe` and all features share the single band connection with zero port conflict. The summary box prints **Phone relay URL** (for example `192.168.43.10:8790`), **Guardian on phone** (`http://<PC-IP>:8787/`), and a **scannable QR code** (`exp://<PC-IP>:8081`) for Expo Go.
+    - `--fake-device` or `--fake-band` — no physical band on hand; runs a local `[SIMULATED BAND]` on `127.0.0.1` via `band_relay.py` that logs every `MOTOR` pulse and received voice clip.
     - `--dev-client` — use with the installed Android dev build APK instead of Expo Go.
-    - `--band-ip <band-ip>` — connect to a specific real band IP without discovery (for example `--band-ip 192.168.43.20`).
-3. **Connect the phone app.** Scan the QR code with your iPhone Camera (opens in **Expo Go**) or open the installed **PathGuide** Android app. The **PC relay address** and **Guardian** tab address are auto-detected from your PC automatically (editable if needed). On the **Wearer** tab, tap **Start listening** (allow Microphone, Local Network on iPhone, Notification on Android), and tap **Wearer setup** with the printed 6-digit code to enable live **Share GPS** and the 2-step **Emergency SOS** button. Switch to the **Guardian** tab anytime and enter the printed `PG-XXXX` code to view the live location map, SOS alerts, familiar routes and Admin panel (`http://<PC-IP>:8787/`) while listening continues in the background.
+    - `--band-ip <band-ip>` — connect standalone `band_relay.py` directly to a specific real band IP without discovery (for example `--band-ip 192.168.43.20`).
+3. **Connect the phone app.** Scan the QR code with your iPhone Camera (opens in **Expo Go**) or open the installed **PathGuide** Android app. Both the **PC relay address** and **Guardian** server address auto-fill automatically (editable if needed).
+    - **Wearer mode (double-tap anywhere on the Role Picker):** opens the button-free **Free Screen** gesture canvas with bundled Piper English voice guides (toggle **UI Mode** at top right for standard buttons). Pair once with the printed 6-digit code (**Live Phone GPS** and **Familiar Route Learning** start ON automatically); **triple-tap** to turn on the **Microphone** for loud sound & crowd alerts (Instruction 4), 1-tap or hold/swipe-up for **Status & Battery** (Instruction 5), 7+ rapid taps for **Emergency SOS**, `L` shape for GPS toggle, and draw `O` to mute.
+    - **Guardian mode (tap the top-right Guardian pill):** accept the one-time **Privacy & Terms** modal, then enter the printed `PG-XXXX` code to view the live location map, SOS alerts, familiar routes and Admin panel (`http://<PC-IP>:8787/`).
 4. **Verify status and stop.** The app shows microphone, relay, band and speaker status separately. Stop from the app or the Android notification (**Stop listening**), and stop the PC window with **Ctrl+C**.
     - To test the relay from the PC without a phone microphone, run `python alerts/fake_phone.py crowd` or `python alerts/fake_phone.py spike` in a second window.
     - **Not yet verified on real hardware:** locked-screen listening reliability, battery drain, TalkBack/VoiceOver accessibility, and the 1-second decision-to-physical-output timing target require physical phone and real band bench tests (`docs/NATIVE-APP.md`).
@@ -214,11 +223,12 @@ All other settings can stay blank or at their defaults. The offline timeout, the
 
 ## It worked if
 
-- The start-up summary shows Telegram connected and your phone counted as a paired caregiver.
-- The test SOS reaches your phone with a map pin, and the app shows a red SOS block you can acknowledge.
-- `python tools/pathguide.py check` reports what is ready and what is running, any time you are unsure.
-- No battery number shows anywhere: nothing reports a battery yet, so the app and `/status` leave it out.
-- Before a live demo, `python alerts/tests/test_alert_bot.py` ends with `Ran 87 tests` and `OK`. All other checks and their expected output: `docs/RUN-AND-TEST.md` line 63.
+- The start-up summary shows the Guardian app served, the **Desktop server (`Pathguide.exe`)** launched (on Windows), and (if Telegram is configured) Telegram connected.
+- In `Pathguide.exe`, SmolVLM2 starts and **REAL-TIME RESPONSE LOG** records live uptime and per-event `T_server` durations (with **Export CSV**).
+- The test SOS reaches the Guardian app (and Telegram if enabled) with a map pin and a red SOS block you can acknowledge.
+- `python tools/pathguide.py check` reports `.NET SDK`, `Pathguide.exe`, `Runtime/` + `Models/`, and what is running, any time you are unsure.
+- Only the **Wearer phone** battery shows (when paired from the native app); the physical **Bodyband** reports no battery yet, so it is never faked.
+- Before a live demo, `python alerts/tests/test_alert_bot.py` and `python tools/test_pathguide.py` pass (`OK`), and `python tools/e2e/response_log_check.py` passes (`24 passed, 0 failed`). All checks and expected output: `docs/RUN-AND-TEST.md` line 63.
 
 ## If you are blocked
 

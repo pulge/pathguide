@@ -133,7 +133,9 @@
                             <NumberBox x:Name="LidarSafeDistanceBox" Value="120" Minimum="0.2" Maximum="900"
                                        Width="112" Height="36" SpinButtonPlacementMode="Inline" />
                             <TextBlock x:Name="LidarSafeDistanceUnitText" Text="cm" VerticalAlignment="Center" />
-                            <TextBlock Text="Triggers an immediate STOP warning and AI analysis"
+                            <TextBlock Text="Auto flashlight" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <ToggleSwitch x:Name="AutoFlashlightToggle" IsOn="True" OffContent="Off" OnContent="On" VerticalAlignment="Center" />
+                            <TextBlock x:Name="FlashlightStatusText" Text="OFF • automatic"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>
 
@@ -229,6 +231,7 @@
                         <Grid RowSpacing="8">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <Grid>
@@ -236,12 +239,24 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="AI DESCRIPTIONS" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                <Button x:Name="ClearButton" Grid.Column="1" Content="Clear" />
+                                <TextBlock Text="REAL-TIME RESPONSE LOG" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                    <Button x:Name="ExportLogButton" Content="Export CSV" />
+                                    <Button x:Name="ClearButton" Content="Clear" />
+                                </StackPanel>
                             </Grid>
-                            <TextBox x:Name="ResultsBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True"
+                            <Border Grid.Row="1" Background="#162235" CornerRadius="8" Padding="10,7">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Name="SessionUptimeText" Text="Session uptime 00:00:00  •  0 events"
+                                               Foreground="#BAE6FD" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="SessionMetricsText"
+                                               Text="T_server (server-only): waiting for events  •  People 0 • Vehicles 0 • Hazards 0 • Objects 0"
+                                               Foreground="#CBD5E1" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                            <TextBox x:Name="ResultsBox" Grid.Row="2" IsReadOnly="True" AcceptsReturn="True"
                                      TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                     FontFamily="Consolas" FontSize="13" Background="#101A2B" Foreground="#E2E8F0"
+                                     FontFamily="Consolas" FontSize="12.5" Background="#101A2B" Foreground="#E2E8F0"
                                      BorderThickness="0" Padding="12" />
                         </Grid>
                     </Border>
